@@ -218,7 +218,11 @@ const Login = () => {
         startLockoutTimer(prev.blockedUntil);
         toast.error(`Too many failed login attempts. Please wait ${LOCKOUT_SECONDS} seconds.`);
       } else if (error.message.includes("Invalid login credentials")) {
-        toast.error(`Invalid email or password. (${MAX_ATTEMPTS - prev.count} attempts remaining)`);
+        if (import.meta.env.DEV) {
+          toast.error("Invalid credentials. Click '⚡ Dev Founder' or '⚡ Dev Explorer' below for instant 1-click login!");
+        } else {
+          toast.error(`Invalid email or password. (${MAX_ATTEMPTS - prev.count} attempts remaining)`);
+        }
       } else if (error.message.includes("Email not confirmed")) {
         toast.error("Please verify your email before signing in.");
       } else if (error.message.includes("User not found")) {
@@ -482,23 +486,43 @@ const Login = () => {
   }, [forgotEmail, forgotOtp, forgotNewPassword, allForgotPasswordChecksPassed, passwordsMatch, navigate]);
 
   // ─── Dev-only one-click login (only active when import.meta.env.DEV) ───
-  const handleDevLogin = useCallback(async () => {
+  const handleDevLogin = useCallback(async (role: 'FOUNDER' | 'EXPLORER' = 'FOUNDER') => {
+    if (!import.meta.env.DEV) return;
+    setIsSubmitting(true);
     const devEmail = import.meta.env.VITE_DEV_EMAIL;
     const devPassword = import.meta.env.VITE_DEV_PASSWORD;
-    if (!devEmail || !devPassword) {
-      toast.error("Set VITE_DEV_EMAIL and VITE_DEV_PASSWORD in .env.local");
-      return;
+
+    // 1. If explicit credentials are provided in env, attempt standard signIn first
+    if (devEmail && devPassword) {
+      try {
+        const { error } = await signIn(devEmail, devPassword);
+        if (!error) {
+          toast.success("Dev login successful!");
+          const target = getTargetRedirect();
+          window.location.href = target.startsWith("http") ? target : `${window.location.origin}${target}`;
+          return;
+        }
+        console.warn("[DevLogin] Supabase password sign-in failed, falling back to local dev session:", error.message);
+      } catch (e) {
+        console.warn("[DevLogin] Supabase sign-in exception, falling back to local dev session:", e);
+      }
     }
-    setIsSubmitting(true);
-    const { error } = await signIn(devEmail, devPassword);
-    if (error) {
-      toast.error(`Dev login failed: ${error.message}`);
+
+    // 2. Instant local dev session (zero external dependency, 100% reliable)
+    try {
+      const { loginAsDevUser } = await import("@/lib/devAuth");
+      await loginAsDevUser(role);
+      toast.success(`⚡ Logged in as Dev ${role === 'FOUNDER' ? 'Founder' : 'Explorer'}!`);
+      const target = getTargetRedirect();
+      setTimeout(() => {
+        window.location.href = target.startsWith("http") ? target : `${window.location.origin}${target}`;
+      }, 300);
+    } catch (err: any) {
+      console.error("[DevLogin] Failed to create dev session:", err);
+      toast.error(`Dev login failed: ${err.message || 'Unknown error'}`);
       setIsSubmitting(false);
-    } else {
-      toast.success("Dev login successful!");
-      navigate(getTargetRedirect());
     }
-  }, [signIn, navigate, getTargetRedirect]);
+  }, [signIn, getTargetRedirect]);
 
   const resetForgotState = () => {
     setForgotStep("email");
@@ -853,19 +877,34 @@ const Login = () => {
                   <span className="bg-card px-2 text-amber-500 font-bold tracking-wider">dev only</span>
                 </div>
               </div>
-              <Button
-                type="button"
-                variant="outline"
-                className="w-full h-10 text-xs rounded-xl border-amber-300 text-amber-700 hover:bg-amber-50 dark:hover:bg-amber-950/20"
-                disabled={isSubmitting}
-                onClick={handleDevLogin}
-              >
-                {isSubmitting ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  "⚡ Dev Login"
-                )}
-              </Button>
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full h-10 text-xs rounded-xl border-amber-300 text-amber-700 hover:bg-amber-50 dark:hover:bg-amber-950/20 font-medium"
+                  disabled={isSubmitting}
+                  onClick={() => handleDevLogin('FOUNDER')}
+                >
+                  {isSubmitting ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    "⚡ Dev Founder"
+                  )}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full h-10 text-xs rounded-xl border-amber-300 text-amber-700 hover:bg-amber-50 dark:hover:bg-amber-950/20 font-medium"
+                  disabled={isSubmitting}
+                  onClick={() => handleDevLogin('EXPLORER')}
+                >
+                  {isSubmitting ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    "⚡ Dev Explorer"
+                  )}
+                </Button>
+              </div>
             </>
           )}
 

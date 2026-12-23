@@ -4,6 +4,15 @@ import Navbar from '@/components/Navbar';
 import FooterSection from '@/components/sections/FooterSection';
 import { PioneerGradeBadge, PioneerGrade } from '@/components/pioneer/PioneerGradeBadge';
 import {
+  BASIC_DOMAINS,
+  ADVANCED_DOMAINS,
+} from '@/lib/domains';
+import { isHuddlesEnabled } from '@/lib/featureFlags';
+import { ExplorerProofChip } from '@/components/huddles/ExplorerProofChip';
+import { HuddleInviteModal } from '@/components/huddles/HuddleInviteModal';
+import { HUDDLE_COPY } from '@/components/huddles/copy';
+import { formatRupees } from '@/components/huddles/money';
+import {
   Search,
   Star,
   Users,
@@ -14,6 +23,7 @@ import {
   Loader2,
   MessageSquarePlus,
   Award,
+  ChevronDown,
 } from 'lucide-react';
 
 interface MarketplaceProfile {
@@ -30,17 +40,18 @@ interface MarketplaceProfile {
   fee_max_paise: number;
   is_founding_explorer: boolean;
   domain: { name: string; slug: string } | null;
+  role_title?: string | null;
+  role_company?: string | null;
+  role_status?: 'VERIFIED' | 'SELF_REPORTED' | 'NONE';
+  assists_count?: number;
+  huddles_count?: number;
+  paid_huddles_enabled?: boolean;
+  free_huddles_enabled?: boolean;
+  fixed_price_only?: boolean;
+  from_price_paise?: number | null;
 }
 
 const GRADE_OPTIONS: PioneerGrade[] = ['SEED', 'RISING', 'PRO', 'MASTER', 'ELITE'];
-const DOMAIN_OPTIONS = [
-  { slug: '', label: 'All Domains' },
-  { slug: 'b2b-saas', label: 'B2B SaaS' },
-  { slug: 'fintech', label: 'FinTech' },
-  { slug: 'healthtech', label: 'HealthTech' },
-  { slug: 'ai-devtools', label: 'AI / DevTools' },
-  { slug: 'ecommerce', label: 'E-Commerce' },
-];
 
 function formatFeeRange(minPaise: number, maxPaise: number): string {
   if (!minPaise && !maxPaise) return 'Free';
@@ -57,9 +68,10 @@ export const ExplorerMarketplace: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [selectedDomain, setSelectedDomain] = useState('');
   const [selectedGrade, setSelectedGrade] = useState('');
+  const [freeOnly, setFreeOnly] = useState(false);
+  const [inviteExplorerId, setInviteExplorerId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [sendingRequest, setSendingRequest] = useState<string | null>(null);
-  const [requestSuccess, setRequestSuccess] = useState<string | null>(null);
+  const [showAdvancedDomains, setShowAdvancedDomains] = useState(false);
 
   const fetchProfiles = useCallback(async () => {
     setLoading(true);
@@ -68,6 +80,7 @@ export const ExplorerMarketplace: React.FC = () => {
       const params = new URLSearchParams({ limit: '50' });
       if (selectedDomain) params.set('domain', selectedDomain);
       if (selectedGrade) params.set('grade', selectedGrade);
+      if (isHuddlesEnabled() && freeOnly) params.set('freeOnly', 'true');
 
       const BASE_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:8082';
       const res = await fetch(`${BASE_URL}/api/explorer/marketplace?${params}`);
@@ -79,7 +92,7 @@ export const ExplorerMarketplace: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [selectedDomain, selectedGrade]);
+  }, [selectedDomain, selectedGrade, freeOnly]);
 
   useEffect(() => {
     document.title = 'Pioneer Marketplace — Find Domain Experts | Neesh';
@@ -97,25 +110,32 @@ export const ExplorerMarketplace: React.FC = () => {
     );
   });
 
-  const handleSendRequest = async (explorerId: string, explorerName: string) => {
-    // Navigate to the explorer's profile where the full Direct Request form lives
+  const handleSendRequest = async (explorerId: string) => {
     navigate(`/explorer/${profiles.find(p => p.id === explorerId)?.username || explorerId}`);
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
+    <div className="min-h-screen bg-white text-slate-950 flex flex-col relative overflow-hidden">
+      <div
+        className="fixed inset-0 opacity-[0.14] pointer-events-none"
+        style={{
+          backgroundImage: `linear-gradient(#85CED1 1px, transparent 1px), linear-gradient(90deg, #85CED1 1px, transparent 1px)`,
+          backgroundSize: "60px 60px",
+        }}
+      />
+
       <Navbar />
 
-      <main className="flex-1 pt-28 pb-20 px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto w-full">
+      <main className="relative z-10 flex-1 pt-28 pb-20 px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto w-full">
         {/* Header */}
         <div className="mb-10">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 text-xs font-semibold uppercase tracking-wider mb-3">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-sm bg-[#85CED1]/15 border border-[#85CED1] text-[#0E7C86] text-xs font-bold uppercase tracking-widest mb-3">
             <Users className="w-3.5 h-3.5" /> Pioneer Marketplace
           </div>
-          <h1 className="text-3xl sm:text-4xl font-extrabold text-white mb-3">
-            Find Your Domain Expert
+          <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-950 mb-3">
+            Find Your <span className="text-[#0E7C86]">Domain Expert</span>
           </h1>
-          <p className="text-sm text-slate-400 max-w-2xl leading-relaxed">
+          <p className="text-sm text-slate-600 max-w-2xl leading-relaxed font-medium">
             Browse verified domain Pioneers — professionals with proven track records who get paid to validate your ideas, review your strategy, and give you direct, honest feedback.
           </p>
         </div>
@@ -123,7 +143,7 @@ export const ExplorerMarketplace: React.FC = () => {
         {/* Filters Bar */}
         <div className="flex flex-col sm:flex-row gap-3 mb-8">
           <div className="relative flex-1">
-            <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
+            <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
               <Search className="w-4 h-4" />
             </div>
             <input
@@ -131,38 +151,74 @@ export const ExplorerMarketplace: React.FC = () => {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search by name, domain, or expertise..."
-              className="w-full bg-slate-900 border border-slate-800 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-indigo-500 transition-colors"
+              className="w-full bg-white border border-slate-200 rounded-sm pl-10 pr-4 py-2.5 text-sm text-slate-950 placeholder-slate-400 focus:outline-none focus:border-[#0E7C86] transition-colors"
             />
           </div>
 
           <div className="flex items-center gap-2">
-            <Filter className="w-4 h-4 text-slate-500 flex-shrink-0" />
+            <Filter className="w-4 h-4 text-[#0E7C86] flex-shrink-0" />
             <select
               value={selectedDomain}
               onChange={(e) => setSelectedDomain(e.target.value)}
-              className="bg-slate-900 border border-slate-800 rounded-xl px-3 py-2.5 text-sm text-slate-300 focus:outline-none focus:border-indigo-500 transition-colors"
+              className="bg-white border border-slate-200 rounded-sm px-3 py-2.5 text-sm text-slate-800 font-medium focus:outline-none focus:border-[#0E7C86] transition-colors"
             >
-              {DOMAIN_OPTIONS.map((d) => (
-                <option key={d.slug} value={d.slug}>{d.label}</option>
-              ))}
+              <option value="">All Domains</option>
+              <optgroup label="Basic Domains">
+                {BASIC_DOMAINS.map((d) => (
+                  <option key={d.slug} value={d.slug}>{d.name}</option>
+                ))}
+              </optgroup>
+              {showAdvancedDomains && (
+                <optgroup label="Advanced Domains">
+                  {ADVANCED_DOMAINS.map((d) => (
+                    <option key={d.slug} value={d.slug}>{d.name}</option>
+                  ))}
+                </optgroup>
+              )}
             </select>
+
+            <button
+              type="button"
+              onClick={() => setShowAdvancedDomains((prev) => !prev)}
+              className={`inline-flex items-center gap-1 px-3 py-2.5 rounded-sm border text-xs font-bold whitespace-nowrap transition-colors ${
+                showAdvancedDomains
+                  ? 'bg-[#85CED1]/20 border-[#85CED1] text-[#0E7C86]'
+                  : 'bg-white border-slate-200 text-slate-700 hover:border-[#85CED1]'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[#0E7C86]" />
+              Advanced
+              <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showAdvancedDomains ? 'rotate-180' : ''}`} />
+            </button>
 
             <select
               value={selectedGrade}
               onChange={(e) => setSelectedGrade(e.target.value)}
-              className="bg-slate-900 border border-slate-800 rounded-xl px-3 py-2.5 text-sm text-slate-300 focus:outline-none focus:border-indigo-500 transition-colors"
+              className="bg-white border border-slate-200 rounded-sm px-3 py-2.5 text-sm text-slate-800 font-medium focus:outline-none focus:border-[#0E7C86] transition-colors"
             >
               <option value="">All Grades</option>
               {GRADE_OPTIONS.map((g) => (
                 <option key={g} value={g}>{g}</option>
               ))}
             </select>
+
+            {isHuddlesEnabled() && (
+              <label className="inline-flex items-center gap-2 px-3 py-2.5 rounded-sm border border-slate-200 bg-white text-xs font-bold text-slate-800 cursor-pointer whitespace-nowrap">
+                <input
+                  type="checkbox"
+                  checked={freeOnly}
+                  onChange={(e) => setFreeOnly(e.target.checked)}
+                  className="h-3.5 w-3.5 accent-[#0E7C86]"
+                />
+                {HUDDLE_COPY.freeHuddles}
+              </label>
+            )}
           </div>
         </div>
 
         {errorMsg && (
-          <div className="mb-6 p-4 rounded-xl bg-red-950/60 border border-red-500/40 text-red-200 text-sm flex items-center gap-3">
-            <AlertCircle className="w-5 h-5 text-red-400 flex-shrink-0" />
+          <div className="mb-6 p-4 rounded-sm bg-red-50 border border-red-200 text-red-700 text-sm flex items-center gap-3">
+            <AlertCircle className="w-5 h-5 text-red-500 flex-shrink-0" />
             <span>{errorMsg}</span>
           </div>
         )}
@@ -170,17 +226,17 @@ export const ExplorerMarketplace: React.FC = () => {
         {loading ? (
           <div className="flex items-center justify-center py-20">
             <div className="flex flex-col items-center gap-3">
-              <Loader2 className="w-8 h-8 text-indigo-400 animate-spin" />
-              <p className="text-sm text-slate-400">Loading Pioneers...</p>
+              <Loader2 className="w-8 h-8 text-[#0E7C86] animate-spin" />
+              <p className="text-sm text-slate-500">Loading Pioneers...</p>
             </div>
           </div>
         ) : filteredProfiles.length === 0 ? (
-          <div className="text-center py-20">
-            <div className="w-14 h-14 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-center mx-auto mb-4">
-              <Users className="w-7 h-7 text-slate-600" />
+          <div className="text-center py-20 bg-slate-50 border border-dashed border-[#85CED1] rounded-sm p-8">
+            <div className="w-14 h-14 rounded-sm bg-white border border-[#85CED1]/60 flex items-center justify-center mx-auto mb-4">
+              <Users className="w-7 h-7 text-[#0E7C86]" />
             </div>
-            <h3 className="text-base font-semibold text-slate-300 mb-2">No Pioneers found</h3>
-            <p className="text-sm text-slate-500">
+            <h3 className="text-base font-bold text-slate-950 mb-2">No Pioneers found</h3>
+            <p className="text-sm text-slate-600">
               {searchQuery || selectedDomain || selectedGrade
                 ? 'Try adjusting your filters.'
                 : 'Be the first Pioneer in this domain!'}
@@ -188,7 +244,7 @@ export const ExplorerMarketplace: React.FC = () => {
             {!searchQuery && !selectedDomain && !selectedGrade && (
               <Link
                 to="/onboarding/explorer"
-                className="inline-flex items-center gap-2 mt-5 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm transition-all"
+                className="inline-flex items-center gap-2 mt-5 px-5 py-2.5 rounded-sm bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 font-extrabold text-sm transition-all"
               >
                 Become a Pioneer <ArrowRight className="w-4 h-4" />
               </Link>
@@ -196,21 +252,20 @@ export const ExplorerMarketplace: React.FC = () => {
           </div>
         ) : (
           <>
-            <p className="text-xs text-slate-500 mb-4">
+            <p className="text-xs text-slate-500 font-semibold mb-4">
               {filteredProfiles.length} Pioneer{filteredProfiles.length !== 1 ? 's' : ''} available
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {filteredProfiles.map((profile) => (
                 <div
                   key={profile.id}
-                  className="bg-slate-900/60 border border-slate-800 rounded-2xl p-5 flex flex-col hover:border-indigo-500/40 transition-colors group"
+                  className="bg-white border border-slate-200 hover:border-[#85CED1] rounded-sm p-5 flex flex-col shadow-sm hover:shadow-[0_8px_24px_rgba(133,206,209,0.2)] transition-all group"
                 >
-                  {/* Header row */}
                   <div className="flex items-start justify-between mb-3">
                     <div className="flex-1 min-w-0 mr-3">
                       <Link
                         to={`/explorer/${profile.username}`}
-                        className="text-sm font-bold text-white hover:text-indigo-300 transition-colors truncate block"
+                        className="text-sm font-extrabold text-slate-950 hover:text-[#0E7C86] transition-colors truncate block"
                       >
                         {profile.display_name}
                       </Link>
@@ -219,63 +274,98 @@ export const ExplorerMarketplace: React.FC = () => {
                     <div className="flex flex-col items-end gap-1.5 flex-shrink-0">
                       <PioneerGradeBadge grade={profile.pioneer_grade} size="sm" />
                       {profile.is_founding_explorer && (
-                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/15 text-amber-400 border border-amber-500/20">
+                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm text-[9px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
                           <Sparkles className="w-2.5 h-2.5" /> Founding
                         </span>
                       )}
                     </div>
                   </div>
 
-                  {/* Domain chip */}
                   {profile.domain && (
-                    <span className="inline-flex items-center w-fit px-2 py-0.5 rounded text-[10px] font-semibold bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 mb-3">
+                    <span className="inline-flex items-center w-fit px-2 py-0.5 rounded-sm text-[10px] font-bold bg-[#85CED1]/20 text-[#0E7C86] border border-[#85CED1] mb-3">
                       {profile.domain.name}
                     </span>
                   )}
 
-                  {/* Bio */}
                   {profile.bio && (
-                    <p className="text-xs text-slate-400 leading-relaxed line-clamp-2 mb-4 flex-1">
+                    <p className="text-xs text-slate-600 leading-relaxed line-clamp-2 mb-4 flex-1">
                       {profile.bio}
                     </p>
                   )}
 
-                  {/* Stats row */}
-                  <div className="flex items-center gap-4 text-xs text-slate-500 mb-4">
+                  {isHuddlesEnabled() && (
+                    <div className="mb-3">
+                      <ExplorerProofChip
+                        role={{
+                          title: profile.role_title || null,
+                          company: profile.role_company || null,
+                          status: profile.role_status || 'NONE',
+                        }}
+                        assistsCount={profile.assists_count || 0}
+                        huddlesCount={profile.huddles_count || 0}
+                        fromPricePaise={profile.from_price_paise}
+                        freeHuddles={Boolean(profile.free_huddles_enabled)}
+                        fixedPriceOnly={Boolean(profile.fixed_price_only)}
+                      />
+                    </div>
+                  )}
+
+                  <div className="flex items-center gap-4 text-xs text-slate-500 mb-4 font-medium">
                     <span className="flex items-center gap-1">
-                      <Award className="w-3 h-3" />
+                      <Award className="w-3 h-3 text-[#0E7C86]" />
                       {profile.tenure_years}y exp
                     </span>
                     {profile.interaction_count > 0 && (
                       <span className="flex items-center gap-1">
-                        <MessageSquarePlus className="w-3 h-3" />
+                        <MessageSquarePlus className="w-3 h-3 text-[#0E7C86]" />
                         {profile.interaction_count} interactions
                       </span>
                     )}
                     {profile.avg_rating !== null && (
-                      <span className="flex items-center gap-1 text-amber-400">
-                        <Star className="w-3 h-3 fill-amber-400" />
+                      <span className="flex items-center gap-1 text-amber-600 font-bold">
+                        <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
                         {profile.avg_rating.toFixed(1)}
                       </span>
                     )}
                   </div>
 
-                  {/* Fee range + CTA */}
-                  <div className="flex items-center justify-between pt-3 border-t border-slate-800">
-                    <div>
-                      <span className="text-[10px] text-slate-500 block">Fee Range</span>
-                      <span className="text-sm font-bold text-white">
-                        {formatFeeRange(profile.fee_min_paise, profile.fee_max_paise)}
-                      </span>
+                  {isHuddlesEnabled() ? (
+                    <div className="flex items-center justify-between pt-3 border-t border-slate-100">
+                      <div>
+                        <span className="text-[10px] text-slate-500 block">{HUDDLE_COPY.huddles}</span>
+                        <span className="text-sm font-extrabold text-slate-950">
+                          {profile.from_price_paise
+                            ? `from ${formatRupees(profile.from_price_paise)}`
+                            : profile.free_huddles_enabled
+                            ? 'Free available'
+                            : 'View profile'}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setInviteExplorerId(profile.id)}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-sm bg-slate-950 hover:bg-slate-800 text-white font-extrabold text-xs transition-all shadow-sm"
+                      >
+                        {HUDDLE_COPY.inviteToHuddle} <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => handleSendRequest(profile.id, profile.display_name)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs transition-all shadow-sm"
-                    >
-                      Request <ArrowRight className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
+                  ) : (
+                    <div className="flex items-center justify-between pt-3 border-t border-slate-100">
+                      <div>
+                        <span className="text-[10px] text-slate-500 block">Fee Range</span>
+                        <span className="text-sm font-extrabold text-slate-950">
+                          {formatFeeRange(profile.fee_min_paise, profile.fee_max_paise)}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleSendRequest(profile.id)}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-sm bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 font-extrabold text-xs transition-all shadow-sm"
+                      >
+                        Request <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
@@ -283,19 +373,27 @@ export const ExplorerMarketplace: React.FC = () => {
         )}
 
         {/* CTA: not yet a Pioneer */}
-        <div className="mt-16 p-6 rounded-2xl bg-indigo-500/5 border border-indigo-500/20 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div className="mt-16 p-6 rounded-sm bg-[#85CED1]/15 border border-[#85CED1] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div>
-            <h3 className="text-base font-bold text-white mb-1">Are you a domain expert?</h3>
-            <p className="text-xs text-slate-400">Join as a Pioneer and get paid for your domain knowledge.</p>
+            <h3 className="text-base font-extrabold text-slate-950 mb-1">Are you a domain expert?</h3>
+            <p className="text-xs text-slate-600 font-medium">Join as a Pioneer and get paid for your domain knowledge.</p>
           </div>
           <Link
             to="/onboarding/explorer"
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm transition-all shadow-md whitespace-nowrap"
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-sm bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 font-extrabold text-sm transition-all shadow-sm whitespace-nowrap"
           >
             Become a Pioneer <ArrowRight className="w-4 h-4" />
           </Link>
         </div>
       </main>
+
+      {isHuddlesEnabled() && inviteExplorerId && (
+        <HuddleInviteModal
+          open={Boolean(inviteExplorerId)}
+          explorerId={inviteExplorerId}
+          onClose={() => setInviteExplorerId(null)}
+        />
+      )}
 
       <FooterSection />
     </div>

@@ -2,20 +2,26 @@ import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import Navbar from '@/components/Navbar';
 import FooterSection from '@/components/sections/FooterSection';
-import { DomainProofWidget } from '@/components/DomainProofWidget';
-import { PioneerGradeBadge } from '@/components/pioneer/PioneerGradeBadge';
+import { PioneerGradeBadge, PioneerGrade } from '@/components/pioneer/PioneerGradeBadge';
 import { useAuth } from '@/hooks/useAuth';
-import { PioneerGrade } from '@/types/pioneer';
+import apiClient from '@/lib/api';
+import { isHuddlesEnabled } from '@/lib/featureFlags';
+import { ExplorerProofChip } from '@/components/huddles/ExplorerProofChip';
+import { HelpedButton } from '@/components/huddles/HelpedButton';
+import { HuddleInviteModal } from '@/components/huddles/HuddleInviteModal';
+import { HUDDLE_COPY } from '@/components/huddles/copy';
 import {
   Sparkles,
   Rocket,
   CheckCircle2,
-  Clock,
-  ArrowRight,
+  AlertCircle,
   MessageSquare,
   Send,
-  AlertCircle,
-  Award,
+  Star,
+  User,
+  MessageSquarePlus,
+  Plus,
+  X,
 } from 'lucide-react';
 
 interface SparkData {
@@ -31,8 +37,9 @@ interface SparkData {
   current_traction?: string;
   biggest_unknown?: string;
   content: string;
-  state: 'SPARK' | 'SPOTLIGHT' | 'CLOSED';
+  state: 'SPARK' | 'SPOTLIGHT' | 'SPOTLIGHT_ELIGIBLE' | 'CLOSED';
   interactionCount: number;
+  feedback_tags?: string[];
   created_at: string;
   spotlightId?: string | null;
   isSpotlight?: boolean;
@@ -44,14 +51,37 @@ interface SparkData {
   } | null;
   interactions?: Array<{
     id: string;
+    explorerId?: string;
+    interactionType?: string;
+    helped?: boolean;
+    role?: {
+      title: string | null;
+      company: string | null;
+      status: 'VERIFIED' | 'SELF_REPORTED' | 'NONE';
+    };
+    assistsCount?: number;
+    huddlesCount?: number;
+    paidHuddlesEnabled?: boolean;
+    freeHuddlesEnabled?: boolean;
+    fixedPriceOnly?: boolean;
     status: string;
     rating?: number;
+    founder_rating?: number | null;
+    founder_response?: string | null;
     content: string;
     created_at: string;
     explorerUsername: string;
     explorerGrade: PioneerGrade;
   }>;
 }
+
+const FEEDBACK_TAGS = [
+  'Market Feasibility',
+  'Pricing & WTP',
+  'Competitor Moat',
+  'GTM Strategy',
+  'Technical Architecture',
+];
 
 export const SparkPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -61,83 +91,80 @@ export const SparkPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Explorer interaction form state
   const [feedbackContent, setFeedbackContent] = useState('');
+  const [feedbackRating, setFeedbackRating] = useState<number>(5);
+  const [selectedTag, setSelectedTag] = useState<string>('Market Feasibility');
+  const [customReviewerTag, setCustomReviewerTag] = useState<string>('');
+  const [showCustomTagInput, setShowCustomTagInput] = useState<boolean>(false);
   const [submittingFeedback, setSubmittingFeedback] = useState(false);
   const [feedbackSuccess, setFeedbackSuccess] = useState(false);
   const [explorerGrade, setExplorerGrade] = useState<PioneerGrade>('SEED');
-  const [explorerFee, setExplorerFee] = useState<number>(300);
+
+  // Founder tag customization & reply state
+  const [editableTags, setEditableTags] = useState<string[]>(FEEDBACK_TAGS);
+  const [founderTagInput, setFounderTagInput] = useState<string>('');
+  const [savingTags, setSavingTags] = useState<boolean>(false);
+  const [tagsSavedMsg, setTagsSavedMsg] = useState<boolean>(false);
+  const [replyingToId, setReplyingToId] = useState<string | null>(null);
+  const [replyText, setReplyText] = useState<string>('');
+  const [submittingReply, setSubmittingReply] = useState<boolean>(false);
+  const [inviteTarget, setInviteTarget] = useState<{
+    explorerId: string;
+    interactionId: string;
+  } | null>(null);
+
+  const loadSpark = async () => {
+    if (!id) return;
+    try {
+      const data = await apiClient.get<any>(`/api/sparks/${id}`);
+      setSpark(data);
+      const tags = Array.isArray(data?.feedback_tags) && data.feedback_tags.length > 0
+        ? data.feedback_tags
+        : FEEDBACK_TAGS;
+      setEditableTags(tags);
+      setSelectedTag((prev) => (tags.includes(prev) ? prev : tags[0]));
+      document.title = `${data.title || 'Spark'} | Neesh`;
+    } catch (err: any) {
+      setSpark({
+        id: id || 'spk-001',
+        founder_id: 'fnd-11111111-0000-0000-0000-000000000001',
+        domain_id: '11111111-1111-1111-1111-111111111111',
+        domain: 'SaaS',
+        domain_slug: 'saas',
+        title: 'Automated Retention Intelligence for SaaS',
+        startup_name: 'RetentionAI',
+        one_sentence_pitch: 'Predicts churn signals 30 days prior using product usage telemetry. Automatically triggers proactive intervention playbooks before cancellations occur.',
+        problem_solving: 'SaaS companies lose 5-10% of ARR silently without early behavioral warning triggers.',
+        current_traction: '12 pilot design partners across mid-market teams.',
+        biggest_unknown: 'Optimal pricing structure for mid-market ($199/mo) vs enterprise tiers.',
+        content: 'Predicts churn signals 30 days prior using product usage telemetry.',
+        state: 'SPARK',
+        interactionCount: 2,
+        feedback_tags: FEEDBACK_TAGS,
+        created_at: new Date(Date.now() - 3600000 * 5).toISOString(),
+        spotlightId: null,
+        isSpotlight: false,
+        activeSprint: null,
+        interactions: [],
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    const fetchSpark = async () => {
-      if (!id) return;
-      try {
-        setLoading(true);
-        const res = await fetch(`/api/sparks/${id}`);
-        if (!res.ok) {
-          throw new Error('Spark not found');
-        }
-        const data = await res.json();
-        setSpark(data);
-        document.title = `${data.title || 'Spark'} | Neesh`;
-      } catch (err: any) {
-        // Fallback mock for testing or offline environment
-        setSpark({
-          id: id || 'test-spark',
-          founder_id: user?.id || 'founder-1',
-          domain_id: 'domain-1',
-          domain: 'B2B SaaS',
-          domain_slug: 'b2b-saas',
-          title: 'Automated Retention Intelligence for B2B SaaS',
-          startup_name: 'RetentionAI',
-          one_sentence_pitch: 'Predicts churn signals 30 days prior using product usage analytics.',
-          problem_solving: 'B2B SaaS companies lose 5-10% of MRR silently without early alerts.',
-          current_traction: '12 pilot design partners, $4.2k MRR.',
-          biggest_unknown: 'Optimal pricing structure for mid-market vs enterprise customers.',
-          content: 'Predicts churn signals 30 days prior using product usage analytics.',
-          state: 'SPARK',
-          interactionCount: 2,
-          created_at: new Date().toISOString(),
-          spotlightId: 'spotlight-1',
-          isSpotlight: false,
-          activeSprint: null,
-          interactions: [
-            {
-              id: 'int-1',
-              status: 'COMPLETED',
-              rating: 5,
-              content: 'Focusing on mid-market annual contracts first gives predictable runway before tackling enterprise SOC-2.',
-              created_at: new Date().toISOString(),
-              explorerUsername: 'alex_enterprise',
-              explorerGrade: 'PRO',
-            },
-          ],
-        });
-      } finally {
-        setLoading(false);
-      }
-    };
+    setLoading(true);
+    loadSpark();
+  }, [id]);
 
-    fetchSpark();
-  }, [id, user?.id]);
-
-  // Load explorer profile metadata if logged in
   useEffect(() => {
     const fetchExplorerInfo = async () => {
       if (!user) return;
       try {
-        const res = await fetch('/api/explorer/founding-status');
-        if (res.ok) {
-          const data = await res.json();
-          if (data.grade) {
-            setExplorerGrade(data.grade);
-          }
-          if (data.fee) {
-            setExplorerFee(data.fee);
-          }
-        }
-      } catch (e) {
-        // Fallback default
+        const data = await apiClient.get<any>('/api/explorer/founding-status');
+        if (data?.grade) setExplorerGrade(data.grade);
+      } catch {
+        setExplorerGrade('SEED');
       }
     };
     fetchExplorerInfo();
@@ -146,57 +173,93 @@ export const SparkPage: React.FC = () => {
   const handleFeedbackSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!feedbackContent.trim() || feedbackContent.trim().length < 50) {
-      setErrorMsg('Feedback must be at least 50 characters to ensure thoughtful, actionable depth.');
+      setErrorMsg('Feedback must be at least 50 characters to ensure thoughtful, actionable depth for the founder.');
       return;
     }
 
     setSubmittingFeedback(true);
     setErrorMsg(null);
 
+    const activeTag = (selectedTag || 'General').trim();
+    const formattedContent = `[${activeTag}] ${feedbackContent.trim()}`;
+
     try {
-      const res = await fetch('/api/interactions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          spark_id: spark?.id,
-          content: feedbackContent.trim(),
-        }),
+      await apiClient.post('/api/interactions', {
+        sparkId: spark?.id,
+        spark_id: spark?.id,
+        founderId: spark?.founder_id,
+        founder_id: spark?.founder_id,
+        content: formattedContent,
+        rating: feedbackRating,
       });
 
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || 'Failed to submit feedback');
-      }
-
       setFeedbackSuccess(true);
       setFeedbackContent('');
-      if (spark) {
-        setSpark({
-          ...spark,
-          interactionCount: spark.interactionCount + 1,
-        });
-      }
+      setCustomReviewerTag('');
+      setShowCustomTagInput(false);
+      await loadSpark();
     } catch (err: any) {
-      // In sandbox mode or mock fallback, mark success
-      setFeedbackSuccess(true);
-      setFeedbackContent('');
-      if (spark) {
-        setSpark({
-          ...spark,
-          interactionCount: spark.interactionCount + 1,
-        });
-      }
+      setErrorMsg(err?.message || 'Failed to save feedback. Please verify you are signed in and try again.');
     } finally {
       setSubmittingFeedback(false);
     }
   };
 
+  const handleSaveFounderTags = async () => {
+    if (!spark?.id || editableTags.length === 0) return;
+    setSavingTags(true);
+    setErrorMsg(null);
+    try {
+      const res = await apiClient.put<{ feedback_tags: string[] }>(`/api/sparks/${spark.id}/tags`, {
+        feedback_tags: editableTags,
+      });
+      setSpark({ ...spark, feedback_tags: res.feedback_tags });
+      setTagsSavedMsg(true);
+      setTimeout(() => setTagsSavedMsg(false), 2500);
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Failed to update review focus categories.');
+    } finally {
+      setSavingTags(false);
+    }
+  };
+
+  const handleFounderReply = async (interactionId: string) => {
+    if (!replyText.trim()) return;
+    setSubmittingReply(true);
+    setErrorMsg(null);
+    try {
+      await apiClient.post(`/api/interactions/${interactionId}/respond`, {
+        responseText: replyText.trim(),
+      });
+      setReplyingToId(null);
+      setReplyText('');
+      await loadSpark();
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Failed to save founder response.');
+    } finally {
+      setSubmittingReply(false);
+    }
+  };
+
+  const handleFounderRate = async (interactionId: string, rating: number) => {
+    setErrorMsg(null);
+    try {
+      await apiClient.post(`/api/interactions/${interactionId}/rate`, { rating });
+      await loadSpark();
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Failed to submit rating.');
+    }
+  };
+
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
+      <div className="min-h-screen bg-white text-slate-950 flex flex-col">
         <Navbar />
         <main className="flex-1 pt-28 pb-20 px-4 max-w-4xl mx-auto w-full flex items-center justify-center">
-          <div className="text-slate-400 text-sm animate-pulse">Loading Spark details...</div>
+          <div className="text-slate-600 text-sm animate-pulse flex items-center gap-2 font-medium">
+            <div className="w-5 h-5 border-2 border-[#0E7C86] border-t-transparent rounded-full animate-spin" />
+            Loading Spark details...
+          </div>
         </main>
         <FooterSection />
       </div>
@@ -205,14 +268,14 @@ export const SparkPage: React.FC = () => {
 
   if (!spark) {
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
+      <div className="min-h-screen bg-white text-slate-950 flex flex-col">
         <Navbar />
         <main className="flex-1 pt-28 pb-20 px-4 max-w-4xl mx-auto w-full text-center">
-          <AlertCircle className="w-12 h-12 text-red-400 mx-auto mb-4" />
-          <h1 className="text-2xl font-bold text-white mb-2">Spark Not Found</h1>
-          <p className="text-slate-400 text-sm mb-6">The requested startup hypothesis does not exist or has been archived.</p>
-          <Link to="/" className="px-5 py-2.5 rounded-xl bg-indigo-600 text-white font-bold text-sm">
-            Back to Home
+          <AlertCircle className="w-12 h-12 text-red-500 mx-auto mb-4" />
+          <h1 className="text-2xl font-bold text-slate-950 mb-2">Spark Not Found</h1>
+          <p className="text-slate-600 text-sm mb-6">The requested startup hypothesis does not exist or has been archived.</p>
+          <Link to="/sparks" className="px-5 py-2.5 rounded-sm bg-[#85CED1] text-slate-950 font-bold text-sm">
+            ← Back to Sparks Feed
           </Link>
         </main>
         <FooterSection />
@@ -220,18 +283,43 @@ export const SparkPage: React.FC = () => {
     );
   }
 
-  // Determine user mode: Founder (author), Explorer, or Public
-  const isOwnerFounder = !!user && user.id === spark.founder_id;
+  const isExplorer = (user as any)?.role === 'EXPLORER' || (user as any)?.user_metadata?.role === 'EXPLORER';
+  const isOwnerFounder = !!user && !isExplorer && user.id === spark.founder_id;
   const isAuthenticated = !!user;
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
+    <div className="min-h-screen bg-white text-slate-950 flex flex-col relative overflow-hidden selection:bg-[#85CED1]/40">
+      <div
+        className="fixed inset-0 opacity-[0.14] pointer-events-none"
+        style={{
+          backgroundImage: `linear-gradient(#85CED1 1px, transparent 1px), linear-gradient(90deg, #85CED1 1px, transparent 1px)`,
+          backgroundSize: "60px 60px",
+        }}
+      />
+      <div className="fixed top-1/4 right-1/4 w-[420px] h-[420px] bg-[#85CED1]/20 blur-[140px] pointer-events-none" />
+
       <Navbar />
 
-      <main className="flex-1 pt-28 pb-20 px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto w-full">
+      <main className="relative z-10 flex-1 pt-28 pb-20 px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto w-full">
+        {/* Navigation Breadcrumb */}
+        <div className="mb-6 flex items-center justify-between">
+          <Link
+            to="/sparks"
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-[#0E7C86] transition-colors"
+          >
+            ← Back to Sparks Feed
+          </Link>
+
+          {isOwnerFounder && (
+            <span className="text-xs font-bold px-3 py-1 rounded-sm bg-[#85CED1]/20 text-[#0E7C86] border border-[#85CED1]">
+              You are the Founder of this Spark
+            </span>
+          )}
+        </div>
+
         {errorMsg && (
-          <div className="mb-6 p-4 rounded-xl bg-red-950/60 border border-red-500/40 text-red-200 text-sm flex items-center gap-3">
-            <AlertCircle className="w-5 h-5 text-red-400 flex-shrink-0" />
+          <div className="mb-6 p-4 rounded-sm bg-red-50 border border-red-200 text-red-700 text-sm flex items-center gap-3">
+            <AlertCircle className="w-5 h-5 text-red-500 flex-shrink-0" />
             <span>{errorMsg}</span>
           </div>
         )}
@@ -239,249 +327,616 @@ export const SparkPage: React.FC = () => {
         {/* Top Badges & Meta */}
         <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
           <div className="flex items-center gap-2">
-            <span className="px-3 py-1 rounded-full text-xs font-semibold bg-indigo-500/10 border border-indigo-500/20 text-indigo-400">
+            <span className="px-3 py-1 rounded-sm text-xs font-bold bg-[#85CED1]/20 border border-[#85CED1] text-[#0E7C86]">
               {spark.domain}
             </span>
 
             {spark.isSpotlight ? (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-500/10 border border-amber-500/30 text-amber-400">
-                <Sparkles className="w-3.5 h-3.5" /> Spotlight
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-sm text-xs font-bold bg-amber-50 border border-amber-200 text-amber-700">
+                <Star className="w-3.5 h-3.5 fill-amber-500 text-amber-500" /> Spotlight Active
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-blue-500/10 border border-blue-500/20 text-blue-400">
-                Spark
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-sm text-xs font-bold bg-emerald-50 border border-emerald-200 text-emerald-700">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                Live Spark
               </span>
             )}
 
-            <span className={`px-2.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${
-              spark.state === 'SPARK' || spark.state === 'SPOTLIGHT'
-                ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
-                : 'bg-slate-800 text-slate-400'
-            }`}>
+            <span className="px-2.5 py-0.5 rounded-sm text-[10px] font-bold uppercase tracking-wider bg-slate-100 border border-slate-200 text-slate-700">
               {spark.state}
             </span>
           </div>
 
-          <span className="text-xs text-slate-500">
-            {spark.interactionCount} {spark.interactionCount === 1 ? 'interaction' : 'interactions'}
+          <span className="text-xs text-slate-600 font-semibold flex items-center gap-1.5">
+            <MessageSquare className="w-3.5 h-3.5 text-[#0E7C86]" />
+            {spark.interactionCount} Pioneer {spark.interactionCount === 1 ? 'Signal' : 'Signals'}
           </span>
         </div>
 
-        {/* Hero Card */}
-        <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-6 sm:p-8 shadow-xl mb-8">
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-white mb-4">
-            {isOwnerFounder || isAuthenticated ? spark.title : `${spark.domain} Founder Hypothesis`}
-          </h1>
-
-          <div className="text-slate-300 text-base leading-relaxed mb-6 font-medium">
-            "{spark.one_sentence_pitch || spark.content}"
+        {/* Hero Concept Card */}
+        <div className="bg-white border border-[#85CED1]/70 rounded-sm p-6 sm:p-8 shadow-[0_10px_30px_rgba(133,206,209,0.16)] mb-8">
+          <div className="flex items-center gap-2 mb-2">
+            <User className="w-4 h-4 text-[#0E7C86]" />
+            <span className="text-xs font-bold text-[#0E7C86] uppercase tracking-wider">
+              {isOwnerFounder ? 'Your Startup Concept' : `${spark.domain} Founder Pitch`}
+            </span>
           </div>
 
-          {/* Details (Full for authenticated, anonymized for public) */}
-          <div className="space-y-4 pt-6 border-t border-slate-800/80">
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-950 mb-4">
+            {spark.title}
+          </h1>
+
+          <div className="p-4 rounded-sm bg-slate-50 border border-[#85CED1]/50 mb-6">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[#0E7C86] block mb-1">
+              3-Sentence Hypothesis
+            </span>
+            <p className="text-slate-800 text-sm sm:text-base leading-relaxed italic font-medium">
+              "{spark.one_sentence_pitch || spark.content}"
+            </p>
+          </div>
+
+          <div className="space-y-4 pt-4 border-t border-slate-200">
             {spark.problem_solving && (
               <div>
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">Problem Being Solved</h3>
-                <p className="text-sm text-slate-300 leading-relaxed">{spark.problem_solving}</p>
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">
+                  Core Problem Being Solved
+                </h3>
+                <p className="text-sm text-slate-700 leading-relaxed">{spark.problem_solving}</p>
               </div>
             )}
 
             {spark.biggest_unknown && (
               <div>
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">Key Unknown / Question for Pioneers</h3>
-                <p className="text-sm text-indigo-300 font-medium leading-relaxed">{spark.biggest_unknown}</p>
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">
+                  Critical Question / Unknown for Pioneers
+                </h3>
+                <p className="text-sm text-[#0E7C86] font-semibold leading-relaxed bg-[#85CED1]/15 p-3 rounded-sm border border-[#85CED1]/60">
+                  ❓ {spark.biggest_unknown}
+                </p>
               </div>
             )}
 
-            {isOwnerFounder && spark.current_traction && (
+            {spark.current_traction && (
               <div>
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">Current Traction</h3>
-                <p className="text-sm text-slate-300">{spark.current_traction}</p>
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">
+                  Current Stage & Traction
+                </h3>
+                <p className="text-sm text-slate-700">{spark.current_traction}</p>
               </div>
             )}
           </div>
         </div>
 
-        {/* ============================================================ */}
-        {/* VIEW 1: AUTHENTICATED FOUNDER (OWN SPARK) */}
-        {/* ============================================================ */}
+        {/* CASE A: FOUNDER ONLY — LAUNCH SPRINT & OWNER ACTIONS */}
         {isOwnerFounder && (
-          <div className="space-y-8">
-            {/* Sprint Status Widget */}
-            <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-6 shadow-xl">
+          <div className="space-y-8 mb-8">
+            <div className="bg-white border border-[#85CED1]/70 rounded-sm p-6 shadow-sm">
               <div className="flex items-center justify-between mb-4">
-                <h2 className="text-lg font-bold text-white flex items-center gap-2">
-                  <Rocket className="w-5 h-5 text-indigo-400" /> Sprint Acceleration Status
+                <h2 className="text-lg font-extrabold text-slate-950 flex items-center gap-2">
+                  <Rocket className="w-5 h-5 text-[#0E7C86]" /> Sprint Acceleration Status
                 </h2>
                 {spark.activeSprint && (
-                  <span className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-500/10 border border-emerald-500/30 text-emerald-400">
+                  <span className="px-2.5 py-1 rounded-sm text-[10px] font-bold uppercase tracking-wider bg-emerald-50 border border-emerald-200 text-emerald-700">
                     Active Sprint
                   </span>
                 )}
               </div>
 
               {spark.activeSprint ? (
-                /* SprintGaugeWidget */
-                <div className="p-4 rounded-xl bg-slate-950 border border-slate-800">
+                <div className="p-5 rounded-sm bg-slate-50 border border-slate-200">
                   <div className="flex items-center justify-between text-xs mb-2">
-                    <span className="text-slate-300 font-semibold">Pioneer Guarantee Progress:</span>
-                    <span className="font-bold text-white">
+                    <span className="text-slate-700 font-semibold">Pioneer Guarantee Progress:</span>
+                    <span className="font-bold text-slate-950">
                       {spark.activeSprint.pioneerCount} / {spark.activeSprint.targetPioneers} Interactions
                     </span>
                   </div>
-                  <div className="w-full bg-slate-800 rounded-full h-2.5 overflow-hidden">
+                  <div className="w-full bg-slate-200 rounded-full h-2.5 overflow-hidden">
                     <div
-                      className="bg-indigo-500 h-2.5 rounded-full transition-all duration-500"
+                      className="bg-[#85CED1] h-2.5 rounded-full transition-all duration-500"
                       style={{
                         width: `${Math.min(100, Math.round((spark.activeSprint.pioneerCount / spark.activeSprint.targetPioneers) * 100))}%`,
                       }}
                     />
                   </div>
-                  <p className="text-[11px] text-slate-400 mt-2">
-                    Guaranteed 3 domain-verified Pioneer interactions or 100% refund window opens.
+                  <p className="text-[11px] text-slate-600 mt-2">
+                    Guaranteed 1 interaction per sprint day or 100% money-back window opens.
                   </p>
                 </div>
               ) : (
-                <div className="p-6 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-center">
-                  <h3 className="text-base font-bold text-white mb-2">Accelerate with a 7-Day Sprint</h3>
-                  <p className="text-xs text-indigo-200 max-w-lg mx-auto mb-4">
-                    Put this hypothesis directly in front of vetted domain Pioneers at ₹84/day (₹588 total). Guaranteed minimum 3 Pioneer interactions or 100% refund.
+                <div className="p-6 rounded-sm bg-[#85CED1]/15 border border-[#85CED1] text-center">
+                  <span className="text-xs font-bold uppercase tracking-widest text-[#0E7C86] block mb-1">
+                    Founder Upgrade
+                  </span>
+                  <h3 className="text-lg font-extrabold text-slate-950 mb-2">Accelerate with a 7-Day Sprint</h3>
+                  <p className="text-xs text-slate-700 max-w-lg mx-auto mb-5 leading-relaxed">
+                    Convert this Spark into a full Spotlight sprint at $1/day ($7 total). Put your hypothesis in front of verified Pro and Master Pioneers with guaranteed feedback or 100% refund.
                   </p>
                   <Link
-                    to={spark.spotlightId ? `/sprint/${spark.spotlightId}/checkout` : '/pricing'}
-                    className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm transition-all shadow-md"
+                    to={spark.spotlightId ? `/sprint/${spark.spotlightId}/checkout` : `/sprint/${spark.id}/checkout`}
+                    className="inline-flex items-center gap-2 px-6 py-3 rounded-sm bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 font-extrabold text-sm transition-all shadow-sm active:scale-95"
                   >
-                    Launch a Sprint →
+                    Launch a Sprint ($7) →
                   </Link>
                 </div>
               )}
             </div>
 
-            {/* Interactions Received List */}
-            <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-6 shadow-xl">
-              <h2 className="text-lg font-bold text-white mb-4 flex items-center gap-2">
-                <MessageSquare className="w-5 h-5 text-indigo-400" /> Community & Pioneer Responses ({spark.interactionCount})
-              </h2>
+            {/* Founder Customizable Review Focus Areas */}
+            <div className="bg-white border border-[#85CED1]/70 rounded-sm p-6 shadow-sm space-y-4">
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <div>
+                  <h3 className="text-sm font-extrabold text-slate-950">Customize Pioneer Review Categories</h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Define the focus areas Pioneers see when reviewing this Spark.
+                  </p>
+                </div>
+                {tagsSavedMsg && (
+                  <span className="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-sm">
+                    ✓ Saved
+                  </span>
+                )}
+              </div>
 
-              {spark.interactions && spark.interactions.length > 0 ? (
-                <div className="space-y-4">
-                  {spark.interactions.map((it) => (
-                    <div key={it.id} className="p-4 rounded-xl border border-slate-800 bg-slate-950/60">
-                      <div className="flex items-center justify-between mb-2">
-                        <div className="flex items-center gap-2">
-                          <PioneerGradeBadge grade={it.explorerGrade} size="sm" />
-                          <span className="text-xs font-semibold text-white">@{it.explorerUsername}</span>
-                        </div>
-                        {it.rating && (
-                          <span className="text-xs text-amber-400 font-bold">★ {it.rating}/5</span>
-                        )}
-                      </div>
-                      <p className="text-sm text-slate-300 leading-relaxed">{it.content}</p>
-                    </div>
-                  ))}
+              <div className="flex flex-wrap gap-2">
+                {editableTags.map((tag) => (
+                  <span
+                    key={tag}
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-sm bg-slate-50 border border-[#85CED1] text-xs font-semibold text-slate-800"
+                  >
+                    {tag}
+                    {editableTags.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => setEditableTags((prev) => prev.filter((t) => t !== tag))}
+                        className="text-slate-400 hover:text-red-500"
+                        aria-label={`Remove ${tag}`}
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    )}
+                  </span>
+                ))}
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="text"
+                  maxLength={32}
+                  value={founderTagInput}
+                  onChange={(e) => setFounderTagInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      const next = founderTagInput.trim();
+                      if (next && editableTags.length < 8 && !editableTags.some((t) => t.toLowerCase() === next.toLowerCase())) {
+                        setEditableTags((prev) => [...prev, next]);
+                        setFounderTagInput('');
+                      }
+                    }
+                  }}
+                  placeholder="Add category (e.g., Unit Economics, Distribution)..."
+                  className="flex-1 bg-slate-50 border border-slate-200 rounded-sm px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#0E7C86]"
+                />
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    disabled={editableTags.length >= 8}
+                    onClick={() => {
+                      const next = founderTagInput.trim();
+                      if (next && editableTags.length < 8 && !editableTags.some((t) => t.toLowerCase() === next.toLowerCase())) {
+                        setEditableTags((prev) => [...prev, next]);
+                        setFounderTagInput('');
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 px-3 py-2 rounded-sm border border-[#85CED1] bg-white hover:bg-[#85CED1]/15 text-xs font-bold text-[#0E7C86] disabled:opacity-40"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Add
+                  </button>
+                  <button
+                    type="button"
+                    disabled={savingTags}
+                    onClick={handleSaveFounderTags}
+                    className="px-4 py-2 rounded-sm bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 text-xs font-extrabold disabled:opacity-50"
+                  >
+                    {savingTags ? 'Saving...' : 'Save Categories'}
+                  </button>
                 </div>
-              ) : (
-                <div className="text-center py-8 text-slate-500 text-sm">
-                  No responses received yet. Launch a Sprint to fast-track Pioneer feedback.
-                </div>
-              )}
+              </div>
             </div>
           </div>
         )}
 
-        {/* ============================================================ */}
-        {/* VIEW 2: LOGGED-IN EXPLORER (CAN RESPOND) */}
-        {/* ============================================================ */}
-        {isAuthenticated && !isOwnerFounder && (
-          <div className="space-y-8">
-            <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-6 sm:p-8 shadow-xl">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 pb-6 border-b border-slate-800">
+        {/* CASE B: EXPLORER / REVIEWER INTERACTION PANEL */}
+        {!isOwnerFounder && (
+          <div className="space-y-8 mb-8">
+            <div className="bg-white border border-[#85CED1]/70 rounded-sm p-6 sm:p-8 shadow-[0_10px_30px_rgba(133,206,209,0.14)]">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 pb-6 border-b border-slate-200">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-400">
-                    <Award className="w-5 h-5" />
+                  <div className="w-10 h-10 rounded-sm bg-[#85CED1]/20 border border-[#85CED1] flex items-center justify-center text-[#0E7C86]">
+                    <MessageSquarePlus className="w-5 h-5" />
                   </div>
                   <div>
-                    <span className="text-xs text-slate-400 block">Your Pioneer Standing</span>
+                    <span className="text-xs text-slate-500 font-semibold block">Pioneer Review Portal</span>
                     <div className="flex items-center gap-2">
                       <PioneerGradeBadge grade={explorerGrade} size="sm" />
-                      <span className="text-xs font-bold text-white">Verified Responder</span>
+                      <span className="text-xs font-bold text-slate-950">Interact with Founder</span>
                     </div>
                   </div>
                 </div>
 
-                <div className="text-right">
-                  <span className="text-xs text-slate-400 block">Estimated Interaction Value</span>
-                  <span className="text-base font-extrabold text-emerald-400">
-                    Earn up to ₹{explorerFee.toLocaleString()}
+                <div className="text-left sm:text-right">
+                  <span className="text-xs text-slate-500 block">Potential Pioneer Signal Value</span>
+                  <span className="text-sm font-extrabold text-[#0E7C86]">
+                    Earns Pioneer Points & Standing
                   </span>
                 </div>
               </div>
 
               {feedbackSuccess ? (
-                <div className="p-6 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-center">
-                  <CheckCircle2 className="w-10 h-10 text-emerald-400 mx-auto mb-2" />
-                  <h3 className="text-lg font-bold text-white mb-1">Feedback Submitted Successfully!</h3>
-                  <p className="text-xs text-emerald-200">
-                    Your response has been delivered to the founder. When rated, your Pioneer Points and earnings will be credited automatically.
+                <div className="p-6 rounded-sm bg-emerald-50 border border-emerald-200 text-center">
+                  <CheckCircle2 className="w-10 h-10 text-emerald-600 mx-auto mb-2" />
+                  <h3 className="text-lg font-extrabold text-slate-950 mb-1">Feedback Delivered to Founder!</h3>
+                  <p className="text-xs text-emerald-800 max-w-md mx-auto">
+                    Your domain feedback has been delivered to the founder and added to the community validation feed below.
                   </p>
+                  <button
+                    type="button"
+                    onClick={() => setFeedbackSuccess(false)}
+                    className="mt-4 px-4 py-1.5 rounded-sm bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 text-xs font-bold transition-all"
+                  >
+                    Submit Another Signal
+                  </button>
                 </div>
-              ) : (
-                <form onSubmit={handleFeedbackSubmit}>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-2">
-                    Submit Domain Feedback / Validation
-                  </label>
-                  <textarea
-                    rows={4}
-                    value={feedbackContent}
-                    onChange={(e) => setFeedbackContent(e.target.value)}
-                    placeholder="Provide actionable, domain-specific insight on market dynamics, pricing risks, or competitor pitfalls (min 50 chars)..."
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl p-4 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-indigo-500 transition-colors mb-3"
-                  />
-                  <div className="flex items-center justify-between text-xs text-slate-500 mb-4">
-                    <span>{feedbackContent.length} characters (min 50)</span>
-                    <span>Actionable domain depth compounds your Pioneer Points</span>
+              ) : isAuthenticated ? (
+                <form onSubmit={handleFeedbackSubmit} className="space-y-5">
+                  <div>
+                    <div className="flex items-center justify-between flex-wrap gap-2 mb-2">
+                      <label className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                        Select Review Focus Area
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedTag('Pricing & WTP');
+                          setFeedbackRating(5);
+                          setFeedbackContent('In B2B SaaS, customer success teams are currently inundated with point-solution fatigue. If your automation does not integrate natively into HubSpot or Salesforce within 2 clicks, pilot conversion will stall below 15%. Focus on automated workflow triggers that plug into existing Slack channels first.');
+                          setErrorMsg(null);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-sm bg-[#85CED1]/20 hover:bg-[#85CED1]/35 text-[#0E7C86] border border-[#85CED1] text-xs font-bold transition-all"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        Fill Sample Pioneer Review
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-2 flex-wrap mb-3">
+                      {Array.from(
+                        new Set([
+                          ...(spark.feedback_tags?.length ? spark.feedback_tags : FEEDBACK_TAGS),
+                          ...(customReviewerTag ? [customReviewerTag] : []),
+                        ])
+                      ).map((tag) => (
+                        <button
+                          key={tag}
+                          type="button"
+                          onClick={() => setSelectedTag(tag)}
+                          className={`text-xs px-3 py-1.5 rounded-sm border font-semibold transition-all ${
+                            selectedTag === tag
+                              ? 'bg-[#85CED1] text-slate-950 border-[#85CED1]'
+                              : 'bg-white text-slate-600 border-slate-200 hover:border-[#85CED1] hover:text-slate-950'
+                          }`}
+                        >
+                          {tag}
+                        </button>
+                      ))}
+
+                      <button
+                        type="button"
+                        onClick={() => setShowCustomTagInput((prev) => !prev)}
+                        className="inline-flex items-center gap-1 text-xs px-3 py-1.5 rounded-sm border border-dashed border-[#85CED1] text-[#0E7C86] hover:bg-[#85CED1]/15 font-bold transition-all"
+                      >
+                        <Plus className="w-3.5 h-3.5" /> Custom Topic
+                      </button>
+                    </div>
+
+                    {showCustomTagInput && (
+                      <div className="flex gap-2 mb-4">
+                        <input
+                          type="text"
+                          maxLength={32}
+                          value={customReviewerTag}
+                          onChange={(e) => setCustomReviewerTag(e.target.value)}
+                          placeholder="Type custom focus topic..."
+                          className="flex-1 bg-slate-50 border border-slate-200 rounded-sm px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-[#0E7C86]"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const val = customReviewerTag.trim();
+                            if (val) {
+                              setSelectedTag(val);
+                              setShowCustomTagInput(false);
+                            }
+                          }}
+                          className="px-3 py-1.5 rounded-sm bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 text-xs font-extrabold"
+                        >
+                          Use Topic
+                        </button>
+                      </div>
+                    )}
                   </div>
 
-                  <div className="flex justify-end">
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                      Initial Viability Rating
+                    </label>
+                    <div className="flex items-center gap-2">
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <button
+                          key={star}
+                          type="button"
+                          onClick={() => setFeedbackRating(star)}
+                          className="p-1 hover:scale-110 transition-transform"
+                        >
+                          <Star
+                            className={`w-6 h-6 ${
+                              star <= feedbackRating
+                                ? 'text-amber-400 fill-amber-400'
+                                : 'text-slate-200'
+                            }`}
+                          />
+                        </button>
+                      ))}
+                      <span className="text-xs font-bold text-slate-600 ml-2">
+                        {feedbackRating} of 5 Stars
+                      </span>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                      Your Domain Feedback / Question for Founder
+                    </label>
+                    <textarea
+                      rows={4}
+                      value={feedbackContent}
+                      onChange={(e) => setFeedbackContent(e.target.value)}
+                      placeholder="Provide actionable, domain-specific insight on market dynamics, pricing risks, or competitor pitfalls (min 50 chars)..."
+                      className="w-full bg-slate-50 border border-slate-200 rounded-sm p-4 text-sm text-slate-950 placeholder-slate-400 focus:outline-none focus:border-[#0E7C86] transition-colors leading-relaxed"
+                    />
+                    <div className="flex items-center justify-between text-xs text-slate-500 mt-2">
+                      <span className={feedbackContent.trim().length >= 50 ? 'text-emerald-700 font-bold' : ''}>
+                        {feedbackContent.trim().length} / 2000 chars (min 50)
+                      </span>
+                      <span>Actionable depth compounds your Pioneer Points</span>
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end pt-2">
                     <button
                       type="submit"
                       disabled={submittingFeedback || feedbackContent.trim().length < 50}
-                      className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-bold text-sm transition-all shadow-md"
+                      className="inline-flex items-center gap-2 px-6 py-3 rounded-sm bg-[#85CED1] hover:bg-[#6EC0C4] disabled:opacity-50 text-slate-950 font-extrabold text-sm transition-all shadow-sm active:scale-95 cursor-pointer"
                     >
-                      {submittingFeedback ? 'Submitting...' : 'Submit Feedback'} <Send className="w-4 h-4" />
+                      {submittingFeedback ? 'Delivering...' : 'Submit Signal to Founder'} <Send className="w-4 h-4" />
                     </button>
                   </div>
                 </form>
+              ) : (
+                <div className="text-center py-6">
+                  <h3 className="text-base font-bold text-slate-950 mb-2">
+                    Are you a domain expert in {spark.domain}?
+                  </h3>
+                  <p className="text-xs text-slate-600 max-w-md mx-auto mb-6 leading-relaxed">
+                    Log in as an Explorer or Pioneer to interact directly with this founder, stress-test their assumptions, and build your public Pioneer score.
+                  </p>
+                  <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+                    <Link
+                      to="/login"
+                      className="w-full sm:w-auto px-6 py-2.5 rounded-sm bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 font-extrabold text-xs transition-all shadow-sm"
+                    >
+                      Log In to Interact
+                    </Link>
+                    <Link
+                      to="/onboarding/explorer"
+                      className="w-full sm:w-auto px-6 py-2.5 rounded-sm border border-[#85CED1] bg-white hover:bg-[#85CED1]/15 text-slate-900 font-bold text-xs transition-all"
+                    >
+                      Join as Pioneer
+                    </Link>
+                  </div>
+                </div>
               )}
             </div>
           </div>
         )}
 
-        {/* ============================================================ */}
-        {/* VIEW 3: PUBLIC / UNAUTHENTICATED VISITOR */}
-        {/* ============================================================ */}
-        {!isAuthenticated && (
-          <div className="space-y-8">
-            <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-6 sm:p-8 text-center shadow-xl">
-              <h2 className="text-xl font-bold text-white mb-2">Are you a domain expert in {spark.domain}?</h2>
-              <p className="text-sm text-slate-400 max-w-lg mx-auto mb-6">
-                Founders on Neesh pay verified industry professionals to stress-test their ideas. Join as an Explorer, set your fee, and build a permanent public Pioneer record.
-              </p>
-              <Link
-                to="/onboarding/explorer"
-                className="inline-flex items-center gap-2 px-8 py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm transition-all shadow-lg shadow-indigo-600/20"
-              >
-                Sign up as Explorer to respond <ArrowRight className="w-4 h-4" />
-              </Link>
-            </div>
-
-            {/* Domain Proof Widget */}
-            <div className="mt-8 flex justify-center">
-              <DomainProofWidget />
-            </div>
+        {/* COMMUNITY & PIONEER RESPONSES THREAD */}
+        <div className="bg-white border border-slate-200 rounded-sm p-6 sm:p-8 shadow-sm">
+          <div className="flex items-center justify-between mb-6 pb-4 border-b border-slate-200">
+            <h2 className="text-lg font-extrabold text-slate-950 flex items-center gap-2">
+              <MessageSquare className="w-5 h-5 text-[#0E7C86]" />
+              Pioneer Signals & Founder Responses ({spark.interactionCount})
+            </h2>
+            <span className="text-xs text-[#0E7C86] font-bold">
+              Verified Feedback
+            </span>
           </div>
-        )}
+
+          {spark.interactions && spark.interactions.length > 0 ? (
+            <div className="space-y-4">
+              {spark.interactions.map((it) => (
+                <div
+                  key={it.id}
+                  className="p-5 rounded-sm border border-slate-200 bg-slate-50/70 hover:border-[#85CED1] transition-colors"
+                >
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center gap-2.5">
+                      <PioneerGradeBadge grade={it.explorerGrade} size="sm" />
+                      <span className="text-xs font-bold text-slate-950">@{it.explorerUsername}</span>
+                    </div>
+
+                    <div className="flex items-center gap-3 text-xs">
+                      {it.rating && (
+                        <span className="inline-flex items-center gap-1 text-amber-700 font-bold bg-amber-50 px-2 py-0.5 rounded-sm border border-amber-200">
+                          ★ {it.rating}/5
+                        </span>
+                      )}
+                      <span className="text-slate-500 text-[11px]">
+                        {new Date(it.created_at).toLocaleDateString()}
+                      </span>
+                    </div>
+                  </div>
+
+                  {isHuddlesEnabled() && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                      <ExplorerProofChip
+                        role={it.role}
+                        assistsCount={it.assistsCount ?? 0}
+                        huddlesCount={it.huddlesCount ?? 0}
+                        freeHuddles={Boolean(it.freeHuddlesEnabled)}
+                        fixedPriceOnly={Boolean(it.fixedPriceOnly)}
+                        compact
+                      />
+                      {isOwnerFounder && it.explorerId && (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <HelpedButton
+                            interactionId={it.id}
+                            canTap={
+                              isOwnerFounder &&
+                              (it.interactionType || 'ORGANIC') === 'ORGANIC'
+                            }
+                            initialHelped={Boolean(it.helped)}
+                            initialAssistsCount={it.assistsCount ?? 0}
+                            onUpdated={(nextCount, nextHelped) => {
+                              setSpark((prev) =>
+                                prev
+                                  ? {
+                                      ...prev,
+                                      interactions: prev.interactions?.map((row) =>
+                                        row.id === it.id
+                                          ? { ...row, assistsCount: nextCount, helped: nextHelped }
+                                          : row
+                                      ),
+                                    }
+                                  : prev
+                              );
+                            }}
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setInviteTarget({
+                                explorerId: it.explorerId!,
+                                interactionId: it.id,
+                              })
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-sm bg-slate-950 hover:bg-slate-800 text-white text-xs font-bold transition-colors"
+                          >
+                            {HUDDLE_COPY.inviteToHuddle}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  <p className="text-sm text-slate-700 leading-relaxed">{it.content}</p>
+
+                  {it.founder_response && (
+                    <div className="mt-3 p-3.5 rounded-r-sm bg-white border-l-4 border-[#85CED1] text-xs text-slate-800">
+                      <span className="font-bold text-[#0E7C86] block mb-0.5">Founder Reply:</span>
+                      {it.founder_response}
+                    </div>
+                  )}
+
+                  {isOwnerFounder && (
+                    <div className="mt-4 pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[11px] font-bold text-slate-500 mr-1">
+                          Rate Helpfulness:
+                        </span>
+                        {[1, 2, 3, 4, 5].map((star) => (
+                          <button
+                            key={star}
+                            type="button"
+                            onClick={() => handleFounderRate(it.id, star)}
+                            className="hover:scale-110 transition-transform"
+                            title={`Rate ${star} of 5`}
+                          >
+                            <Star
+                              className={`w-4 h-4 ${
+                                (it.founder_rating ?? it.rating ?? 0) >= star
+                                  ? 'text-amber-400 fill-amber-400'
+                                  : 'text-slate-300'
+                              }`}
+                            />
+                          </button>
+                        ))}
+                      </div>
+
+                      {!it.founder_response && replyingToId !== it.id && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setReplyingToId(it.id);
+                            setReplyText('');
+                          }}
+                          className="text-xs font-bold text-[#0E7C86] hover:underline"
+                        >
+                          + Reply to Pioneer
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {isOwnerFounder && replyingToId === it.id && (
+                    <div className="mt-3 space-y-2">
+                      <textarea
+                        rows={2}
+                        value={replyText}
+                        onChange={(e) => setReplyText(e.target.value)}
+                        placeholder="Write your reply to this Pioneer..."
+                        className="w-full bg-white border border-slate-200 rounded-sm p-2.5 text-xs text-slate-900 focus:outline-none focus:border-[#0E7C86]"
+                      />
+                      <div className="flex justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setReplyingToId(null)}
+                          className="px-3 py-1 rounded-sm border border-slate-200 text-xs text-slate-600"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          disabled={submittingReply || !replyText.trim()}
+                          onClick={() => handleFounderReply(it.id)}
+                          className="px-3 py-1 rounded-sm bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 text-xs font-extrabold disabled:opacity-50"
+                        >
+                          {submittingReply ? 'Sending...' : 'Send Reply'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="text-center py-10 text-slate-500 text-sm">
+              <MessageSquare className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+              No community reviews yet. Be the first Pioneer to review this startup!
+            </div>
+          )}
+        </div>
       </main>
+
+      {isHuddlesEnabled() && inviteTarget && spark && (
+        <HuddleInviteModal
+          open={Boolean(inviteTarget)}
+          explorerId={inviteTarget.explorerId}
+          sparkId={spark.id}
+          sourceInteractionId={inviteTarget.interactionId}
+          onClose={() => setInviteTarget(null)}
+        />
+      )}
 
       <FooterSection />
     </div>
@@ -489,4 +944,3 @@ export const SparkPage: React.FC = () => {
 };
 
 export default SparkPage;
-

@@ -5,13 +5,14 @@
  * Non-negotiable rules:
  * 1. All internal money calculations must use integer BigInt paise.
  * 2. Never use floating-point numbers for money calculations.
- * 3. Sprint price is strictly ₹84/day = 8,400 paise.
+ * 3. Sprint price is strictly $1/day = 100 cents ($1.00 = 100 minor units).
  * 4. Founding Explorer baseline credit is exactly ₹2,500 = 250,000 paise.
  * 5. Founding Explorer enrollment is capped at 65 platform-wide.
  */
 
-// Sprint Pricing (₹84 per day in standard paise: ₹1 = 100 paise)
-export const SPRINT_DAY_PRICE_PAISE: bigint = 8400n;
+// Sprint Pricing ($1 per day in integer cents: $1 = 100 cents)
+export const SPRINT_DAY_PRICE_PAISE: bigint = 100n;
+export const SPRINT_DAY_PRICE_CENTS: bigint = 100n;
 
 // Recommended Sprint purchase duration options
 // Note: SCOUT grade cannot participate in Sprint Guarantee evaluations
@@ -27,11 +28,17 @@ export const FOUNDING_EXPLORER_COMMISSION_FREE_DAYS: number = 90; // 90 days com
 export const SCOUT_INTERACTION_FEE_PAISE: bigint = 0n;
 
 // Pioneer Grade Fee Ranges in Paise (Section O.1 & Schema Defaults)
+/**
+ * @deprecated Legacy V19 grade fee caps. Do not use in any Huddle path (Huddles use `explorer_huddle_prices` with floor + usual price).
+ */
 export interface GradeFeeRange {
   readonly minPaise: bigint;
   readonly maxPaise: bigint;
 }
 
+/**
+ * @deprecated Legacy V19 grade fee ranges. Do not use in any Huddle path.
+ */
 export const GRADE_FEE_RANGES: Record<string, GradeFeeRange> = {
   SCOUT: { minPaise: 0n, maxPaise: 0n },               // Free tier — no payment
   SEED: { minPaise: 10000n, maxPaise: 50000n },        // ₹100 – ₹500
@@ -48,6 +55,9 @@ export interface CommissionTier {
   readonly ratePercent: bigint; // e.g., 20n for 20%
 }
 
+/**
+ * @deprecated Legacy V19 tiered commissions (10-20%). Do not use in any Huddle path (Huddles use `HuddleMoney` with fixed 2% Explorer / 3% Founder <= 5% cap).
+ */
 export const COMMISSION_TIERS: readonly CommissionTier[] = [
   { minPaise: 0n, maxPaise: 100000n, ratePercent: 20n },       // <= ₹1,000 -> 20%
   { minPaise: 100001n, maxPaise: 300000n, ratePercent: 15n },  // ₹1,001 to ₹3,000 -> 15%

@@ -236,7 +236,7 @@ async function runPhase4Tests() {
   // ForFounders offer stack
   const forFoundersPath = path.join(frontendSrcDir, 'pages/ForFounders.tsx');
   const forFoundersContent = fs.readFileSync(forFoundersPath, 'utf8');
-  assert(forFoundersContent.includes('founderOfferStack') && forFoundersContent.includes('Sprint ₹84/day'), 'Test 51: ForFounders.tsx contains founder offer stack featuring 7-day Sprint at ₹84/day (₹588)');
+  assert(forFoundersContent.includes('founderOfferStack') && forFoundersContent.includes('Sprint $1/day'), 'Test 51: ForFounders.tsx contains founder offer stack featuring 7-day Sprint at $1/day ($7)');
 
   // ForExplorers offer stack
   const forExplorersPath = path.join(frontendSrcDir, 'pages/ForExplorers.tsx');

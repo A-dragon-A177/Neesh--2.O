@@ -7,13 +7,68 @@ export interface PitchFeedItem {
   title: string;
   oneLineSummary: string | null;
   slug: string;
-  elevatorPitchUrl: string;
+  elevatorPitchUrl: string | null;
   elevatorPitchThumbnail: string | null;
   elevatorPitchDuration: number | null;
   coverImageUrl: string | null;
   authorName: string;
   authorProfileImageUrl: string | null;
+  domain?: string;
+  traction?: string;
+  biggestUnknown?: string;
+  isSparkSpotlight?: boolean;
 }
+
+const FALLBACK_PITCHES: PitchFeedItem[] = [
+  {
+    projectId: "spk-002",
+    title: "PayLedger — Cross-Border Treasury Protocol",
+    oneLineSummary: "Instant settlement rails aggregator for SMEs paying remote contractors in Asia. Cuts FX spreads by 80% using localized liquidity corridors.",
+    slug: "payledger",
+    elevatorPitchUrl: null,
+    elevatorPitchThumbnail: null,
+    elevatorPitchDuration: 45,
+    coverImageUrl: null,
+    authorName: "Aarav Mehta",
+    authorProfileImageUrl: null,
+    domain: "FinTech",
+    traction: "$180k monthly transfer volume across 4 corridors",
+    biggestUnknown: "Regulatory licensing thresholds across Southeast Asian central banks",
+    isSparkSpotlight: true,
+  },
+  {
+    projectId: "spk-001",
+    title: "NexaFlow — Real-time B2B Churn Prevention Co-pilot",
+    oneLineSummary: "AI co-pilot that detects churn risk from product telemetry in real time and triggers proactive retention playbooks before cancellations.",
+    slug: "nexaflow",
+    elevatorPitchUrl: null,
+    elevatorPitchThumbnail: null,
+    elevatorPitchDuration: 38,
+    coverImageUrl: null,
+    authorName: "Priya Nair",
+    authorProfileImageUrl: null,
+    domain: "B2B SaaS",
+    traction: "12 beta design partners across mid-market SaaS",
+    biggestUnknown: "Will CS teams trust automated intervention playbooks?",
+    isSparkSpotlight: true,
+  },
+  {
+    projectId: "spk-003",
+    title: "PulseMD — Ambient Pediatric Clinical Scribe",
+    oneLineSummary: "Ambient voice-to-EMR synthesis for outpatient pediatric clinics. Doctors save 2.5 hours every evening with 98% medical accuracy.",
+    slug: "pulsemd",
+    elevatorPitchUrl: null,
+    elevatorPitchThumbnail: null,
+    elevatorPitchDuration: 52,
+    coverImageUrl: null,
+    authorName: "Dr. Rohan Kapoor",
+    authorProfileImageUrl: null,
+    domain: "HealthTech",
+    traction: "Active pilot in 3 regional pediatric centers",
+    biggestUnknown: "Hospital IT approval latency for cloud audio processing",
+    isSparkSpotlight: true,
+  },
+];
 
 /**
  * Deterministic PRNG seeded shuffle (Mulberry32)
@@ -178,6 +233,11 @@ export const usePitches = () => {
       // 2. Direct Supabase fallback if backend fails or returns empty
       if (!fetchSuccess || data.length === 0) {
         data = await fetchPitchesFromSupabase(LIMIT, 0, seedRef.current, excludeSet);
+      }
+
+      // 3. Curated Spotlight Reels fallback on initial load if no uploaded videos exist yet
+      if (data.length === 0 && currentPitches.length === 0) {
+        data = FALLBACK_PITCHES;
       }
 
       if (reset) {

@@ -1,0 +1,463 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import Navbar from '@/components/Navbar';
+import FooterSection from '@/components/sections/FooterSection';
+import apiClient from '@/lib/api';
+import {
+  BASIC_DOMAINS,
+  ADVANCED_DOMAINS,
+  matchesDomainSlug,
+  getDomainBadgeClass,
+} from '@/lib/domains';
+import {
+  Sparkles,
+  Search,
+  Clock,
+  ArrowRight,
+  Flame,
+  Layers,
+  MessageSquare,
+  TrendingUp,
+  Star,
+  ChevronDown,
+} from 'lucide-react';
+
+interface SparkItem {
+  id: string;
+  title: string;
+  startup_name?: string;
+  content: string;
+  one_sentence_pitch?: string;
+  domain: string;
+  domain_slug: string;
+  domain_id?: string;
+  state: 'SPARK' | 'SPOTLIGHT' | 'SPOTLIGHT_ELIGIBLE' | 'CLOSED';
+  interaction_count: number;
+  created_at: string;
+}
+
+const DOMAIN_FILTERS = [
+  { slug: '', label: 'All Domains' },
+  ...BASIC_DOMAINS.map((d) => ({ slug: d.slug, label: d.name })),
+];
+
+const ADVANCED_DOMAIN_FILTERS = ADVANCED_DOMAINS.map((d) => ({
+  slug: d.slug,
+  label: d.name,
+}));
+
+function formatTimeAgo(isoString: string): string {
+  try {
+    const diffMs = Date.now() - new Date(isoString).getTime();
+    const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
+    if (diffHours < 1) return 'Just now';
+    if (diffHours === 1) return '1 hour ago';
+    if (diffHours < 24) return `${diffHours} hours ago`;
+    const diffDays = Math.floor(diffHours / 24);
+    if (diffDays === 1) return '1 day ago';
+    return `${diffDays} days ago`;
+  } catch {
+    return 'Recently';
+  }
+}
+
+function getDomainColor(slug: string): string {
+  switch (slug) {
+    case 'b2b-saas':
+      return 'bg-[#85CED1]/20 text-[#0E7C86] border-[#85CED1]';
+    case 'fintech':
+      return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+    case 'healthtech':
+      return 'bg-teal-50 text-teal-700 border-teal-200';
+    case 'ai-developer-tools':
+      return 'bg-sky-50 text-sky-700 border-sky-200';
+    case 'edtech':
+      return 'bg-amber-50 text-amber-800 border-amber-200';
+    default:
+      return 'bg-[#85CED1]/20 text-[#0E7C86] border-[#85CED1]';
+  }
+}
+
+export const SparksFeed: React.FC = () => {
+  const navigate = useNavigate();
+  const [sparks, setSparks] = useState<SparkItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [selectedDomain, setSelectedDomain] = useState<string>('');
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState<boolean>(false);
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [sortBy, setSortBy] = useState<'latest' | 'feedback' | 'progress'>('latest');
+
+  useEffect(() => {
+    document.title = "Explore Startup Sparks — Public Feed | Neesh";
+
+    const fetchSparks = async () => {
+      try {
+        setLoading(true);
+        const data = await apiClient.get<any>('/api/sparks');
+        const list = data.sparks || data || [];
+        setSparks(list);
+      } catch (err) {
+        console.warn('[SparksFeed] Error fetching sparks, fallback used:', err);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchSparks();
+  }, []);
+
+  const filteredSparks = useMemo(() => {
+    let result = [...sparks];
+
+    if (selectedDomain) {
+      result = result.filter(
+        (s) =>
+          matchesDomainSlug(s.domain_slug, selectedDomain) ||
+          matchesDomainSlug(s.domain, selectedDomain)
+      );
+    }
+
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase().trim();
+      result = result.filter(
+        (s) =>
+          (s.title || '').toLowerCase().includes(q) ||
+          (s.content || '').toLowerCase().includes(q) ||
+          (s.domain || '').toLowerCase().includes(q)
+      );
+    }
+
+    if (sortBy === 'feedback') {
+      result.sort((a, b) => (b.interaction_count || 0) - (a.interaction_count || 0));
+    } else if (sortBy === 'progress') {
+      result.sort((a, b) => {
+        const aProg = Math.min((a.interaction_count || 0) / 5, 1);
+        const bProg = Math.min((b.interaction_count || 0) / 5, 1);
+        return bProg - aProg;
+      });
+    } else {
+      result.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+    }
+
+    return result;
+  }, [sparks, selectedDomain, searchQuery, sortBy]);
+
+  return (
+    <div className="min-h-screen bg-white text-slate-950 flex flex-col relative overflow-hidden selection:bg-[#85CED1]/40">
+      <div
+        className="fixed inset-0 opacity-[0.14] pointer-events-none"
+        style={{
+          backgroundImage: `linear-gradient(#85CED1 1px, transparent 1px), linear-gradient(90deg, #85CED1 1px, transparent 1px)`,
+          backgroundSize: "60px 60px",
+        }}
+      />
+      <div className="fixed top-20 right-1/4 w-[480px] h-[480px] bg-[#85CED1]/20 blur-[140px] pointer-events-none" />
+
+      <Navbar />
+
+      <main className="relative z-10 flex-1 pt-28 pb-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full">
+        {/* Header Hero Section */}
+        <div className="relative rounded-sm p-8 sm:p-12 mb-10 overflow-hidden border border-[#85CED1] bg-gradient-to-br from-white via-[#F4FAFB] to-[#E6F5F6] shadow-[0_12px_36px_rgba(133,206,209,0.2)]">
+          <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+            <div className="max-w-2xl">
+              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-sm bg-[#85CED1]/20 border border-[#85CED1] text-[#0E7C86] text-xs font-bold uppercase tracking-widest mb-4">
+                <Flame className="w-3.5 h-3.5 text-[#0E7C86] animate-pulse" />
+                Live Startup Sparks Feed
+              </div>
+              <h1 className="text-3xl sm:text-5xl font-extrabold text-slate-950 tracking-tight leading-tight">
+                Explore Early-Stage <span className="text-[#0E7C86]">Startup Sparks</span>
+              </h1>
+              <p className="text-sm sm:text-base text-slate-600 mt-4 leading-relaxed font-medium">
+                Browse raw 3-sentence startup hypotheses submitted by founders across all industry domains. Verified Pioneers review, test, and guide these ideas before they advance to full Spotlight sprints.
+              </p>
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+              <Link
+                to="/onboarding/founder"
+                className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-sm bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 font-extrabold text-sm animate-pulse-glow transition-all active:scale-95"
+              >
+                <Sparkles className="w-4 h-4" />
+                + Post Your Spark (Free)
+              </Link>
+              <Link
+                to="/for-explorers"
+                className="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-sm border border-[#85CED1] bg-white hover:bg-[#85CED1]/15 text-slate-900 font-bold text-sm transition-all"
+              >
+                <Layers className="w-4 h-4 text-[#0E7C86]" />
+                Review as Pioneer
+              </Link>
+            </div>
+          </div>
+        </div>
+
+        {/* Search & Domain Filter Toolbar */}
+        <div className="space-y-4 mb-8">
+          <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search Sparks by startup name, idea, or problem..."
+                className="w-full bg-white border border-slate-200 rounded-sm pl-10 pr-4 py-2.5 text-sm text-slate-950 placeholder-slate-400 focus:outline-none focus:border-[#0E7C86] transition-colors"
+              />
+            </div>
+
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-slate-600 font-semibold whitespace-nowrap">Sort by:</span>
+              <select
+                value={sortBy}
+                onChange={(e: any) => setSortBy(e.target.value)}
+                className="bg-white border border-slate-200 text-xs text-slate-800 font-semibold rounded-sm px-3 py-2.5 focus:outline-none focus:border-[#0E7C86]"
+              >
+                <option value="latest">Latest Created</option>
+                <option value="feedback">Most Pioneer Reviews</option>
+                <option value="progress">Spotlight Progress</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="space-y-2.5">
+            <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+              {DOMAIN_FILTERS.map((df) => {
+                const active = selectedDomain === df.slug;
+                return (
+                  <button
+                    key={df.slug}
+                    onClick={() => setSelectedDomain(df.slug)}
+                    className={`px-4 py-2 rounded-sm text-xs font-bold whitespace-nowrap transition-all border ${
+                      active
+                        ? 'bg-[#85CED1] text-slate-950 border-[#85CED1] shadow-sm'
+                        : 'bg-white text-slate-600 border-slate-200 hover:border-[#85CED1] hover:text-slate-950'
+                    }`}
+                  >
+                    {df.label}
+                  </button>
+                );
+              })}
+
+              <button
+                type="button"
+                onClick={() => setShowAdvancedFilters((prev) => !prev)}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-sm text-xs font-bold whitespace-nowrap transition-all border ${
+                  showAdvancedFilters || ADVANCED_DOMAIN_FILTERS.some((a) => a.slug === selectedDomain)
+                    ? 'bg-[#85CED1]/25 text-[#0E7C86] border-[#85CED1]'
+                    : 'bg-slate-50 text-[#0E7C86] border-[#85CED1]/70 hover:bg-[#85CED1]/15'
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                Advanced Domains ({ADVANCED_DOMAIN_FILTERS.length})
+                <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showAdvancedFilters ? 'rotate-180' : ''}`} />
+              </button>
+            </div>
+
+            {showAdvancedFilters && (
+              <div className="flex flex-wrap items-center gap-2 p-3 rounded-sm bg-slate-50 border border-[#85CED1]/60">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#0E7C86] mr-1">
+                  Advanced:
+                </span>
+                {ADVANCED_DOMAIN_FILTERS.map((df) => {
+                  const active = selectedDomain === df.slug;
+                  return (
+                    <button
+                      key={df.slug}
+                      onClick={() => setSelectedDomain(df.slug)}
+                      className={`px-3.5 py-1.5 rounded-sm text-xs font-bold whitespace-nowrap transition-all border ${
+                        active
+                          ? 'bg-[#85CED1] text-slate-950 border-[#85CED1] shadow-sm'
+                          : 'bg-white text-slate-700 border-slate-200 hover:border-[#85CED1] hover:text-slate-950'
+                      }`}
+                    >
+                      {df.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Sparks Grid */}
+        {loading ? (
+          <div className="py-20 flex flex-col items-center justify-center gap-3">
+            <div className="w-8 h-8 border-2 border-[#0E7C86] border-t-transparent rounded-full animate-spin" />
+            <p className="text-xs text-slate-500 font-medium">Loading community Sparks...</p>
+          </div>
+        ) : filteredSparks.length === 0 ? (
+          <div className="text-center py-20 border border-dashed border-[#85CED1] rounded-sm bg-slate-50/70 p-8">
+            <Flame className="w-12 h-12 text-[#85CED1] mx-auto mb-3" />
+            <h3 className="text-lg font-bold text-slate-950">No Sparks Found</h3>
+            <p className="text-sm text-slate-600 mt-1 max-w-sm mx-auto">
+              No startup sparks match your current search or domain filter. Be the first founder to post a spark in this category!
+            </p>
+            <Link
+              to="/onboarding/founder"
+              className="inline-flex items-center gap-2 mt-5 px-5 py-2.5 rounded-sm bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 text-xs font-extrabold transition-all"
+            >
+              <Sparkles className="w-4 h-4" /> Post a Spark
+            </Link>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {filteredSparks.map((spark) => {
+              const count = spark.interaction_count || 0;
+              const isSpotlight = spark.state === 'SPOTLIGHT';
+              const progressPct = Math.min((count / 5) * 100, 100);
+
+              return (
+                <div
+                  key={spark.id}
+                  onClick={() => navigate(`/spark/${spark.id}`)}
+                  className="cursor-pointer group relative rounded-sm border border-slate-200 bg-white hover:border-[#85CED1] p-6 flex flex-col justify-between transition-all duration-200 shadow-sm hover:shadow-[0_10px_28px_rgba(133,206,209,0.25)]"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-4">
+                      <span
+                        className={`text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-sm border ${getDomainBadgeClass(
+                          spark.domain_slug
+                        )}`}
+                      >
+                        {spark.domain}
+                      </span>
+
+                      {isSpotlight ? (
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-0.5 rounded-sm bg-amber-50 text-amber-700 border border-amber-200">
+                          <Star className="w-3 h-3 fill-amber-500 text-amber-500" />
+                          Spotlight
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-700">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                          Live Spark
+                        </span>
+                      )}
+                    </div>
+
+                    <h3 className="text-lg font-extrabold text-slate-950 group-hover:text-[#0E7C86] transition-colors line-clamp-1 mb-2">
+                      {spark.title}
+                    </h3>
+
+                    <p className="text-xs text-slate-600 leading-relaxed line-clamp-4 mb-4">
+                      {spark.content}
+                    </p>
+                  </div>
+
+                  <div>
+                    <div className="mb-4 pt-3 border-t border-slate-100">
+                      <div className="flex items-center justify-between text-[11px] mb-1.5">
+                        <span className="text-slate-500 font-medium flex items-center gap-1">
+                          <TrendingUp className="w-3 h-3 text-[#0E7C86]" />
+                          Spotlight Milestone
+                        </span>
+                        <span className="font-bold text-slate-800">
+                          {count >= 5 ? 'Eligible for Spotlight ★' : `${count}/5 Signals`}
+                        </span>
+                      </div>
+                      <div className="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all duration-500 ${
+                            count >= 5 ? 'bg-amber-400' : 'bg-[#85CED1]'
+                          }`}
+                          style={{ width: `${progressPct}%` }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs">
+                      <div className="flex items-center gap-3 text-slate-500 font-medium">
+                        <span className="flex items-center gap-1">
+                          <MessageSquare className="w-3.5 h-3.5 text-[#0E7C86]" />
+                          {count}
+                        </span>
+                        <span className="flex items-center gap-1">
+                          <Clock className="w-3.5 h-3.5 text-slate-400" />
+                          {formatTimeAgo(spark.created_at)}
+                        </span>
+                      </div>
+
+                      <Link
+                        to={`/spark/${spark.id}`}
+                        onClick={(e) => e.stopPropagation()}
+                        className="inline-flex items-center gap-1 font-bold text-[#0E7C86] hover:text-[#095a61] group-hover:translate-x-0.5 transition-all"
+                      >
+                        Explore <ArrowRight className="w-3.5 h-3.5" />
+                      </Link>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Explainer: The Spark to Spotlight Pipeline */}
+        <div className="mt-16 rounded-sm border border-[#85CED1]/70 bg-slate-50/80 p-8 sm:p-10">
+          <div className="text-center max-w-2xl mx-auto mb-10">
+            <span className="text-xs font-bold uppercase tracking-widest text-[#0E7C86]">
+              Platform Architecture
+            </span>
+            <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-950 mt-1">
+              How a Spark Converts to a Spotlight
+            </h2>
+            <p className="text-sm text-slate-600 mt-2 font-medium">
+              Neesh protects founders and pioneers through a two-stage validation loop. Here is the exact logic:
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div className="p-6 rounded-sm bg-white border border-slate-200 flex flex-col justify-between shadow-sm">
+              <div>
+                <div className="w-10 h-10 rounded-sm bg-[#85CED1]/25 border border-[#85CED1] flex items-center justify-center text-[#0E7C86] font-extrabold mb-4">
+                  1
+                </div>
+                <h3 className="text-base font-bold text-slate-950 mb-2">Stage 1: The Spark</h3>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Founders post a concise 3-sentence hypothesis (50–300 characters) into their domain pool for free. No credit card required.
+                </p>
+              </div>
+              <div className="mt-4 pt-3 border-t border-slate-100 text-[11px] text-emerald-700 font-bold">
+                ✓ Free entry tier
+              </div>
+            </div>
+
+            <div className="p-6 rounded-sm bg-white border border-slate-200 flex flex-col justify-between shadow-sm">
+              <div>
+                <div className="w-10 h-10 rounded-sm bg-[#85CED1]/25 border border-[#85CED1] flex items-center justify-center text-[#0E7C86] font-extrabold mb-4">
+                  2
+                </div>
+                <h3 className="text-base font-bold text-slate-950 mb-2">Stage 2: Pioneer Feedback</h3>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Verified Pioneers (Scout, Seed, Rising, Pro, Master, Elite) engage with the concept, providing high-signal feedback and stress-testing assumptions.
+                </p>
+              </div>
+              <div className="mt-4 pt-3 border-t border-slate-100 text-[11px] text-[#0E7C86] font-bold">
+                ✓ Earns organic signals
+              </div>
+            </div>
+
+            <div className="p-6 rounded-sm bg-white border border-slate-200 flex flex-col justify-between shadow-sm">
+              <div>
+                <div className="w-10 h-10 rounded-sm bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-700 font-extrabold mb-4">
+                  3
+                </div>
+                <h3 className="text-base font-bold text-slate-950 mb-2">Stage 3: Spotlight Conversion</h3>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Once a Spark hits <strong>5 verified interactions</strong> (or when the founder purchases a 7-day Sprint for $7), it converts to an active <strong>Spotlight</strong> with full video pitches, deck showcases, and guarantee tracking.
+                </p>
+              </div>
+              <div className="mt-4 pt-3 border-t border-slate-100 text-[11px] text-amber-700 font-bold">
+                ✓ Intensive validation + Guarantee
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      <FooterSection />
+    </div>
+  );
+};
+
+export default SparksFeed;

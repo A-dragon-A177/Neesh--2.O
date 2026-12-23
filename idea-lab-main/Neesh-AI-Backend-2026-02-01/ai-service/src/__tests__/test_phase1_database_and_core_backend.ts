@@ -42,15 +42,15 @@ async function runPhase1Tests() {
   // ── TEST SUITE 1: SPRINT PRICING RULE ──────────────────────────────────────
   console.log('--- Suite 1: Sprint Pricing (Rule 3) ---');
   assert(
-    SPRINT_DAY_PRICE_PAISE === 8400n,
-    'Sprint day price constant is exactly 8,400 standard paise (₹84.00)',
-    `Expected 8400n, got ${SPRINT_DAY_PRICE_PAISE}`
+    SPRINT_DAY_PRICE_PAISE === 100n,
+    'Sprint day price constant is exactly 100 cents ($1.00)',
+    `Expected 100n, got ${SPRINT_DAY_PRICE_PAISE}`
   );
 
   const sevenDaysPaise = SPRINT_DAY_PRICE_PAISE * 7n;
   assert(
-    sevenDaysPaise === 58800n,
-    '7 days Sprint price is exactly 58,800 paise (₹588.00)'
+    sevenDaysPaise === 700n,
+    '7 days Sprint price is exactly 700 cents ($7.00)'
   );
 
   // ── TEST SUITE 2: COMMISSION TIERS & BOUNDARIES (Section W.3) ──────────────
@@ -179,36 +179,37 @@ async function runPhase1Tests() {
     type: 'PAYMENT_SUCCESS_WEBHOOK'
   });
 
-  // Generate valid HMAC signatures
-  const hmacHex = crypto.createHmac('sha256', testSecret).update(testPayload).digest('hex');
-  const hmacBase64 = crypto.createHmac('sha256', testSecret).update(testPayload).digest('base64');
+  // Generate HMAC signatures using Cashfree timestamp + rawBody format (base64)
+  const testTimestamp = '1730000050';
+  const hmacHex = crypto.createHmac('sha256', testSecret).update(testTimestamp + testPayload).digest('hex');
+  const hmacBase64 = crypto.createHmac('sha256', testSecret).update(testTimestamp + testPayload).digest('base64');
 
   assert(
-    CashfreeService.verifyWebhookSignature(testPayload, hmacHex, testSecret) === true,
-    'Valid HMAC-SHA256 hex signature passes verification'
+    CashfreeService.verifyWebhookSignature(testPayload, hmacHex, testTimestamp, testSecret) === false,
+    'Hex signature is rejected (Cashfree requires base64(HMAC_SHA256(timestamp + rawBody)))'
   );
 
   assert(
-    CashfreeService.verifyWebhookSignature(testPayload, hmacBase64, testSecret) === true,
-    'Valid HMAC-SHA256 base64 signature passes verification'
+    CashfreeService.verifyWebhookSignature(testPayload, hmacBase64, testTimestamp, testSecret) === true,
+    'Valid HMAC-SHA256 base64(timestamp + rawBody) signature passes verification'
   );
 
   // Tampered payload
   const tamperedPayload = testPayload.replace('CF_SPRINT_TEST_001', 'CF_SPRINT_TAMPERED_001');
   assert(
-    CashfreeService.verifyWebhookSignature(tamperedPayload, hmacHex, testSecret) === false,
+    CashfreeService.verifyWebhookSignature(tamperedPayload, hmacBase64, testTimestamp, testSecret) === false,
     'Tampered payload fails HMAC verification'
   );
 
   // Tampered signature
   assert(
-    CashfreeService.verifyWebhookSignature(testPayload, 'tampered_signature_xyz', testSecret) === false,
+    CashfreeService.verifyWebhookSignature(testPayload, 'tampered_signature_xyz', testTimestamp, testSecret) === false,
     'Tampered signature header fails verification'
   );
 
   // Missing signature
   assert(
-    CashfreeService.verifyWebhookSignature(testPayload, undefined, testSecret) === false,
+    CashfreeService.verifyWebhookSignature(testPayload, undefined, testTimestamp, testSecret) === false,
     'Missing signature header fails verification'
   );
 
@@ -236,8 +237,8 @@ async function runPhase1Tests() {
   console.log('\n--- Suite 5: Background Jobs Registry (Section AF) ---');
 
   assert(
-    V19_JOB_DEFINITIONS.length === 9,
-    'Exactly 9 background jobs registered in V19'
+    V19_JOB_DEFINITIONS.length === 11,
+    'Exactly 11 background jobs registered (9 V19 core + HuddleTimersJob + HuddleReconcileJob)'
   );
 
   const expectedJobs = [
@@ -250,6 +251,8 @@ async function runPhase1Tests() {
     'FoundingExplorerBaselineJob',
     'SitemapGenerationJob',
     'DepthScoreJob',
+    'HuddleTimersJob',
+    'HuddleReconcileJob',
   ];
 
   for (const jobName of expectedJobs) {

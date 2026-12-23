@@ -5,10 +5,13 @@ import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { BASIC_DOMAINS, ADVANCED_DOMAINS } from "@/lib/domains";
 import { type CreateProjectInput, type Project, type UpdateProjectInput } from "@/hooks/useProjects";
 import { type UpdateBlogInput, type CustomField } from "@/hooks/useBlogs";
 import { generateBlogCustomFields } from "@/lib/spotlightSections";
@@ -17,12 +20,9 @@ import { motion, AnimatePresence } from "framer-motion";
 import chatbotAvatar from "@/assets/chatbot-avatar.png";
 
 // ─── Constants ────────────────────────────────────────────────
-const INDUSTRIES = [
-  "SaaS", "Fintech", "HealthTech", "EdTech", "E-Commerce",
-  "AI / ML", "CleanTech", "FoodTech", "Logistics",
-  "Social Media", "Gaming", "Real Estate", "Travel",
-  "Media & Entertainment", "Other",
-];
+const BASIC_INDUSTRIES = BASIC_DOMAINS.map((d) => d.name);
+const ADVANCED_INDUSTRIES = ADVANCED_DOMAINS.map((d) => d.name);
+const INDUSTRIES = [...BASIC_INDUSTRIES, ...ADVANCED_INDUSTRIES, "Other"];
 
 const STARTUP_STAGES = [
   { value: "IDEA", label: "Idea" },
@@ -449,6 +449,7 @@ const CreateProjectWizard = ({
   const [projectName, setProjectName] = useState("");
   const [oneLineDesc, setOneLineDesc] = useState("");
   const [industry, setIndustry] = useState("");
+  const [showAdvancedIndustries, setShowAdvancedIndustries] = useState(false);
   const [startupStage, setStartupStage] = useState("");
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -767,12 +768,58 @@ const CreateProjectWizard = ({
                 <SelectTrigger className="h-11 sm:h-12 rounded-xl sm:rounded-2xl border-gray-200 bg-white text-gray-900 font-medium focus:bg-white shadow-sm focus:ring-2 focus:ring-cyan-500/20">
                   <SelectValue placeholder="Select industry" />
                 </SelectTrigger>
-                <SelectContent position="popper" className="z-[9999] max-h-64 bg-white text-gray-900 border border-gray-200 shadow-xl rounded-xl">
-                  {INDUSTRIES.map(ind => (
-                    <SelectItem key={ind} value={ind} className="cursor-pointer text-gray-900 hover:bg-cyan-50 focus:bg-cyan-50 focus:text-cyan-900 font-medium">
-                      {ind}
+                <SelectContent position="popper" className="z-[9999] max-h-72 bg-white text-gray-900 border border-gray-200 shadow-xl rounded-xl">
+                  <SelectGroup>
+                    <SelectLabel className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                      Basic Domains
+                    </SelectLabel>
+                    {BASIC_INDUSTRIES.map(ind => (
+                      <SelectItem key={ind} value={ind} className="cursor-pointer text-gray-900 hover:bg-cyan-50 focus:bg-cyan-50 focus:text-cyan-900 font-medium">
+                        {ind}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+
+                  <div className="px-2 py-1.5 border-t border-slate-100 mt-1">
+                    <button
+                      type="button"
+                      onPointerDown={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setShowAdvancedIndustries((prev) => !prev);
+                      }}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setShowAdvancedIndustries((prev) => !prev);
+                      }}
+                      className="w-full text-left px-2 py-1.5 rounded-md text-xs font-bold text-[#0E7C86] hover:bg-[#85CED1]/15 flex items-center justify-between transition-colors"
+                    >
+                      <span>{showAdvancedIndustries ? "Hide Advanced Domains" : "+ Advanced Domains (5)"}</span>
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#85CED1]/20">
+                        {showAdvancedIndustries ? "Open" : "Show"}
+                      </span>
+                    </button>
+                  </div>
+
+                  {showAdvancedIndustries && (
+                    <SelectGroup>
+                      <SelectLabel className="text-[10px] font-extrabold uppercase tracking-wider text-[#0E7C86]">
+                        Advanced &amp; Frontier Domains
+                      </SelectLabel>
+                      {ADVANCED_INDUSTRIES.map(ind => (
+                        <SelectItem key={ind} value={ind} className="cursor-pointer text-gray-900 hover:bg-cyan-50 focus:bg-cyan-50 focus:text-cyan-900 font-medium">
+                          {ind}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  )}
+
+                  <SelectGroup>
+                    <SelectItem value="Other" className="cursor-pointer text-gray-900 hover:bg-cyan-50 focus:bg-cyan-50 focus:text-cyan-900 font-medium border-t border-slate-100 mt-1">
+                      Other
                     </SelectItem>
-                  ))}
+                  </SelectGroup>
                 </SelectContent>
               </Select>
             </div>

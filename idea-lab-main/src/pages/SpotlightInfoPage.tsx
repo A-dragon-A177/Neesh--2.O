@@ -408,7 +408,7 @@ export default function SpotlightInfoPage() {
         <motion.div initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} className="max-w-2xl mx-auto px-6">
           <h2 className="text-3xl md:text-4xl font-extrabold text-gray-950 mb-4">Start creating your Spotlight page</h2>
           <p className="text-gray-600 mb-8 font-medium">Turn startup parameters into an interactive Spotlight in minutes.</p>
-          <Link to="/signup" className="bg-[#09daed] text-black font-bold px-8 py-4 text-sm hover:bg-[#07c4d4] transition-all duration-200 animate-pulse-glow inline-block">
+          <Link to="/onboarding/founder" className="bg-[#85CED1] text-slate-950 font-extrabold px-8 py-4 text-sm hover:bg-[#6EC0C4] transition-all duration-200 animate-pulse-glow inline-block rounded-sm">
             Start creating your first Pitch
           </Link>
         </motion.div>

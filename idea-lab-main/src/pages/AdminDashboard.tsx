@@ -17,6 +17,9 @@ import {
   rejectGradeReview,
   type GradeReviewDTO,
 } from "@/lib/adminApi";
+import { isHuddlesEnabled } from "@/lib/featureFlags";
+import { AdminHuddlesTabs } from "@/components/huddles/AdminHuddlesTabs";
+import { HUDDLE_COPY } from "@/components/huddles/copy";
 import { toast } from "sonner";
 import {
   Users,
@@ -61,7 +64,14 @@ function formatDate(dateStr: string | null): string {
 }
 
 // ─── Tab type ───
-type Tab = "users" | "roles" | "coupons" | "grade-reviews";
+type Tab =
+  | "users"
+  | "roles"
+  | "coupons"
+  | "grade-reviews"
+  | "huddle-disputes"
+  | "huddle-roles"
+  | "huddle-flags";
 
 const AdminDashboard = () => {
   const navigate = useNavigate();
@@ -618,7 +628,7 @@ const AdminDashboard = () => {
           </div>
 
           {/* ─── Tabs ─── */}
-          <div className="flex gap-2 mb-6 animate-fade-in-up" style={{ animationDelay: '0.2s' }}>
+          <div className="flex flex-wrap gap-2 mb-6 animate-fade-in-up" style={{ animationDelay: '0.2s' }}>
             <button className={`tab-btn ${activeTab === "users" ? "active" : ""}`} onClick={() => setActiveTab("users")}>
               <Users className="w-4 h-4" /> Users
             </button>
@@ -636,6 +646,28 @@ const AdminDashboard = () => {
                 </span>
               )}
             </button>
+            {isHuddlesEnabled() && (
+              <>
+                <button
+                  className={`tab-btn ${activeTab === "huddle-disputes" ? "active" : ""}`}
+                  onClick={() => setActiveTab("huddle-disputes")}
+                >
+                  {HUDDLE_COPY.huddles} Disputes
+                </button>
+                <button
+                  className={`tab-btn ${activeTab === "huddle-roles" ? "active" : ""}`}
+                  onClick={() => setActiveTab("huddle-roles")}
+                >
+                  Role Checks
+                </button>
+                <button
+                  className={`tab-btn ${activeTab === "huddle-flags" ? "active" : ""}`}
+                  onClick={() => setActiveTab("huddle-flags")}
+                >
+                  Fraud Flags
+                </button>
+              </>
+            )}
           </div>
 
           {/* ─── Content ─── */}
@@ -1025,6 +1057,14 @@ const AdminDashboard = () => {
                   </div>
                 </div>
               )}
+              {isHuddlesEnabled() &&
+                (activeTab === "huddle-disputes" ||
+                  activeTab === "huddle-roles" ||
+                  activeTab === "huddle-flags") && (
+                  <div className="animate-fade-in-up" style={{ animationDelay: '0.3s' }}>
+                    <AdminHuddlesTabs activeSubTab={activeTab} />
+                  </div>
+                )}
               {/* ═══ Grade Reviews Tab ═══ */}
               {activeTab === "grade-reviews" && (
                 <div className="animate-fade-in-up" style={{ animationDelay: '0.3s' }}>

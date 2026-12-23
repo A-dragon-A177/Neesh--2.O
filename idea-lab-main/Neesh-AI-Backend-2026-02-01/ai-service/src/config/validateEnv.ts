@@ -5,6 +5,8 @@
  * rather than letting the application start and crash later with cryptic errors.
  */
 
+import { assertCashfreeStartupConfig } from './featureFlags';
+
 const REQUIRED_VARS = [
     'SUPABASE_URL',
     'SUPABASE_SERVICE_ROLE_KEY',
@@ -55,6 +57,13 @@ export function validateEnvironment(): void {
         if (!hasVar) {
             console.warn(`[EnvValidation] ⚠ ${opt.name} is not set. ${opt.description}`);
         }
+    }
+
+    try {
+        assertCashfreeStartupConfig();
+    } catch (err: any) {
+        console.error(err?.message || 'FATAL: Invalid Cashfree mock configuration in production.');
+        process.exit(1);
     }
 
     console.log('[EnvValidation] ✓ All required environment variables are present');

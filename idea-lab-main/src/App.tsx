@@ -16,7 +16,7 @@ import { ErrorBoundary } from "@/components/ErrorBoundary";
 // the user navigates to any authenticated page.
 const BACKEND_URL = import.meta.env.VITE_BACKEND_URL;
 if (BACKEND_URL) {
-  fetch(`${BACKEND_URL}/api/public/health`, { method: 'GET', mode: 'cors' }).catch(() => {});
+  fetch(`${BACKEND_URL}/api/public/health`, { method: 'GET', mode: 'cors' }).catch(() => { });
 }
 
 // Eagerly load only the landing page (critical path)
@@ -44,6 +44,7 @@ const FounderDashboard = lazy(() => import("@/pages/dashboard/FounderDashboard")
 const ExplorerDashboard = lazy(() => import("@/pages/dashboard/ExplorerDashboard"));
 const WalletPage = lazy(() => import("@/pages/dashboard/WalletPage"));
 const SparkPage = lazy(() => import("@/pages/SparkPage"));
+const SparksFeed = lazy(() => import("@/pages/SparksFeed"));
 const ProfileSettings = lazy(() => import("@/pages/ProfileSettings"));
 const AdminDashboard = lazy(() => import("@/pages/AdminDashboard"));
 
@@ -52,9 +53,13 @@ const PricingPage = lazy(() => import("@/pages/PricingPage"));
 const SprintCheckout = lazy(() => import("@/pages/SprintCheckout"));
 const SprintDashboard = lazy(() => import("@/pages/SprintDashboard"));
 const SpotlightPage = lazy(() => import("@/pages/SpotlightPage"));
+const PitchFeed = lazy(() => import("@/pages/PitchFeed"));
+const FeaturesPage = lazy(() => import("@/pages/FeaturesPage"));
 const GuaranteeClaimPage = lazy(() => import("@/pages/GuaranteeClaimPage"));
 const ExplorerProfilePage = lazy(() => import("@/pages/ExplorerProfilePage"));
 const ExplorerMarketplace = lazy(() => import("@/pages/ExplorerMarketplace"));
+const HuddleChatPage = lazy(() => import("@/components/huddles/HuddleChatPage"));
+const HuddlePayPage = lazy(() => import("@/components/huddles/HuddlePayPage"));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -82,61 +87,73 @@ const App = () => (
   <QueryClientProvider client={queryClient}>
     <AuthProvider>
       <SubscriptionProvider>
-      <TooltipProvider>
-        <Toaster />
-        <Sonner />
-        <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-          <Suspense fallback={<PageLoader />}>
-            <Routes>
-              <Route path="/" element={<Index />} />
-              <Route path="/for-founders" element={<ErrorBoundary><ForFounders /></ErrorBoundary>} />
-              <Route path="/for-explorers" element={<ErrorBoundary><ForExplorers /></ErrorBoundary>} />
-              <Route path="/explorer-faq" element={<ErrorBoundary><ExplorerFAQ /></ErrorBoundary>} />
+        <TooltipProvider>
+          <Toaster />
+          <Sonner />
+          <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+            <Suspense fallback={<PageLoader />}>
+              <Routes>
+                <Route path="/" element={<Index />} />
+                <Route path="/for-founders" element={<ErrorBoundary><ForFounders /></ErrorBoundary>} />
+                <Route path="/for-explorers" element={<ErrorBoundary><ForExplorers /></ErrorBoundary>} />
+                <Route path="/explorer-faq" element={<ErrorBoundary><ExplorerFAQ /></ErrorBoundary>} />
 
-              <Route path="/features" element={<Navigate to="/for-founders" replace />} />
-              <Route path="/spotlight-info" element={<Navigate to="/for-founders" replace />} />
+                <Route path="/features" element={<ErrorBoundary><FeaturesPage /></ErrorBoundary>} />
+                <Route path="/spotlight" element={<ErrorBoundary><PitchFeed /></ErrorBoundary>} />
+                <Route path="/spotlight-info" element={<ErrorBoundary><PitchFeed /></ErrorBoundary>} />
 
-              <Route path="/pricing" element={<PricingPage />} />
-              <Route path="/login" element={<Login />} />
-              <Route path="/signup" element={<Signup />} />
-              <Route path="/dashboard" element={<ProtectedRoute><ErrorBoundary><Dashboard /></ErrorBoundary></ProtectedRoute>} />
-              <Route path="/project/:id" element={<ProtectedRoute><ErrorBoundary><Project /></ErrorBoundary></ProtectedRoute>} />
-              <Route path="/project/:id/preview" element={<ProtectedRoute><ErrorBoundary><BlogPreview /></ErrorBoundary></ProtectedRoute>} />
+                <Route path="/pricing" element={<PricingPage />} />
+                <Route path="/login" element={<Login />} />
+                <Route path="/signup" element={<Signup />} />
+                <Route path="/dashboard" element={<ProtectedRoute><ErrorBoundary><Dashboard /></ErrorBoundary></ProtectedRoute>} />
+                <Route path="/project/:id" element={<ProtectedRoute><ErrorBoundary><Project /></ErrorBoundary></ProtectedRoute>} />
+                <Route path="/project/:id/preview" element={<ProtectedRoute><ErrorBoundary><BlogPreview /></ErrorBoundary></ProtectedRoute>} />
 
 
-              <Route path="/p/:slugWithId" element={<ErrorBoundary><PublicBlog /></ErrorBoundary>} />
-              <Route path="/pitches" element={<Navigate to="/" replace />} />
-              <Route path="/space" element={<Navigate to="/" replace />} />
-              <Route path="/profile" element={<ProtectedRoute><ErrorBoundary><ProfileSettings /></ErrorBoundary></ProtectedRoute>} />
-              <Route path="/admin" element={<ProtectedAdminRoute><ErrorBoundary><AdminDashboard /></ErrorBoundary></ProtectedAdminRoute>} />
-              <Route path="/sprint/:spotlightId/checkout" element={<ProtectedRoute><ErrorBoundary><SprintCheckout /></ErrorBoundary></ProtectedRoute>} />
-              <Route path="/sprint/:id" element={<ProtectedRoute><ErrorBoundary><SprintDashboard /></ErrorBoundary></ProtectedRoute>} />
-              <Route path="/domain/:slug" element={<ErrorBoundary><DomainPage /></ErrorBoundary>} />
-              <Route path="/blog/:slug" element={<ErrorBoundary><BlogPost /></ErrorBoundary>} />
-              <Route path="/onboarding/senior-fast-track" element={<ErrorBoundary><SeniorFastTrackScreen /></ErrorBoundary>} />
-              <Route path="/onboarding/founder" element={<ErrorBoundary><FounderOnboarding /></ErrorBoundary>} />
-              <Route path="/onboarding/explorer" element={<ErrorBoundary><ExplorerOnboarding /></ErrorBoundary>} />
-              <Route path="/dashboard/founder" element={<ErrorBoundary><FounderDashboard /></ErrorBoundary>} />
-              <Route path="/dashboard/explorer" element={<ErrorBoundary><ExplorerDashboard /></ErrorBoundary>} />
-              <Route path="/dashboard/wallet" element={<ErrorBoundary><WalletPage /></ErrorBoundary>} />
-              <Route path="/spark/:id" element={<ErrorBoundary><SparkPage /></ErrorBoundary>} />
-              <Route path="/simulation" element={<Navigate to="/" replace />} />
-              <Route path="/innovation-ecosystem" element={<Navigate to="/" replace />} />
-              <Route path="/battle-of-innovation" element={<Navigate to="/" replace />} />
-              <Route path="/spotlight/:id" element={<ErrorBoundary><SpotlightPage /></ErrorBoundary>} />
-              <Route path="/guarantee-claim/:sprintId" element={<ProtectedRoute><ErrorBoundary><GuaranteeClaimPage /></ErrorBoundary></ProtectedRoute>} />
-              <Route path="/explorer/marketplace" element={<ErrorBoundary><ExplorerMarketplace /></ErrorBoundary>} />
-              <Route path="/@:username" element={<ErrorBoundary><ExplorerProfilePage /></ErrorBoundary>} />
-              <Route path="/explorer/:username" element={<ErrorBoundary><ExplorerProfilePage /></ErrorBoundary>} />
-              {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
-              <Route path="*" element={<NotFound />} />
-            </Routes>
-          </Suspense>
-        </BrowserRouter>
-      </TooltipProvider>
+                <Route path="/p/:slugWithId" element={<ErrorBoundary><PublicBlog /></ErrorBoundary>} />
+                <Route path="/pitches" element={<ErrorBoundary><PitchFeed /></ErrorBoundary>} />
+                <Route path="/space" element={<ErrorBoundary><SparksFeed /></ErrorBoundary>} />
+                <Route path="/sparks" element={<ErrorBoundary><SparksFeed /></ErrorBoundary>} />
+                <Route path="/feed/sparks" element={<ErrorBoundary><SparksFeed /></ErrorBoundary>} />
+                <Route path="/profile" element={<ProtectedRoute><ErrorBoundary><ProfileSettings /></ErrorBoundary></ProtectedRoute>} />
+                <Route path="/admin" element={<ProtectedAdminRoute><ErrorBoundary><AdminDashboard /></ErrorBoundary></ProtectedAdminRoute>} />
+                <Route path="/sprint/:spotlightId/checkout" element={<ProtectedRoute><ErrorBoundary><SprintCheckout /></ErrorBoundary></ProtectedRoute>} />
+                <Route path="/sprint/:id" element={<ProtectedRoute><ErrorBoundary><SprintDashboard /></ErrorBoundary></ProtectedRoute>} />
+                <Route path="/domain/:slug" element={<ErrorBoundary><DomainPage /></ErrorBoundary>} />
+                <Route path="/blog/:slug" element={<ErrorBoundary><BlogPost /></ErrorBoundary>} />
+                <Route path="/onboarding/senior-fast-track" element={<ErrorBoundary><SeniorFastTrackScreen /></ErrorBoundary>} />
+                <Route path="/onboarding/founder" element={<ErrorBoundary><FounderOnboarding /></ErrorBoundary>} />
+                <Route path="/create-spark" element={<ErrorBoundary><FounderOnboarding /></ErrorBoundary>} />
+                <Route path="/spark/create" element={<ErrorBoundary><FounderOnboarding /></ErrorBoundary>} />
+                <Route path="/spark/new" element={<ErrorBoundary><FounderOnboarding /></ErrorBoundary>} />
+                <Route path="/onboarding/explorer" element={<ErrorBoundary><ExplorerOnboarding /></ErrorBoundary>} />
+                <Route path="/explorer/preview-feed" element={<ErrorBoundary><ExplorerOnboarding /></ErrorBoundary>} />
+                <Route path="/explorer/onboarding" element={<ErrorBoundary><ExplorerOnboarding /></ErrorBoundary>} />
+                <Route path="/explorer/register" element={<ErrorBoundary><ExplorerOnboarding /></ErrorBoundary>} />
+                <Route path="/join-as-explorer" element={<ErrorBoundary><ExplorerOnboarding /></ErrorBoundary>} />
+                <Route path="/dashboard/founder" element={<ErrorBoundary><FounderDashboard /></ErrorBoundary>} />
+                <Route path="/dashboard/explorer" element={<ErrorBoundary><ExplorerDashboard /></ErrorBoundary>} />
+                <Route path="/dashboard/wallet" element={<ErrorBoundary><WalletPage /></ErrorBoundary>} />
+                <Route path="/spark/:id" element={<ErrorBoundary><SparkPage /></ErrorBoundary>} />
+                <Route path="/simulation" element={<Navigate to="/" replace />} />
+                <Route path="/innovation-ecosystem" element={<Navigate to="/" replace />} />
+                <Route path="/battle-of-innovation" element={<Navigate to="/" replace />} />
+                <Route path="/spotlight/:id" element={<ErrorBoundary><SpotlightPage /></ErrorBoundary>} />
+                <Route path="/guarantee-claim/:sprintId" element={<ProtectedRoute><ErrorBoundary><GuaranteeClaimPage /></ErrorBoundary></ProtectedRoute>} />
+                <Route path="/explorer/marketplace" element={<ErrorBoundary><ExplorerMarketplace /></ErrorBoundary>} />
+                <Route path="/huddles/:id" element={<ProtectedRoute><ErrorBoundary><HuddleChatPage /></ErrorBoundary></ProtectedRoute>} />
+                <Route path="/huddles/:id/pay" element={<ProtectedRoute><ErrorBoundary><HuddlePayPage /></ErrorBoundary></ProtectedRoute>} />
+                <Route path="/@:username" element={<ErrorBoundary><ExplorerProfilePage /></ErrorBoundary>} />
+                <Route path="/explorer/:username" element={<ErrorBoundary><ExplorerProfilePage /></ErrorBoundary>} />
+                {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
+                <Route path="*" element={<NotFound />} />
+              </Routes>
+            </Suspense>
+          </BrowserRouter>
+        </TooltipProvider>
       </SubscriptionProvider>
     </AuthProvider>
   </QueryClientProvider>
 );
 
-export default App;
+export default App;

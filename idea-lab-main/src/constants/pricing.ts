@@ -3,8 +3,9 @@
  * Reference: NEESH_V19_MASTER_PRD.md (Section AW Rule 3, Section W.3, Section W.5, Section O.1, Section O.3)
  */
 
-// Sprint Pricing (₹84 per day in standard paise: ₹1 = 100 paise)
-export const SPRINT_DAY_PRICE_PAISE: bigint = 8400n;
+// Sprint Pricing ($1 per day in cents: $1 = 100 cents)
+export const SPRINT_DAY_PRICE_PAISE: bigint = 100n;
+export const SPRINT_DAY_PRICE_CENTS: bigint = 100n;
 
 // Recommended Sprint purchase duration options
 // Note: SCOUT grade cannot participate in Sprint Guarantee evaluations

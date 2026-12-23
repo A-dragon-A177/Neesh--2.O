@@ -278,21 +278,21 @@ async function runPhase3Tests() {
   // ── SUITE 7: SPRINT CHECKOUT & ACCOUNT BALANCE INTEGRATION ─────────────────
   console.log('\n--- Suite 7: Sprint Checkout Balance Integration ---');
 
-  const sevenDaysPrice = SPRINT_DAY_PRICE_PAISE * 7n; // 58,800 paise = ₹588
-  assert(sevenDaysPrice === 58800n, '7 days Sprint total is 58,800 paise (₹588.00)');
+  const sevenDaysPrice = SPRINT_DAY_PRICE_PAISE * 7n; // 700 cents = $7
+  assert(sevenDaysPrice === 700n, '7 days Sprint total is 700 cents ($7.00)');
 
   // Case A: Account balance >= Total (100% balance coverage)
-  const fullBalance = 100000n; // ₹1,000 available
+  const fullBalance = 1000n; // $10 available
   const creditsCoverFull = fullBalance >= sevenDaysPrice;
   const chargeDueFull = creditsCoverFull ? 0n : sevenDaysPrice - fullBalance;
-  assert(creditsCoverFull, 'Account balance ₹1,000 covers ₹588 Sprint 100%');
-  assert(chargeDueFull === 0n, 'Charge due is ₹0; Cashfree PG call is skipped');
+  assert(creditsCoverFull, 'Account balance $10 covers $7 Sprint 100%');
+  assert(chargeDueFull === 0n, 'Charge due is $0; Cashfree PG call is skipped');
 
   // Case B: Partial balance coverage
-  const partialBalance = 20000n; // ₹200 available
+  const partialBalance = 200n; // $2 available
   const creditsAppliedPartial = partialBalance;
-  const chargeDuePartial = sevenDaysPrice - partialBalance; // 38,800 paise = ₹388
-  assert(chargeDuePartial === 38800n, 'Partial balance leaves remainder ₹388 for Cashfree PG order');
+  const chargeDuePartial = sevenDaysPrice - partialBalance; // 500 cents = $5
+  assert(chargeDuePartial === 500n, 'Partial balance leaves remainder $5 for Cashfree PG order');
 
   // Case C: Guarantee eligibility check
   assert(7 >= 7, '7-day Sprint is guarantee eligible');
@@ -308,7 +308,7 @@ async function runPhase3Tests() {
     id: 'sprint_sess_001',
     founder_id: 'founder_abc',
     days_purchased: 7,
-    amount_paise: '58800',
+    amount_paise: '700',
     state: 'GUARANTEE_CLAIMABLE',
     guarantee_eligible: true,
     pioneer_count: 1,
@@ -344,7 +344,7 @@ async function runPhase3Tests() {
     idempotencyKey: `GC_${mockSprintSession.id}`,
   };
   assert(guaranteeCreditEntry.entryType === 'GUARANTEE_CREDIT', 'Guarantee claim appends GUARANTEE_CREDIT to ledger');
-  assert(guaranteeCreditEntry.amountPaise === 58800n, 'Full 100% of Sprint fee (58,800 paise = ₹588) is credited');
+  assert(guaranteeCreditEntry.amountPaise === 700n, 'Full 100% of Sprint fee (700 cents = $7) is credited');
 
   // ── SUITE 9: 6 SPRINT GUARANTEE CONDITIONS (Section W.6.3) ─────────────────
   console.log('\n--- Suite 9: Evaluation of the 6 Sprint Guarantee Conditions ---');

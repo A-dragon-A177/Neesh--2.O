@@ -73,9 +73,9 @@ export const DomainProofWidget: React.FC<DomainProofWidgetProps> = ({
   // Loading skeleton
   if (loading || !data) {
     return (
-      <div className={`animate-pulse bg-slate-900/60 border border-slate-800 rounded-xl p-3 max-w-xl ${className}`}>
-        <div className="h-4 bg-slate-800 rounded w-3/4 mb-2"></div>
-        <div className="h-3 bg-slate-800/60 rounded w-1/2"></div>
+      <div className={`animate-pulse bg-white border border-[#85CED1]/50 rounded-sm p-3 max-w-xl ${className}`}>
+        <div className="h-4 bg-[#85CED1]/20 rounded w-3/4 mb-2"></div>
+        <div className="h-3 bg-slate-100 rounded w-1/2"></div>
       </div>
     );
   }
@@ -103,32 +103,32 @@ export const DomainProofWidget: React.FC<DomainProofWidgetProps> = ({
 
   return (
     <div
-      className={`inline-flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 bg-slate-900/80 backdrop-blur border border-slate-800/90 rounded-2xl px-4 py-2.5 shadow-md text-xs text-slate-300 ${className}`}
+      className={`inline-flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 bg-white/95 backdrop-blur border border-[#85CED1]/60 rounded-sm px-4 py-2.5 shadow-[0_4px_16px_rgba(133,206,209,0.16)] text-xs text-slate-700 ${className}`}
       data-testid="domain-proof-widget"
     >
       {/* Metrics line */}
-      <div className="flex items-center gap-2 font-medium">
-        <span className="text-white font-semibold">{activeSpotlightCount} active founders</span>
-        <span className="text-slate-600">·</span>
-        <span className="text-white font-semibold">{activeExplorerCount} verified Explorers</span>
-        <span className="text-slate-600">·</span>
-        <span className="text-indigo-400 font-semibold">{weeklyInteractionCount} interactions this week</span>
+      <div className="flex items-center gap-2 font-medium flex-wrap justify-center">
+        <span className="text-slate-950 font-semibold">{activeSpotlightCount} active founders</span>
+        <span className="text-slate-400">·</span>
+        <span className="text-slate-950 font-semibold">{activeExplorerCount} verified Explorers</span>
+        <span className="text-slate-400">·</span>
+        <span className="text-[#0E7C86] font-bold">{weeklyInteractionCount} interactions this week</span>
       </div>
 
       {/* Grade Dots & Breakdown */}
       {dots.length > 0 && (
-        <div className="flex items-center gap-2 border-t sm:border-t-0 sm:border-l border-slate-800 pt-1.5 sm:pt-0 sm:pl-3">
+        <div className="flex items-center gap-2 border-t sm:border-t-0 sm:border-l border-[#85CED1]/40 pt-1.5 sm:pt-0 sm:pl-3">
           <div className="flex items-center -space-x-0.5">
             {dots.slice(0, 10).map((dot, idx) => (
               <span
                 key={idx}
-                className="w-2.5 h-2.5 rounded-full ring-2 ring-slate-900 inline-block"
+                className="w-2.5 h-2.5 rounded-full ring-2 ring-white inline-block"
                 style={{ backgroundColor: dot.color }}
                 title={`${dot.grade} Pioneer`}
               />
             ))}
           </div>
-          <span className="text-slate-400 font-medium">
+          <span className="text-slate-600 font-medium">
             {summaryParts.join(' · ')}
           </span>
         </div>

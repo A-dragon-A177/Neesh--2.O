@@ -45,8 +45,9 @@ const Signup = () => {
   const [searchParams] = useSearchParams();
 
   const getTargetRedirect = useCallback(() => {
-    let target = "/dashboard";
-    const fromQuery = searchParams.get("returnTo");
+    const role = searchParams.get("role");
+    let target = role === "explorer" ? "/onboarding/explorer" : role === "founder" ? "/create-spark" : "/dashboard";
+    const fromQuery = searchParams.get("returnTo") || searchParams.get("redirect");
     if (fromQuery) {
       target = fromQuery;
     } else {

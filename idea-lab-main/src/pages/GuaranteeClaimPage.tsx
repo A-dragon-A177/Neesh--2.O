@@ -85,7 +85,7 @@ const GuaranteeClaimPage = () => {
     );
   }
 
-  const amountRs = (Number(sprint.amount_paise) / 100).toFixed(2);
+  const amountUsd = (Number(sprint.amount_paise) / 100).toFixed(2);
   const windowOpen = sprint.claim_window_opens_at ? new Date(sprint.claim_window_opens_at) : null;
   const windowClose = sprint.claim_window_closes_at ? new Date(sprint.claim_window_closes_at) : null;
   const now = new Date();
@@ -105,7 +105,7 @@ const GuaranteeClaimPage = () => {
             <div>
               <h1 className="text-2xl font-semibold">Sprint Guarantee</h1>
               <p className="text-muted-foreground text-sm">
-                {sprint.days_purchased}-day Sprint — ₹{amountRs}
+                {sprint.days_purchased}-day Sprint — ${amountUsd}
               </p>
             </div>
           </div>
@@ -137,17 +137,17 @@ const GuaranteeClaimPage = () => {
             <div className="rounded-lg bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 p-5 text-center space-y-2">
               <ShieldCheck className="w-8 h-8 text-green-500 mx-auto" />
               <p className="font-medium text-green-700 dark:text-green-300">Guarantee claimed successfully</p>
-              <p className="text-sm text-muted-foreground">₹{amountRs} has been credited to your wallet.</p>
+              <p className="text-sm text-muted-foreground">${amountUsd} has been credited to your wallet.</p>
               <Button variant="outline" size="sm" onClick={() => navigate("/dashboard/wallet")}>View Wallet</Button>
             </div>
           ) : canClaim ? (
             <div className="space-y-3">
               <p className="text-sm text-muted-foreground">
-                Your Sprint ended with fewer than 3 Pioneer engagements. You are eligible to claim a full refund of ₹{amountRs}.
+                Your Sprint ended with fewer than 3 Pioneer engagements. You are eligible to claim a full refund of ${amountUsd}.
               </p>
               <Button onClick={handleClaim} disabled={claiming} className="w-full">
                 {claiming && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-                {claiming ? "Processing..." : `Claim ₹${amountRs} Guarantee Refund`}
+                {claiming ? "Processing..." : `Claim $${amountUsd} Guarantee Refund`}
               </Button>
             </div>
           ) : (

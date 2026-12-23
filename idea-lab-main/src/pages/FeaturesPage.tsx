@@ -370,7 +370,7 @@ export default function FeaturesPage() {
         <motion.div initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} className="max-w-2xl mx-auto px-6">
           <h2 className="text-3xl md:text-4xl font-extrabold text-gray-950 mb-4">Ready to launch your first Spotlight?</h2>
           <p className="text-gray-600 mb-8 font-medium">Join thousands of founders, PMs, and developers using Neesh AI.</p>
-          <Link to="/signup" className="bg-[#09daed] text-black font-bold px-8 py-4 text-sm hover:bg-[#07c4d4] transition-all duration-200 animate-pulse-glow inline-block">
+          <Link to="/onboarding/founder" className="bg-[#85CED1] text-slate-950 font-extrabold px-8 py-4 text-sm hover:bg-[#6EC0C4] transition-all duration-200 animate-pulse-glow inline-block rounded-sm">
             Start creating your first Pitch
           </Link>
         </motion.div>
@@ -385,7 +385,7 @@ function SectionHeader({ tag, title, desc }: { tag: string; title: string; desc:
   const { ref, inView } = useInView(0.1);
   return (
     <div ref={ref as React.RefObject<HTMLDivElement>} className="text-center mb-16">
-      <motion.div initial={{ opacity: 0, y: 20 }} animate={inView ? { opacity: 1, y: 0 } : {}} className="text-[#09daed] text-sm font-bold tracking-widest uppercase mb-4">{tag}</motion.div>
+      <motion.div initial={{ opacity: 0, y: 20 }} animate={inView ? { opacity: 1, y: 0 } : {}} className="text-[#0E7C86] text-sm font-bold tracking-widest uppercase mb-4">{tag}</motion.div>
       <motion.h2 initial={{ opacity: 0, y: 20 }} animate={inView ? { opacity: 1, y: 0 } : {}} transition={{ delay: 0.1 }} className="text-4xl md:text-5xl font-extrabold text-gray-950 mb-4">{title}</motion.h2>
       <motion.p initial={{ opacity: 0, y: 20 }} animate={inView ? { opacity: 1, y: 0 } : {}} transition={{ delay: 0.2 }} className="text-gray-600 max-w-lg mx-auto font-medium">{desc}</motion.p>
     </div>

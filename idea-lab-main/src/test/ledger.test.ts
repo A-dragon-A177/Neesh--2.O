@@ -77,8 +77,8 @@ describe('Ledger balance computation', () => {
   });
 
   it('multi-entry sprint purchase scenario', () => {
-    // 10 days of sprint @ ₹84/day = 84,000 paise credit, then one sprint debit
-    const SPRINT_DAY_PRICE_PAISE = 8400n;
+    // 10 days of sprint @ $1/day = 1,000 cents credit, then one sprint debit
+    const SPRINT_DAY_PRICE_PAISE = 100n;
     const days = 10;
     const entries = [
       { direction: 'CREDIT', amount_paise: (SPRINT_DAY_PRICE_PAISE * BigInt(days)).toString(), status: 'COMPLETED' },

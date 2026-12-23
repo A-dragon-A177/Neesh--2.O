@@ -147,7 +147,7 @@ async function runSprintCheckoutTests() {
   // ── SUITE 1: PRICING CONSTANTS & ALLOWED DURATIONS ──────────────────────────
   console.log('--- Suite 1: Sprint Price Constants & Allowed Durations ---');
 
-  assert(SPRINT_DAY_PRICE_PAISE === 8400n, 'SPRINT_DAY_PRICE_PAISE is 8400n (₹84/day)');
+  assert(SPRINT_DAY_PRICE_PAISE === 100n, 'SPRINT_DAY_PRICE_PAISE is 100n ($1/day)');
   assert(Array.isArray(ALLOWED_SPRINT_DAYS), 'ALLOWED_SPRINT_DAYS is an array');
 
   const expectedDays = [1, 3, 7, 14, 30];
@@ -160,37 +160,37 @@ async function runSprintCheckoutTests() {
 
   // Verify all 5 tier totals
   const expectedTotals: Record<number, bigint> = {
-    1:  8400n,
-    3:  25200n,
-    7:  58800n,
-    14: 117600n,
-    30: 252000n,
+    1:  100n,
+    3:  300n,
+    7:  700n,
+    14: 1400n,
+    30: 3000n,
   };
   for (const [days, expected] of Object.entries(expectedTotals)) {
     const total = SPRINT_DAY_PRICE_PAISE * BigInt(days);
-    assert(total === expected, `${days}-day Sprint total = ${expected}n paise (BigInt exact)`);
+    assert(total === expected, `${days}-day Sprint total = ${expected}n cents (BigInt exact)`);
   }
 
   // ── SUITE 2: BIGINT ARITHMETIC SAFETY ───────────────────────────────────────
-  console.log('\n--- Suite 2: BigInt Paise Arithmetic Safety (no IEEE-754 drift) ---');
+  console.log('\n--- Suite 2: BigInt Arithmetic Safety (no IEEE-754 drift) ---');
 
   // Known IEEE-754 float hazard: 0.1 + 0.2 ≠ 0.3
   const floatDrift = 0.1 + 0.2 === 0.3;
   assert(!floatDrift, 'IEEE-754 float drift confirmed: 0.1 + 0.2 !== 0.3');
 
   // BigInt should NOT drift
-  const p1 = 8400n;
-  const p2 = 25200n;
-  assert(p1 + p2 === 33600n, 'BigInt addition is exact: 8400n + 25200n = 33600n');
+  const p1 = 100n;
+  const p2 = 300n;
+  assert(p1 + p2 === 400n, 'BigInt addition is exact: 100n + 300n = 400n');
 
-  // Large paise sum (30 days) is exact
-  assert(SPRINT_DAY_PRICE_PAISE * 30n === 252000n, '30 × 8400 = 252,000 paise exact in BigInt');
+  // Large sum (30 days) is exact
+  assert(SPRINT_DAY_PRICE_PAISE * 30n === 3000n, '30 × 100 = 3,000 cents exact in BigInt');
 
   // Balance arithmetic exact
-  const balance = 50000n;
-  const price = 58800n;
+  const balance = 500n;
+  const price = 700n;
   const remaining = price - balance;
-  assert(remaining === 8800n, 'Partial balance subtraction exact: 58800n − 50000n = 8800n');
+  assert(remaining === 200n, 'Partial balance subtraction exact: 700n − 500n = 200n');
 
   // ── SUITE 3: BALANCE-COVERED CHECKOUT (chargeAmountPaise = 0n) ──────────────
   console.log('\n--- Suite 3: Balance-Covered Checkout (100% credits, skip Cashfree) ---');
@@ -198,7 +198,7 @@ async function runSprintCheckoutTests() {
   const balanceCoveredResult = mockPurchase({
     days: 7,
     applyCredits: true,
-    accountBalancePaise: 100000n,  // ₹1,000 balance > ₹588 price
+    accountBalancePaise: 1000n,  // $10 balance > $7 price
     existingSessions: new Map(),
     spotlightId: 'spot_001',
     userId: 'usr_founder_001',
@@ -210,14 +210,14 @@ async function runSprintCheckoutTests() {
   assert(bcBody.cashfreeOrderId === null, 'No Cashfree order created when chargeAmountPaise = 0');
   assert(bcBody.paymentSessionId === null, 'No paymentSessionId when chargeAmountPaise = 0');
   assert(bcBody.paidWithBalance === true, 'paidWithBalance flag is true for balance-only checkout');
-  assert(bcBody.totalAmountPaise === '58800', 'totalAmountPaise is "58800" for 7-day sprint');
+  assert(bcBody.totalAmountPaise === '700', 'totalAmountPaise is "700" for 7-day sprint');
   assert(bcBody.guaranteeEligible === true, '7-day sprint marks guaranteeEligible = true');
 
   // Edge: balance exactly equals total
   const exactBalanceResult = mockPurchase({
     days: 7,
     applyCredits: true,
-    accountBalancePaise: 58800n,  // exactly ₹588
+    accountBalancePaise: 700n,  // exactly $7
     existingSessions: new Map(),
     spotlightId: 'spot_002',
     userId: 'usr_founder_001',
@@ -232,7 +232,7 @@ async function runSprintCheckoutTests() {
   const partialResult = mockPurchase({
     days: 7,
     applyCredits: true,
-    accountBalancePaise: 20000n,   // ₹200 available, ₹588 needed
+    accountBalancePaise: 200n,   // $2 available, $7 needed
     existingSessions: new Map(),
     spotlightId: 'spot_003',
     userId: 'usr_founder_001',
@@ -240,10 +240,10 @@ async function runSprintCheckoutTests() {
 
   assert(partialResult.status === 200, 'Partial balance checkout returns HTTP 200');
   const pbBody = partialResult.body as PurchaseResponse;
-  assert(pbBody.chargeAmountPaise === '38800', 'Partial balance: charge = 58800 - 20000 = 38800 paise');
+  assert(pbBody.chargeAmountPaise === '500', 'Partial balance: charge = 700 - 200 = 500 cents');
   assert(pbBody.cashfreeOrderId !== null, 'Cashfree order created for remainder');
   assert(pbBody.paymentSessionId !== null, 'paymentSessionId present for PG order');
-  assert(pbBody.totalAmountPaise === '58800', 'Total amount unchanged at 58800 paise');
+  assert(pbBody.totalAmountPaise === '700', 'Total amount unchanged at 700 cents');
 
   // ── SUITE 5: NO-BALANCE CHECKOUT (full Cashfree PG flow) ────────────────────
   console.log('\n--- Suite 5: No-Balance Checkout (full Cashfree PG order) ---');
@@ -259,8 +259,8 @@ async function runSprintCheckoutTests() {
 
   assert(noBalanceResult.status === 200, 'No-balance checkout returns HTTP 200');
   const nbBody = noBalanceResult.body as PurchaseResponse;
-  assert(nbBody.chargeAmountPaise === '117600', '14-day Sprint full charge = 117,600 paise');
-  assert(nbBody.totalAmountPaise === '117600', 'Total = charge when no credits applied');
+  assert(nbBody.chargeAmountPaise === '1400', '14-day Sprint full charge = 1,400 cents');
+  assert(nbBody.totalAmountPaise === '1400', 'Total = charge when no credits applied');
   assert(nbBody.cashfreeOrderId !== null, 'Cashfree orderId present in response');
   assert(nbBody.paymentSessionId !== null, 'Cashfree paymentSessionId present in response');
   assert(nbBody.guaranteeEligible === true, '14-day sprint is guarantee eligible');
@@ -299,8 +299,8 @@ async function runSprintCheckoutTests() {
   const pendingSession: SprintSession = {
     id: 'sprint_spot_005_7d',
     state: 'PAYMENT_PENDING',
-    totalAmountPaise: 58800n,
-    chargeAmountPaise: 58800n,
+    totalAmountPaise: 700n,
+    chargeAmountPaise: 700n,
     cashfreeOrderId: 'cf_order_original_111',
     paymentSessionId: 'ps_original_222',
     guaranteeEligible: true,
@@ -353,7 +353,7 @@ async function runSprintCheckoutTests() {
   const activeSession: SprintSession = {
     id: 'sprint_spot_006_active',
     state: 'ACTIVE',
-    totalAmountPaise: 58800n,
+    totalAmountPaise: 700n,
     chargeAmountPaise: 0n,
     cashfreeOrderId: null,
     paymentSessionId: null,
@@ -422,8 +422,8 @@ async function runSprintCheckoutTests() {
   assert(!isNaN(Number(freshBody.chargeAmountPaise)), 'chargeAmountPaise string is numeric');
 
   // 30-day sprint totals
-  assert(freshBody.totalAmountPaise === '252000', '30-day sprint totalAmountPaise = "252000"');
-  assert(freshBody.chargeAmountPaise === '252000', '30-day no-balance chargeAmountPaise = "252000"');
+  assert(freshBody.totalAmountPaise === '3000', '30-day sprint totalAmountPaise = "3000"');
+  assert(freshBody.chargeAmountPaise === '3000', '30-day no-balance chargeAmountPaise = "3000"');
   assert(freshBody.guaranteeEligible === true, '30-day sprint is guarantee eligible');
 
   // ── SUMMARY ──────────────────────────────────────────────────────────────────

@@ -187,7 +187,7 @@ async function runPhase5Tests() {
       endDate: '2026-11-10',
       interactionCount: 2,
       claimClosesAt: '2026-11-20',
-      amountRupees: 588,
+      amountUsd: 7,
       description: 'Review request',
       feeRupees: 500,
       newGrade: 'PRO',
@@ -303,7 +303,7 @@ async function runPhase5Tests() {
   assert(!hardcodedResendFound, 'Test 45: No hardcoded RESEND_API_KEY in any .ts/.tsx source file');
 
   // Verify pricing constants
-  assert(SPRINT_DAY_PRICE_PAISE === 8400n, 'Test 46: SPRINT_DAY_PRICE_PAISE is strictly 8400n (₹84/day, ₹588 total for 7 days)');
+  assert(SPRINT_DAY_PRICE_PAISE === 100n, 'Test 46: SPRINT_DAY_PRICE_PAISE is strictly 100n ($1/day, $7 total for 7 days)');
   assert(FOUNDING_EXPLORER_MAX_CAP === 65, 'Test 47: FOUNDING_EXPLORER_MAX_CAP is strictly 65');
   assert(FOUNDING_EXPLORER_BASELINE_PAISE === 250000n, 'Test 48: FOUNDING_EXPLORER_BASELINE_PAISE is strictly 250000 (₹2,500)');
   assert(PLATFORM_SYSTEM_ID === '00000000-0000-0000-0000-000000000001', 'Test 49: PLATFORM_SYSTEM_ID is constant 00000000-0000-0000-0000-000000000001');

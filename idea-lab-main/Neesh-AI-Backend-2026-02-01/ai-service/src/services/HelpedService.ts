@@ -1,0 +1,186 @@
+import { supabase } from '../config/supabase';
+import { NotificationService } from './NotificationService';
+
+export const HELPED_UNDO_WINDOW_MS = 10 * 60 * 1000;
+
+export class HelpedError extends Error {
+  public readonly statusCode: number;
+  public readonly code: string;
+
+  constructor(statusCode: number, code: string, message: string) {
+    super(message);
+    this.name = 'HelpedError';
+    this.statusCode = statusCode;
+    this.code = code;
+  }
+}
+
+export interface HelpedTapRpcResponse {
+  ok: boolean;
+  status: number;
+  code?: string;
+  message?: string;
+  tapId?: string;
+  interactionId?: string;
+  explorerId?: string;
+  explorerUserId?: string;
+  explorerEmail?: string;
+  assistsCount?: number;
+}
+
+export interface HelpedUndoRpcResponse {
+  ok: boolean;
+  status: number;
+  code?: string;
+  message?: string;
+  tapId?: string;
+  interactionId?: string;
+  explorerId?: string;
+  assistsCount?: number;
+}
+
+export interface HelpedTapResult {
+  tapId: string;
+  interactionId: string;
+  explorerId: string;
+  assistsCount: number;
+}
+
+export interface HelpedUndoResult {
+  tapId: string;
+  interactionId: string;
+  explorerId: string;
+  assistsCount: number;
+}
+
+export interface HelpedStoreAdapter {
+  tapHelped(founderUserId: string, interactionId: string): Promise<HelpedTapRpcResponse>;
+  undoHelped(founderUserId: string, interactionId: string): Promise<HelpedUndoRpcResponse>;
+}
+
+const defaultSupabaseStore: HelpedStoreAdapter = {
+  async tapHelped(founderUserId: string, interactionId: string): Promise<HelpedTapRpcResponse> {
+    const { data, error } = await supabase.rpc('tap_helped', {
+      p_founder_user_id: founderUserId,
+      p_interaction_id: interactionId,
+    });
+
+    if (error) {
+      throw new HelpedError(500, 'HELPED_RPC_FAILED', error.message || 'Failed to record Helped tap');
+    }
+
+    const res = data as HelpedTapRpcResponse;
+    if (res?.ok && res.explorerUserId) {
+      try {
+        const { data: userRes } = await supabase.auth.admin.getUserById(res.explorerUserId);
+        if (userRes?.user?.email) {
+          res.explorerEmail = userRes.user.email;
+        }
+      } catch {
+        // Best-effort email lookup; notification failure never blocks tap
+      }
+    }
+    return res;
+  },
+
+  async undoHelped(founderUserId: string, interactionId: string): Promise<HelpedUndoRpcResponse> {
+    const { data, error } = await supabase.rpc('undo_helped', {
+      p_founder_user_id: founderUserId,
+      p_interaction_id: interactionId,
+    });
+
+    if (error) {
+      throw new HelpedError(500, 'HELPED_RPC_FAILED', error.message || 'Failed to undo Helped tap');
+    }
+
+    return data as HelpedUndoRpcResponse;
+  },
+};
+
+export class HelpedService {
+  private static store: HelpedStoreAdapter = defaultSupabaseStore;
+
+  /**
+   * Allows tests to inject a deterministic transactional store adapter.
+   */
+  public static setStoreAdapter(adapter: HelpedStoreAdapter): void {
+    this.store = adapter;
+  }
+
+  public static resetStoreAdapter(): void {
+    this.store = defaultSupabaseStore;
+  }
+
+  /**
+   * Records a founder's "Helped" tap on an ORGANIC Spark interaction,
+   * increments explorer_profiles.assists_count atomically, and dispatches
+   * a non-blocking HELPED notification.
+   */
+  public static async tap(
+    founderUserId: string,
+    interactionId: string
+  ): Promise<HelpedTapResult> {
+    if (!founderUserId || !interactionId) {
+      throw new HelpedError(400, 'INVALID_INPUT', 'founderUserId and interactionId are required');
+    }
+
+    const res = await this.store.tapHelped(founderUserId, interactionId);
+    if (!res || !res.ok) {
+      throw new HelpedError(
+        res?.status || 500,
+        res?.code || 'HELPED_FAILED',
+        res?.message || 'Unable to record Helped tap'
+      );
+    }
+
+    const tapResult: HelpedTapResult = {
+      tapId: res.tapId!,
+      interactionId: res.interactionId || interactionId,
+      explorerId: res.explorerId!,
+      assistsCount: Number(res.assistsCount ?? 0),
+    };
+
+    // Non-blocking HELPED notification (PRD FR-1.3)
+    if (res.explorerEmail) {
+      NotificationService.send({
+        type: 'HELPED',
+        recipientEmail: res.explorerEmail,
+        data: {
+          interactionId: tapResult.interactionId,
+          explorerId: tapResult.explorerId,
+          assistsCount: tapResult.assistsCount,
+        },
+      }).catch(() => {});
+    }
+
+    return tapResult;
+  }
+
+  /**
+   * Undoes a founder's "Helped" tap within the 10-minute window and decrements assists_count.
+   */
+  public static async undo(
+    founderUserId: string,
+    interactionId: string
+  ): Promise<HelpedUndoResult> {
+    if (!founderUserId || !interactionId) {
+      throw new HelpedError(400, 'INVALID_INPUT', 'founderUserId and interactionId are required');
+    }
+
+    const res = await this.store.undoHelped(founderUserId, interactionId);
+    if (!res || !res.ok) {
+      throw new HelpedError(
+        res?.status || 500,
+        res?.code || 'HELPED_UNDO_FAILED',
+        res?.message || 'Unable to undo Helped tap'
+      );
+    }
+
+    return {
+      tapId: res.tapId!,
+      interactionId: res.interactionId || interactionId,
+      explorerId: res.explorerId!,
+      assistsCount: Number(res.assistsCount ?? 0),
+    };
+  }
+}

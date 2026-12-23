@@ -31,6 +31,9 @@ import { useProfile, type UpdateProfileData } from "@/hooks/useProfile";
 import { useSubscription } from "@/contexts/SubscriptionContext";
 import { toast } from "sonner";
 import { NeeshLogo } from "@/components/NeeshLogo";
+import { isHuddlesEnabled } from "@/lib/featureFlags";
+import { ExplorerHuddleSettingsTab } from "@/components/huddles/ExplorerHuddleSettingsTab";
+import { HUDDLE_COPY } from "@/components/huddles/copy";
 
 const ProfileSettings = () => {
     const { user, loading: authLoading, signOut } = useAuth();
@@ -39,6 +42,7 @@ const ProfileSettings = () => {
     const navigate = useNavigate();
 
     const [isEditing, setIsEditing] = useState(false);
+    const [activeSection, setActiveSection] = useState<"profile" | "huddles">("profile");
     const profileImageInputRef = useRef<HTMLInputElement>(null);
     const logoInputRef = useRef<HTMLInputElement>(null);
     const [brandingLogoUrl, setBrandingLogoUrl] = useState("");
@@ -332,6 +336,37 @@ const ProfileSettings = () => {
 
             {/* Main Content */}
             <main className="container mx-auto px-4 sm:px-6 py-6 sm:py-8 max-w-3xl">
+                {isHuddlesEnabled() && (
+                    <div className="flex gap-2 mb-6 border-b border-border/50 pb-3">
+                        <button
+                            type="button"
+                            onClick={() => setActiveSection("profile")}
+                            className={`px-4 py-1.5 rounded text-xs font-bold transition-colors ${
+                                activeSection === "profile"
+                                    ? "bg-slate-950 text-white"
+                                    : "bg-muted text-muted-foreground hover:text-foreground"
+                            }`}
+                        >
+                            Profile
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setActiveSection("huddles")}
+                            className={`px-4 py-1.5 rounded text-xs font-bold transition-colors ${
+                                activeSection === "huddles"
+                                    ? "bg-[#85CED1] text-slate-950"
+                                    : "bg-muted text-muted-foreground hover:text-foreground"
+                            }`}
+                        >
+                            {HUDDLE_COPY.huddles}
+                        </button>
+                    </div>
+                )}
+
+                {isHuddlesEnabled() && activeSection === "huddles" ? (
+                    <ExplorerHuddleSettingsTab />
+                ) : (
+                    <>
                 {/* Profile Card */}
                 <div className="bg-card border border-border/30 rounded-lg overflow-hidden shadow-sm mb-6">
                     {/* Cover gradient */}
@@ -636,8 +671,8 @@ const ProfileSettings = () => {
                     <div className="mt-6 bg-card border border-blue-500/20 rounded-lg shadow-sm overflow-hidden">
                         <div className="p-6">
                             <div className="flex items-center gap-3 mb-4">
-                                <div className="w-8 h-8 rounded-full bg-gradient-to-r from-blue-600 to-indigo-600 flex items-center justify-center">
-                                    <Crown className="w-4 h-4 text-white" />
+                                <div className="w-8 h-8 rounded-full bg-[#85CED1] flex items-center justify-center">
+                                    <Crown className="w-4 h-4 text-slate-950" />
                                 </div>
                                 <div>
                                     <h3 className="text-sm font-semibold text-foreground uppercase tracking-wider">
@@ -762,7 +797,7 @@ const ProfileSettings = () => {
                             </div>
 
                             <Button
-                                className="mt-4 w-full sm:w-auto bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white"
+                                className="mt-4 w-full sm:w-auto bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 font-bold"
                                 onClick={handleSaveBranding}
                                 disabled={savingBranding}
                             >
@@ -798,6 +833,8 @@ const ProfileSettings = () => {
                         </Button>
                     </div>
                 </div>
+                    </>
+                )}
             </main>
         </div>
     );

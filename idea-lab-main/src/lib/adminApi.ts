@@ -187,3 +187,87 @@ export interface GradeReviewDTO {
   war: number;
   spike_flagged: boolean;
 }
+
+// --- Huddles Admin (T12 / S12) ---
+export interface AdminDisputedHuddleDTO {
+  huddle: {
+    id: string;
+    founder_id: string;
+    explorer_id: string;
+    is_free: boolean;
+    agreed_price_paise: number | null;
+    state: string;
+  };
+  messages: Array<{ id: string; sender_id: string; body: string; created_at?: string }>;
+  counters: { founderMsgCount: number; explorerMsgCount: number };
+  note: {
+    found: string | null;
+    nextSteps: string | null;
+    resource: string | null;
+    submittedAt: string | null;
+  };
+  reason: string | null;
+  ageWorkingDays: number;
+}
+
+export interface AdminPendingRoleDTO {
+  explorerId: string;
+  userId: string;
+  username: string;
+  displayName: string;
+  roleTitle: string | null;
+  roleCompany: string | null;
+  roleStatus: string;
+  linkedinProfileUrl: string | null;
+  updatedAt: string | null;
+}
+
+export interface AdminFraudFlagsDTO {
+  sameIpOrDevicePairs: Array<{
+    huddleId: string;
+    founderId: string;
+    explorerId: string;
+    matchedSignal: string;
+  }>;
+  freeBurstExplorers: Array<{
+    explorerId: string;
+    freeHuddlesLast24h: number;
+  }>;
+  youngAccountCompletions: Array<{
+    huddleId: string;
+    founderId: string;
+    explorerId: string;
+    founderAgeDays: number;
+    completedAt: string | null;
+  }>;
+}
+
+export async function getAdminHuddleDisputes() {
+  return adminFetch<{ disputes: AdminDisputedHuddleDTO[] }>('/api/admin/huddles/disputes');
+}
+
+export async function resolveAdminHuddleDispute(
+  huddleId: string,
+  outcome: 'PAY' | 'REFUND' | 'COUNT' | 'NOT_COUNT',
+  internalReason: string
+) {
+  return adminFetch<{ huddle: unknown }>(`/api/admin/huddles/${huddleId}/resolve`, {
+    method: 'POST',
+    body: JSON.stringify({ outcome, internalReason }),
+  });
+}
+
+export async function getAdminPendingRoles() {
+  return adminFetch<{ pending: AdminPendingRoleDTO[] }>('/api/admin/roles/pending');
+}
+
+export async function decideAdminRole(explorerId: string, approve: boolean) {
+  return adminFetch<{ explorerId: string; status: string }>(`/api/admin/roles/${explorerId}`, {
+    method: 'POST',
+    body: JSON.stringify({ approve }),
+  });
+}
+
+export async function getAdminHuddleFlags() {
+  return adminFetch<AdminFraudFlagsDTO>('/api/admin/huddles/flags');
+}

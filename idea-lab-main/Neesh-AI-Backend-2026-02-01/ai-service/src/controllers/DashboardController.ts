@@ -11,6 +11,7 @@
 import { Request, Response } from 'express';
 import { supabase } from '../config/supabase';
 import { LedgerService } from '../services/LedgerService';
+import { LocalV19Store } from '../services/LocalV19Store';
 
 export class DashboardController {
   /**
@@ -53,7 +54,7 @@ export class DashboardController {
     try {
       const founderId = (req as any).user?.id || req.query.founderId || '00000000-0000-0000-0000-000000000002';
 
-      // 1. Fetch Sparks
+      // 1. Fetch Sparks (Supabase + LocalV19Store merged)
       const { data: rawSparks } = await supabase
         .from('sparks')
         .select('id, startup_name, one_sentence_pitch, state, interaction_count, domain_id, domains (name, slug)')
@@ -70,15 +71,38 @@ export class DashboardController {
         domainSlug: (s.domains as any)?.slug || 'general',
       }));
 
-      // 2. Fetch Active Sprints
+      const seenSparkIds = new Set(sparks.map((s) => s.id));
+      for (const ls of LocalV19Store.listSparks({ founderId })) {
+        if (!seenSparkIds.has(ls.id)) {
+          sparks.push({
+            id: ls.id,
+            title: ls.startup_name || ls.title,
+            pitch: ls.one_sentence_pitch,
+            state: ls.state,
+            interactionCount: ls.interaction_count || 0,
+            domain: ls.domain,
+            domainSlug: ls.domain_slug,
+          });
+        }
+      }
+
+      // 2. Fetch Active Sprints (Supabase + LocalV19Store merged)
       const { data: rawSprints } = await supabase
         .from('sprint_sessions')
         .select('*')
         .eq('founder_id', founderId)
         .order('created_at', { ascending: false });
 
+      const mergedRawSprints = [...(rawSprints || [])];
+      const seenSprintIds = new Set(mergedRawSprints.map((s) => s.id));
+      for (const ls of LocalV19Store.listFounderSprints(founderId)) {
+        if (!seenSprintIds.has(ls.id)) {
+          mergedRawSprints.push(ls);
+        }
+      }
+
       const now = Date.now();
-      const activeSprints = (rawSprints || []).map((sp) => {
+      const activeSprints = mergedRawSprints.map((sp) => {
         const endsAt = sp.ends_at ? new Date(sp.ends_at).getTime() : now + 7 * 24 * 60 * 60 * 1000;
         const daysRemaining = Math.max(0, Math.ceil((endsAt - now) / (24 * 60 * 60 * 1000)));
 
@@ -147,7 +171,7 @@ export class DashboardController {
         gradeProgressPercent = 100;
       }
 
-      // 2. Fetch Active Interactions
+      // 2. Fetch Active Interactions (Supabase + LocalV19Store merged)
       const { data: rawInteractions } = await supabase
         .from('interactions')
         .select('id, state, content, founder_rating, created_at, spotlights (domain)')
@@ -158,10 +182,28 @@ export class DashboardController {
       const activeInteractions = (rawInteractions || []).map((i) => ({
         id: i.id,
         state: i.state,
-        sparkDomain: (i.spotlights as any)?.domain || 'B2B SaaS',
+        sparkDomain: (i.spotlights as any)?.domain || 'SaaS',
         founderRating: i.founder_rating,
         fee_paise: '50000',
       }));
+
+      const fallbackExpId = 'exp-' + String(userId).replace(/[^a-zA-Z0-9]/g, '').slice(0, 8);
+      const localInteractions = [
+        ...LocalV19Store.listExplorerInteractions(explorerId),
+        ...(fallbackExpId !== explorerId ? LocalV19Store.listExplorerInteractions(fallbackExpId) : []),
+      ];
+      const seenInteractionIds = new Set(activeInteractions.map((i) => i.id));
+      for (const li of localInteractions) {
+        if (seenInteractionIds.has(li.id)) continue;
+        seenInteractionIds.add(li.id);
+        activeInteractions.push({
+          id: li.id,
+          state: li.state,
+          sparkDomain: 'Spark Review',
+          founderRating: li.founder_rating,
+          fee_paise: '0',
+        });
+      }
 
       // 3. Fetch Pending Direct Requests
       const { data: rawRequests } = await supabase

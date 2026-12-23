@@ -336,6 +336,16 @@ const Dashboard = () => {
                 </DialogContent>
               </Dialog>
  
+              <Link to="/onboarding/founder">
+                <Button 
+                  variant="outline"
+                  className="h-9 md:h-11 px-3 md:px-4 rounded-sm text-xs md:text-sm border-[#85CED1] text-[#0E7C86] hover:text-slate-950 hover:bg-[#85CED1]/20 gap-1.5"
+                >
+                  <Sparkles className="w-4 h-4 text-[#0E7C86]" />
+                  <span>Create Spark</span>
+                </Button>
+              </Link>
+
               <Button 
                 onClick={() => {
                   if (!canCreateProject) {
@@ -714,8 +724,8 @@ const Dashboard = () => {
         <section className="mt-12 mb-8">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
             <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600/20 to-indigo-600/20 flex items-center justify-center shrink-0">
-                <Megaphone className="w-5 h-5 text-blue-600" />
+              <div className="w-10 h-10 rounded-sm bg-[#85CED1]/20 border border-[#85CED1]/50 flex items-center justify-center shrink-0">
+                <Megaphone className="w-5 h-5 text-[#0E7C86]" />
               </div>
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
@@ -749,7 +759,7 @@ const Dashboard = () => {
                       className="relative bg-card rounded-xl border border-blue-500/20 overflow-hidden group hover:shadow-lg transition-all"
                     >
                       {/* Cover */}
-                      <div className="relative h-32 overflow-hidden bg-gradient-to-br from-blue-600/10 via-indigo-600/10 to-muted">
+                      <div className="relative h-32 overflow-hidden bg-gradient-to-br from-[#85CED1]/20 via-slate-50 to-muted">
                         {coverImg ? (
                           <img src={coverImg} alt={displayTitle} className="w-full h-full object-cover" loading="lazy" />
                         ) : (

@@ -19,13 +19,13 @@ export default function FinalCTASection() {
   const { ref, inView } = useInView(0.3);
 
   return (
-    <section className="relative bg-gradient-to-b from-slate-200/70 via-slate-100/70 to-slate-200/70 py-14 md:py-18 overflow-hidden">
+    <section className="relative bg-slate-50/80 py-14 md:py-18 overflow-hidden">
       <div className="absolute inset-0 overflow-hidden">
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-[#09daed]/6 blur-[150px] pointer-events-none" />
+        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-[#85CED1]/20 blur-[150px] pointer-events-none" />
         <div
-          className="absolute inset-0 opacity-[0.02]"
+          className="absolute inset-0 opacity-[0.14]"
           style={{
-            backgroundImage: `linear-gradient(#09daed 1px, transparent 1px), linear-gradient(90deg, #09daed 1px, transparent 1px)`,
+            backgroundImage: `linear-gradient(#85CED1 1px, transparent 1px), linear-gradient(90deg, #85CED1 1px, transparent 1px)`,
             backgroundSize: "80px 80px",
           }}
         />
@@ -36,8 +36,8 @@ export default function FinalCTASection() {
           initial={{ opacity: 0, scale: 0.95 }}
           animate={inView ? { opacity: 1, scale: 1 } : {}}
           transition={{ duration: 0.8 }}
-          className="border border-[#09daed]/30 p-8 md:p-14 bg-white rounded-3xl animate-pulse-glow"
-          style={{ boxShadow: "0 20px 60px rgba(9,218,237,0.12), 0 4px 20px rgba(0,0,0,0.04)" }}
+          className="border border-[#85CED1]/70 p-8 md:p-14 bg-white rounded-sm animate-pulse-glow"
+          style={{ boxShadow: "0 20px 60px rgba(133,206,209,0.22), 0 4px 20px rgba(0,0,0,0.03)" }}
         >
           {/* Big Neesh AI Logo */}
           <motion.div
@@ -50,7 +50,7 @@ export default function FinalCTASection() {
               src="/neesh-logo.png"
               alt="Neesh AI"
               className="w-28 h-28 md:w-36 md:h-36 object-contain"
-              style={{ filter: "drop-shadow(0 0 25px rgba(9,218,237,0.5))" }}
+              style={{ filter: "drop-shadow(0 0 25px rgba(133,206,209,0.55))" }}
             />
           </motion.div>
 
@@ -68,7 +68,7 @@ export default function FinalCTASection() {
                 transition={{ duration: 0.8, delay: 0.3 + i * 0.05 }}
                 className="h-1 rounded-full"
                 style={{
-                  background: i === 4 ? "#09daed" : "rgba(9,218,237,0.2)",
+                  background: i === 4 ? "#85CED1" : "rgba(133,206,209,0.3)",
                 }}
               />
             ))}
@@ -78,7 +78,7 @@ export default function FinalCTASection() {
             initial={{ opacity: 0, y: 20 }}
             animate={inView ? { opacity: 1, y: 0 } : {}}
             transition={{ duration: 0.6, delay: 0.3 }}
-            className="text-[#008494] text-xs md:text-sm tracking-[0.25em] uppercase mb-4 font-black"
+            className="text-[#0E7C86] text-xs md:text-sm tracking-[0.25em] uppercase mb-4 font-black"
           >
             The final step
           </motion.p>
@@ -91,7 +91,7 @@ export default function FinalCTASection() {
             className="text-4xl md:text-5xl lg:text-6xl font-black text-slate-950 leading-[1.1] mb-8"
           >
             First start, then make it{" "}
-            <span className="text-[#09daed] drop-shadow-[0_0_15px_rgba(9,218,237,0.3)]">beautiful</span>.
+            <span className="text-[#0E7C86] drop-shadow-[0_4px_16px_rgba(133,206,209,0.5)]">beautiful</span>.
           </motion.h2>
 
           {/* 10 Indian Language Translations (Without language names or header title) */}
@@ -99,13 +99,13 @@ export default function FinalCTASection() {
             initial={{ opacity: 0, y: 20 }}
             animate={inView ? { opacity: 1, y: 0 } : {}}
             transition={{ duration: 0.6, delay: 0.5 }}
-            className="mb-12 max-w-4xl mx-auto p-5 bg-slate-50 border border-slate-200/80 rounded-2xl"
+            className="mb-12 max-w-4xl mx-auto p-5 bg-slate-50 border border-[#85CED1]/40 rounded-sm"
           >
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
               {INDIAN_SCRIPTS.map((script, idx) => (
                 <div
                   key={idx}
-                  className="p-3 bg-white border border-slate-200 rounded-xl shadow-xs flex items-center justify-center text-center hover:border-[#09daed]/50 transition-colors"
+                  className="p-3 bg-white border border-slate-200 rounded-sm shadow-xs flex items-center justify-center text-center hover:border-[#85CED1] transition-colors"
                 >
                   <div className="text-xs font-bold text-slate-900 leading-snug">
                     {script}
@@ -123,8 +123,8 @@ export default function FinalCTASection() {
             className="flex justify-center"
           >
             <Link
-              to="/signup"
-              className="bg-[#09daed] text-black font-black px-12 py-5 text-lg hover:bg-[#07c4d4] transition-all duration-200 shadow-md inline-block text-center rounded-sm transform hover:-translate-y-0.5 tracking-wide"
+              to="/onboarding/founder"
+              className="bg-[#85CED1] text-slate-950 font-black px-12 py-5 text-lg hover:bg-[#6EC0C4] transition-all duration-200 shadow-md inline-block text-center rounded-sm transform hover:-translate-y-0.5 tracking-wide"
             >
               Start Developing
             </Link>

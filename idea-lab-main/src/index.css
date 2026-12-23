@@ -35,40 +35,40 @@
 
 @layer base {
   :root {
-    /* Neesh AI Cyan & Light Palette */
+    /* Neesh AI Pantone 14-4812 Aqua Splash (#85CED1) & White Palette */
     
-    /* Primary Cyan - Darker shade for better contrast */
-    --primary: 190 85% 38%;
+    /* Deep Teal (#0E7C86) for crisp readable primary text/accents on white */
+    --primary: 185 81% 29%;
     --primary-foreground: 0 0% 100%;
     
-    /* Secondary Light #e1f5f7 - Accents and highlights */
-    --secondary-blue: 186 60% 93%;
+    /* Secondary Light Aqua tint */
+    --secondary-blue: 182 48% 93%;
     
     /* Backgrounds - Clean whites */
     --background: 0 0% 100%;
-    --foreground: 210 50% 15%;
+    --foreground: 222 47% 11%;
     
-    /* Surface - Light cyan tint for depth */
-    --surface: 186 40% 97%;
+    /* Surface - Subtle Aqua tint for depth */
+    --surface: 182 45% 97%;
     
     /* Cards - Pure white */
     --card: 0 0% 100%;
-    --card-foreground: 210 50% 15%;
+    --card-foreground: 222 47% 11%;
     
     --popover: 0 0% 100%;
-    --popover-foreground: 210 50% 15%;
+    --popover-foreground: 222 47% 11%;
     
-    /* Muted - Subdued backgrounds with cyan tint */
-    --muted: 186 30% 96%;
-    --muted-foreground: 210 20% 40%;
+    /* Muted - Subdued backgrounds with aqua tint */
+    --muted: 182 35% 96%;
+    --muted-foreground: 215 16% 42%;
     
-    /* Secondary - Light cyan surfaces */
-    --secondary: 186 60% 93%;
-    --secondary-foreground: 210 50% 15%;
+    /* Secondary - Soft Aqua Splash surfaces */
+    --secondary: 182 48% 93%;
+    --secondary-foreground: 222 47% 11%;
     
-    /* Accent - Same as primary for actions */
-    --accent: 186 93% 48%;
-    --accent-foreground: 0 0% 100%;
+    /* Accent - Pantone 14-4812 Aqua Splash (#85CED1) */
+    --accent: 182 45% 67%;
+    --accent-foreground: 222 84% 5%;
     
     /* Status colors */
     --destructive: 354 81% 48%;
@@ -78,39 +78,42 @@
     --success-foreground: 0 0% 100%;
     
     --warning: 45 93% 53%;
-    --warning-foreground: 210 50% 15%;
+    --warning-foreground: 222 47% 11%;
     
-    /* Borders - Soft with cyan hint */
-    --border: 186 20% 88%;
-    --input: 186 20% 88%;
-    --ring: 186 93% 48%;
+    /* Borders - Soft with Aqua Splash hint */
+    --border: 182 28% 87%;
+    --input: 182 28% 87%;
+    --ring: 182 45% 67%;
     
     /* Text hierarchy */
-    --text-primary: 210 50% 15%;
-    --text-secondary: 210 20% 40%;
-    --text-disabled: 210 10% 66%;
+    --text-primary: 222 47% 11%;
+    --text-secondary: 215 16% 42%;
+    --text-disabled: 215 14% 64%;
     
     /* Border radius - Sharp rectangles */
     --radius: 0rem;
     
-    /* Shadows - Minimal with cyan tint */
-    --shadow-sm: 0 1px 2px 0 rgb(9 218 237 / 0.05);
-    --shadow-md: 0 2px 8px -2px rgb(9 218 237 / 0.1);
-    --shadow-lg: 0 4px 16px -4px rgb(9 218 237 / 0.15);
+    /* Shadows - Minimal with Aqua Splash tint */
+    --shadow-sm: 0 1px 2px 0 rgb(133 206 209 / 0.12);
+    --shadow-md: 0 4px 14px -2px rgb(133 206 209 / 0.22);
+    --shadow-lg: 0 10px 28px -4px rgb(133 206 209 / 0.28);
     
     /* Sidebar */
     --sidebar-background: 0 0% 100%;
-    --sidebar-foreground: 210 50% 15%;
-    --sidebar-primary: 186 93% 48%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 186 60% 93%;
-    --sidebar-accent-foreground: 210 50% 15%;
-    --sidebar-border: 186 20% 88%;
-    --sidebar-ring: 186 93% 48%;
+    --sidebar-foreground: 222 47% 11%;
+    --sidebar-primary: 182 45% 67%;
+    --sidebar-primary-foreground: 222 84% 5%;
+    --sidebar-accent: 182 48% 93%;
+    --sidebar-accent-foreground: 222 47% 11%;
+    --sidebar-border: 182 28% 87%;
+    --sidebar-ring: 182 45% 67%;
 
-    /* Landing page accent */
-    --neesh-cyan: #09daed;
-    --neesh-indigo: #6366f1;
+    /* Landing page accent — Pantone 14-4812 Aqua Splash */
+    --neesh-aqua: #85CED1;
+    --neesh-aqua-hover: #6EC0C4;
+    --neesh-teal: #0E7C86;
+    --neesh-cyan: #85CED1;
+    --neesh-indigo: #0E7C86;
   }
 
   .dark {
@@ -713,7 +716,7 @@
   left: 50%;
   width: 120px;
   height: 1px;
-  background: linear-gradient(90deg, rgba(9, 218, 237, 0.15), transparent);
+  background: linear-gradient(90deg, rgba(133, 206, 209, 0.28), transparent);
   transform-origin: left center;
   transform: rotate(var(--line-angle, 30deg));
 }
@@ -728,19 +731,19 @@
 .lp-orb-1 {
   width: 500px; height: 500px;
   top: -10%; right: -5%;
-  background: radial-gradient(circle, rgba(9, 218, 237, 0.12) 0%, transparent 70%);
+  background: radial-gradient(circle, rgba(133, 206, 209, 0.24) 0%, transparent 70%);
   animation: lp-float 8s ease-in-out infinite;
 }
 .lp-orb-2 {
   width: 400px; height: 400px;
   bottom: 10%; left: -8%;
-  background: radial-gradient(circle, rgba(99, 102, 241, 0.10) 0%, transparent 70%);
+  background: radial-gradient(circle, rgba(14, 124, 134, 0.12) 0%, transparent 70%);
   animation: lp-float 10s ease-in-out infinite 2s;
 }
 .lp-orb-3 {
   width: 350px; height: 350px;
   top: 40%; left: 50%;
-  background: radial-gradient(circle, rgba(9, 218, 237, 0.08) 0%, transparent 70%);
+  background: radial-gradient(circle, rgba(133, 206, 209, 0.16) 0%, transparent 70%);
   animation: lp-float 12s ease-in-out infinite 4s;
 }
 
@@ -749,11 +752,24 @@
   position: absolute;
   inset: 0;
   background-image:
-    linear-gradient(rgba(9, 218, 237, 0.04) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(9, 218, 237, 0.04) 1px, transparent 1px);
+    linear-gradient(rgba(133, 206, 209, 0.16) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(133, 206, 209, 0.16) 1px, transparent 1px);
   background-size: 60px 60px;
-  mask-image: radial-gradient(ellipse 70% 70% at 50% 50%, black 20%, transparent 100%);
-  -webkit-mask-image: radial-gradient(ellipse 70% 70% at 50% 50%, black 20%, transparent 100%);
+  mask-image: radial-gradient(ellipse 75% 75% at 50% 50%, black 25%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 75% 75% at 50% 50%, black 25%, transparent 100%);
+}
+
+@keyframes pulse-glow {
+  0%, 100% {
+    box-shadow: 0 0 16px rgba(133, 206, 209, 0.35), 0 4px 12px rgba(14, 124, 134, 0.1);
+  }
+  50% {
+    box-shadow: 0 0 28px rgba(133, 206, 209, 0.6), 0 6px 20px rgba(14, 124, 134, 0.18);
+  }
+}
+
+.animate-pulse-glow {
+  animation: pulse-glow 3s ease-in-out infinite;
 }
 
 /* Hero text animation */

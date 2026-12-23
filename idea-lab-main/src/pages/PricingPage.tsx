@@ -4,7 +4,7 @@ import PageLayout from "../components/PageLayout";
 import { useInView } from "../hooks/useScrollProgress";
 import { SeoHead } from "../components/SeoHead";
 
-const SPRINT_DAY_PRICE = 84; // ₹84/day
+const SPRINT_DAY_PRICE = 1; // $1/day
 const SPRINT_DURATIONS = [1, 3, 7, 14, 30] as const;
 
 function sprintTotal(days: number) {
@@ -27,22 +27,22 @@ export default function PricingPage() {
     <PageLayout>
       <SeoHead
         title="Pricing – Sprint Marketplace | Neesh AI"
-        description="₹84 per Sprint day. No subscriptions. Buy a Sprint window and get matched with Pioneers who validate your idea. Sprint Guarantee: 3+ interactions or full refund."
+        description="$1 per Sprint day. No subscriptions. Buy a Sprint window and get matched with Pioneers who validate your idea. Sprint Guarantee: 3+ interactions or full refund."
         canonicalUrl="https://neeshglobal.com/pricing"
       />
 
       {/* Hero */}
-      <section className="relative bg-white/50 pt-32 pb-16 overflow-hidden">
-        <div className="absolute inset-0 opacity-[0.025]" style={{ backgroundImage: `linear-gradient(#09daed 1px, transparent 1px), linear-gradient(90deg, #09daed 1px, transparent 1px)`, backgroundSize: "60px 60px" }} />
-        <div className="absolute top-1/3 left-1/4 w-[500px] h-[500px] bg-[#09daed]/5 blur-[150px] pointer-events-none" />
+      <section className="relative bg-white/70 pt-32 pb-16 overflow-hidden">
+        <div className="absolute inset-0 opacity-[0.14]" style={{ backgroundImage: `linear-gradient(#85CED1 1px, transparent 1px), linear-gradient(90deg, #85CED1 1px, transparent 1px)`, backgroundSize: "60px 60px" }} />
+        <div className="absolute top-1/3 left-1/4 w-[500px] h-[500px] bg-[#85CED1]/20 blur-[150px] pointer-events-none" />
 
         <div className="relative z-10 max-w-[1440px] mx-auto px-6 w-full">
           <div ref={ref as React.RefObject<HTMLDivElement>} className="text-center mb-14">
-            <motion.div initial={{ opacity: 0, y: 20 }} animate={inView ? { opacity: 1, y: 0 } : {}} className="text-[#09daed] text-sm font-bold tracking-widest uppercase mb-4">
+            <motion.div initial={{ opacity: 0, y: 20 }} animate={inView ? { opacity: 1, y: 0 } : {}} className="text-[#0E7C86] text-sm font-bold tracking-widest uppercase mb-4">
               Neesh AI Pricing
             </motion.div>
-            <motion.h1 initial={{ opacity: 0, y: 30 }} animate={inView ? { opacity: 1, y: 0 } : {}} transition={{ delay: 0.1, duration: 0.7 }} className="text-4xl md:text-5xl lg:text-6xl font-extrabold text-gray-950 leading-[1.1] tracking-tight mb-6">
-              <span className="text-[#09daed]">₹84/day.</span> No subscriptions.
+            <motion.h1 initial={{ opacity: 0, y: 30 }} animate={inView ? { opacity: 1, y: 0 } : {}} transition={{ delay: 0.1, duration: 0.7 }} className="text-4xl md:text-5xl lg:text-6xl font-extrabold text-slate-950 leading-[1.1] tracking-tight mb-6">
+              <span className="text-[#0E7C86]">$1/day.</span> No subscriptions.
             </motion.h1>
             <motion.p initial={{ opacity: 0, y: 20 }} animate={inView ? { opacity: 1, y: 0 } : {}} transition={{ delay: 0.2 }} className="text-gray-600 text-lg md:text-xl max-w-2xl mx-auto font-medium leading-relaxed">
               Buy a Sprint window — 1, 3, 7, 14, or 30 days — and get matched with verified Pioneers
@@ -58,12 +58,12 @@ export default function PricingPage() {
                 initial={{ opacity: 0, y: 20 }}
                 animate={inView ? { opacity: 1, y: 0 } : {}}
                 transition={{ delay: 0.1 * i }}
-                className={`border p-5 text-center ${days === 7 ? "border-[#09daed] shadow-[0_0_24px_rgba(9,218,237,0.18)] bg-[#09daed]/5" : "border-slate-200 bg-white"}`}
+                className={`border p-5 text-center rounded-sm ${days === 7 ? "border-[#85CED1] shadow-[0_0_24px_rgba(133,206,209,0.28)] bg-[#85CED1]/15" : "border-slate-200 bg-white"}`}
               >
-                <div className="text-2xl font-extrabold text-gray-950">{days}d</div>
-                <div className="text-xs text-gray-500 font-semibold mt-0.5 mb-2">Sprint</div>
-                <div className="text-lg font-bold text-[#09daed]">₹{sprintTotal(days).toLocaleString('en-IN')}</div>
-                {days === 7 && <div className="mt-2 text-[10px] font-bold tracking-widest uppercase text-[#09daed]">Popular</div>}
+                <div className="text-2xl font-extrabold text-slate-950">{days}d</div>
+                <div className="text-xs text-slate-500 font-semibold mt-0.5 mb-2">Sprint</div>
+                <div className="text-lg font-bold text-[#0E7C86]">${sprintTotal(days).toLocaleString('en-US')}</div>
+                {days === 7 && <div className="mt-2 text-[10px] font-bold tracking-widest uppercase text-[#0E7C86]">Popular</div>}
               </motion.div>
             ))}
           </div>
@@ -86,8 +86,8 @@ export default function PricingPage() {
 
           <div className="text-center">
             <Link
-              to="/signup"
-              className="inline-block bg-[#09daed] text-black font-bold py-3.5 px-10 text-sm hover:bg-[#07c4d4] transition-colors rounded-sm"
+              to="/onboarding/founder"
+              className="inline-block bg-[#85CED1] text-slate-950 font-extrabold py-3.5 px-10 text-sm hover:bg-[#6EC0C4] transition-colors rounded-sm animate-pulse-glow"
             >
               Start your first Sprint →
             </Link>
@@ -99,7 +99,7 @@ export default function PricingPage() {
       <section className="bg-slate-50 py-20">
         <div className="max-w-4xl mx-auto px-6">
           <div className="text-center mb-10">
-            <div className="text-[#09daed] text-sm font-bold tracking-widest uppercase mb-3">Pioneer Grades</div>
+            <div className="text-[#0E7C86] text-sm font-bold tracking-widest uppercase mb-3">Pioneer Grades</div>
             <h2 className="text-3xl md:text-4xl font-extrabold text-gray-950 mb-3">What Pioneers earn per interaction</h2>
             <p className="text-gray-500 text-base max-w-xl mx-auto">
               Pioneers are paid per interaction from your Sprint budget. Grade is based on WAR (Weighted Average Rating) earned over real sessions.
@@ -156,7 +156,7 @@ export default function PricingPage() {
               },
               {
                 q: "How does the Sprint Guarantee work?",
-                a: "If you purchase a Sprint of 7 days or more and receive fewer than 3 qualifying interactions, we refund the full Sprint amount in paise. Available for SEED grade and above.",
+                a: "If you purchase a Sprint of 7 days or more and receive fewer than 3 qualifying interactions, we refund the full Sprint amount. Available for SEED grade and above.",
               },
               {
                 q: "Can I buy multiple Sprints?",

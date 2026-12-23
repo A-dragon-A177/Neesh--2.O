@@ -150,7 +150,7 @@ function buildSession(overrides: Partial<SprintSessionForClaim> = {}): SprintSes
     id: 'sprint_sess_clm_001',
     founder_id: 'usr_founder_xyz',
     days_purchased: 7,
-    amount_paise: (SPRINT_DAY_PRICE_PAISE * 7n).toString(),  // "58800"
+    amount_paise: (SPRINT_DAY_PRICE_PAISE * 7n).toString(),  // "700"
     state: 'GUARANTEE_CLAIMABLE',
     guarantee_eligible: true,
     pioneer_count: 1,
@@ -169,14 +169,14 @@ async function runGuaranteeClaimTests() {
   console.log('--- Suite 1: Sprint Amount Paise Constants for Claim ---');
 
   const sevenDayPaise = SPRINT_DAY_PRICE_PAISE * 7n;
-  assert(sevenDayPaise === 58800n, '7-day Sprint amount = 58800n paise (₹588)');
-  assert(sevenDayPaise.toString() === '58800', 'BigInt toString = "58800" (safe JSON value)');
+  assert(sevenDayPaise === 700n, '7-day Sprint amount = 700n cents ($7)');
+  assert(sevenDayPaise.toString() === '700', 'BigInt toString = "700" (safe JSON value)');
 
   const fourteenDayPaise = SPRINT_DAY_PRICE_PAISE * 14n;
-  assert(fourteenDayPaise === 117600n, '14-day Sprint amount = 117600n paise (₹1176)');
+  assert(fourteenDayPaise === 1400n, '14-day Sprint amount = 1400n cents ($14)');
 
   const thirtyDayPaise = SPRINT_DAY_PRICE_PAISE * 30n;
-  assert(thirtyDayPaise === 252000n, '30-day Sprint amount = 252000n paise (₹2520)');
+  assert(thirtyDayPaise === 3000n, '30-day Sprint amount = 3000n cents ($30)');
 
   // ── SUITE 2: REJECTION — guarantee_eligible = false ─────────────────────────
   console.log('\n--- Suite 2: Rejection — guarantee_eligible = false (< 7 days) ---');
@@ -315,7 +315,7 @@ async function runGuaranteeClaimTests() {
   const sb = successResult.body as ClaimSuccessResponse;
   assert(sb.success === true, 'Response body.success = true');
   assert(sb.sprintSessionId === 'sprint_success_001', 'sprintSessionId matches the claimed session');
-  assert(sb.creditAmountPaise === '58800', 'creditAmountPaise = "58800" (7-day sprint, ₹588)');
+  assert(sb.creditAmountPaise === '700', 'creditAmountPaise = "700" (7-day sprint, $7)');
   assert(typeof sb.claimId === 'string' && sb.claimId.length > 0, 'claimId is a non-empty string');
   assert(typeof sb.message === 'string' && sb.message.length > 0, 'message is a non-empty string');
 

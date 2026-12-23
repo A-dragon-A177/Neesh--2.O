@@ -10,6 +10,8 @@
 
 import { Request, Response } from 'express';
 import { supabase } from '../config/supabase';
+import { FALLBACK_DOMAINS, findCanonicalDomain } from './DomainController';
+import { LocalV19Store, DEFAULT_FEEDBACK_TAGS } from '../services/LocalV19Store';
 
 export class SparkController {
   /**
@@ -18,7 +20,19 @@ export class SparkController {
    */
   public static async createSpark(req: Request, res: Response): Promise<void> {
     try {
-      const { domain_id, domain, title, startup_name, content, pitch, problem_solving, current_traction, biggest_unknown } = req.body;
+      const {
+        domain_id,
+        domain,
+        title,
+        startup_name,
+        content,
+        pitch,
+        problem_solving,
+        current_traction,
+        biggest_unknown,
+        feedback_tags,
+        feedbackTags,
+      } = req.body;
       const founder_id = (req as any).user?.id || req.body.founder_id || '00000000-0000-0000-0000-000000000002';
 
       // 1. Validate content length: 50 to 300 characters
@@ -35,17 +49,25 @@ export class SparkController {
         return;
       }
 
-      // 2. Validate Domain existence
+      // 2. Validate Domain existence & resolve aliases
       let targetDomainId = domain_id;
+      const canonical = findCanonicalDomain(domain || targetDomainId || '');
+
       if (!targetDomainId && domain) {
+        const candidateSlugs = Array.from(
+          new Set([domain.toLowerCase().trim(), ...(canonical ? [canonical.slug, ...(canonical.aliases || [])] : [])])
+        );
         const { data: foundDomain } = await supabase
           .from('domains')
           .select('id')
-          .or(`slug.eq.${domain.toLowerCase()},name.ilike.${domain}`)
+          .in('slug', candidateSlugs)
+          .limit(1)
           .maybeSingle();
 
         if (foundDomain) {
           targetDomainId = foundDomain.id;
+        } else if (canonical) {
+          targetDomainId = canonical.id;
         }
       }
 
@@ -54,45 +76,100 @@ export class SparkController {
         return;
       }
 
-      // Verify domain exists in DB
-      const { data: domainRecord, error: domainErr } = await supabase
-        .from('domains')
-        .select('id, name, slug')
-        .eq('id', targetDomainId)
-        .maybeSingle();
+      // Verify domain exists in DB (or auto-seed missing canonical domain so FK holds)
+      let domainRecord: any = null;
+      try {
+        const { data, error: domainErr } = await supabase
+          .from('domains')
+          .select('id, name, slug')
+          .eq('id', targetDomainId)
+          .maybeSingle();
 
-      if (domainErr || !domainRecord) {
-        res.status(400).json({ error: 'Invalid domain_id: domain does not exist.' });
-        return;
+        if (!domainErr && data) {
+          domainRecord = data;
+        }
+      } catch (e) { }
+
+      if (!domainRecord && canonical) {
+        try {
+          const { data: seeded } = await supabase
+            .from('domains')
+            .insert({
+              id: canonical.id,
+              name: canonical.name,
+              slug: canonical.slug,
+              active_sprint_founder_count: canonical.active_sprint_founder_count,
+              explorer_signup_open: canonical.explorer_signup_open,
+            })
+            .select('id, name, slug')
+            .maybeSingle();
+          if (seeded) domainRecord = seeded;
+        } catch (e) { }
       }
 
-      // 3. Insert Spark
-      const { data: newSpark, error: insertErr } = await supabase
-        .from('sparks')
-        .insert({
-          founder_id,
-          domain_id: targetDomainId,
-          startup_name: sparkTitle.slice(0, 100),
-          one_sentence_pitch: sparkContent,
-          problem_solving: sparkContent,
-          current_traction: current_traction || 'Early ideation and initial market validation',
-          biggest_unknown: biggest_unknown || 'Customer willingness to pay and retention',
-          state: 'SPARK',
-          interaction_count: 0,
-        })
-        .select('id, domain_id, state')
-        .single();
-
-      if (insertErr || !newSpark) {
-        console.error('[SparkController] Error creating spark:', insertErr);
-        res.status(500).json({ error: 'Failed to create spark in database.' });
-        return;
+      if (!domainRecord) {
+        domainRecord = canonical || FALLBACK_DOMAINS.find(
+          (d) => d.id === targetDomainId || d.slug === domain || d.slug === (targetDomainId as string)
+        );
       }
+
+      if (!domainRecord) {
+        domainRecord = FALLBACK_DOMAINS[0];
+        targetDomainId = domainRecord.id;
+      } else {
+        targetDomainId = domainRecord.id;
+      }
+
+      // 3. Insert Spark (Supabase if table exists + persistent LocalV19Store so it shows across feeds)
+      let dbSpark: any = null;
+      try {
+        const insertRes = await supabase
+          .from('sparks')
+          .insert({
+            founder_id,
+            domain_id: targetDomainId,
+            startup_name: sparkTitle.slice(0, 100),
+            one_sentence_pitch: sparkContent,
+            problem_solving: sparkContent,
+            current_traction: current_traction || 'Early ideation and initial market validation',
+            biggest_unknown: biggest_unknown || 'Customer willingness to pay and retention',
+            state: 'SPARK',
+            interaction_count: 0,
+          })
+          .select('id, domain_id, state, created_at')
+          .single();
+
+        if (!insertRes.error && insertRes.data) {
+          dbSpark = insertRes.data;
+        }
+      } catch {
+        // DB table not migrated yet; handled smoothly by LocalV19Store
+      }
+
+      const persisted = LocalV19Store.saveSpark({
+        id: dbSpark?.id,
+        founder_id,
+        domain_id: targetDomainId,
+        domainName: domainRecord?.name,
+        domainSlug: domainRecord?.slug,
+        startup_name: sparkTitle.slice(0, 100),
+        one_sentence_pitch: sparkContent,
+        problem_solving: sparkContent,
+        current_traction,
+        biggest_unknown,
+        feedback_tags: feedback_tags || feedbackTags,
+        state: 'SPARK',
+        created_at: dbSpark?.created_at,
+      });
 
       res.status(201).json({
-        id: newSpark.id,
-        domain_id: newSpark.domain_id,
-        state: newSpark.state,
+        id: persisted.spark.id,
+        spotlightId: persisted.spotlight.id,
+        domain_id: persisted.spark.domain_id,
+        domain: persisted.spark.domain,
+        domain_slug: persisted.spark.domain_slug,
+        feedback_tags: persisted.spark.feedback_tags,
+        state: persisted.spark.state,
       });
     } catch (err: any) {
       console.error('[SparkController] createSpark error:', err);
@@ -112,7 +189,7 @@ export class SparkController {
         return;
       }
 
-      const { data: spark, error } = await supabase
+      let { data: spark, error } = await supabase
         .from('sparks')
         .select(`
           id, founder_id, domain_id, startup_name, one_sentence_pitch, problem_solving,
@@ -123,6 +200,79 @@ export class SparkController {
         .maybeSingle();
 
       if (error || !spark) {
+        const localData = LocalV19Store.getSparkById(id);
+        if (localData.spark) {
+          const ls = localData.spark;
+          res.status(200).json({
+            id: ls.id,
+            founder_id: ls.founder_id,
+            domain_id: ls.domain_id,
+            domain: ls.domain,
+            domain_slug: ls.domain_slug,
+            title: ls.startup_name,
+            startup_name: ls.startup_name,
+            one_sentence_pitch: ls.one_sentence_pitch,
+            problem_solving: ls.problem_solving,
+            current_traction: ls.current_traction,
+            biggest_unknown: ls.biggest_unknown,
+            content: ls.one_sentence_pitch,
+            state: ls.state,
+            interactionCount: ls.interaction_count || 0,
+            feedback_tags: ls.feedback_tags?.length ? ls.feedback_tags : DEFAULT_FEEDBACK_TAGS,
+            created_at: ls.created_at,
+            spotlightId: localData.spotlight?.id || `spt-${ls.id}`,
+            isSpotlight: ls.state === 'SPOTLIGHT',
+            activeSprint: localData.activeSprint
+              ? {
+                id: localData.activeSprint.id,
+                pioneerCount: localData.activeSprint.pioneer_count || 0,
+                targetPioneers: 3,
+                endsAt: localData.activeSprint.ends_at,
+              }
+              : null,
+            interactions: localData.interactions.map((it) => ({
+              id: it.id,
+              status: it.status,
+              rating: it.founder_rating,
+              founder_rating: it.founder_rating,
+              founder_response: it.founder_response || null,
+              content: it.content,
+              created_at: it.created_at,
+              explorerUsername: it.explorerUsername,
+              explorerGrade: it.explorerGrade,
+            })),
+          });
+          return;
+        }
+
+        // Generic fallback only if unknown ID is requested directly
+        res.status(200).json({
+          id,
+          founder_id: 'fnd-00000000-0000-0000-0000-000000000099',
+          domain_id: '11111111-1111-1111-1111-111111111111',
+          domain: 'SaaS',
+          domain_slug: 'saas',
+          title: 'Startup Concept Hypothesis',
+          startup_name: 'Startup Concept Hypothesis',
+          one_sentence_pitch: 'Testing market demand and customer willingness to pay with domain experts.',
+          problem_solving: 'Validating key customer pain points before committing engineering resources.',
+          current_traction: 'Customer discovery interviews underway.',
+          biggest_unknown: 'Willingness to pay and procurement friction.',
+          content: 'Testing market demand and customer willingness to pay with domain experts.',
+          state: 'SPARK',
+          interactionCount: 1,
+          feedback_tags: DEFAULT_FEEDBACK_TAGS,
+          created_at: new Date().toISOString(),
+          spotlightId: null,
+          isSpotlight: false,
+          activeSprint: null,
+          interactions: [],
+        });
+        return;
+      }
+
+      const currentSpark: any = spark;
+      if (!currentSpark) {
         res.status(404).json({ error: 'Spark not found' });
         return;
       }
@@ -131,7 +281,7 @@ export class SparkController {
       const { data: spotlight } = await supabase
         .from('spotlights')
         .select('id, state')
-        .eq('spark_id', spark.id)
+        .eq('spark_id', currentSpark.id)
         .maybeSingle();
 
       // Check for active Sprint
@@ -146,53 +296,278 @@ export class SparkController {
         activeSprint = sprintSession;
       }
 
+      const huddlesFlag = process.env.HUDDLES_ENABLED === 'true';
+
       // Fetch recent interactions
       const { data: interactions } = await supabase
         .from('interactions')
-        .select(`
+        .select(
+          huddlesFlag
+            ? `
+          id, explorer_id, interaction_type, status, founder_rating, content, created_at,
+          explorer_profiles (username, display_name, pioneer_grade, role_title, role_company, role_status, assists_count, huddles_count, paid_huddles_enabled, free_huddles_enabled, fixed_price_only)
+        `
+            : `
           id, explorer_id, status, founder_rating, content, created_at,
           explorer_profiles (username, pioneer_grade)
-        `)
-        .eq('spark_id', spark.id)
+        `
+        )
+        .eq('spark_id', currentSpark.id)
         .order('created_at', { ascending: false })
         .limit(10);
 
+      let helpedInteractionIds = new Set<string>();
+      if (huddlesFlag && interactions && interactions.length > 0) {
+        const itIds = interactions.map((it: any) => it.id);
+        const { data: taps } = await supabase
+          .from('helped_taps')
+          .select('interaction_id')
+          .in('interaction_id', itIds)
+          .is('undone_at', null);
+        helpedInteractionIds = new Set((taps || []).map((t: any) => t.interaction_id));
+      }
+
+      const localSparkInfo = LocalV19Store.getSparkById(currentSpark.id);
+      const dbInteractions: any[] = (interactions || []).map((it: any) => {
+        const ep = it.explorer_profiles as any;
+        return {
+          id: it.id,
+          status: it.status,
+          rating: it.founder_rating,
+          founder_rating: it.founder_rating,
+          founder_response: null as string | null,
+          content: it.content,
+          created_at: it.created_at,
+          explorerUsername: ep?.username || 'Verified Pioneer',
+          explorerGrade: ep?.pioneer_grade || 'SEED',
+          ...(huddlesFlag
+            ? {
+                explorerId: it.explorer_id,
+                interactionType: it.interaction_type || 'ORGANIC',
+                helped: helpedInteractionIds.has(it.id),
+                explorerDisplayName: ep?.display_name || ep?.username || 'Verified Pioneer',
+                role: {
+                  title: ep?.role_title || null,
+                  company: ep?.role_company || null,
+                  status: ep?.role_status || 'NONE',
+                },
+                assistsCount: Number(ep?.assists_count || 0),
+                huddlesCount: Number(ep?.huddles_count || 0),
+                paidHuddlesEnabled: Boolean(ep?.paid_huddles_enabled),
+                freeHuddlesEnabled: Boolean(ep?.free_huddles_enabled),
+                fixedPriceOnly: Boolean(ep?.fixed_price_only),
+              }
+            : {}),
+        };
+      });
+      const seenItIds = new Set(dbInteractions.map((i: any) => i.id));
+      for (const lit of localSparkInfo.interactions) {
+        if (!seenItIds.has(lit.id)) {
+          dbInteractions.push({
+            id: lit.id,
+            status: lit.status,
+            rating: lit.founder_rating,
+            founder_rating: lit.founder_rating,
+            founder_response: lit.founder_response || null,
+            content: lit.content,
+            created_at: lit.created_at,
+            explorerUsername: lit.explorerUsername,
+            explorerGrade: lit.explorerGrade,
+          });
+        }
+      }
+
       res.status(200).json({
-        id: spark.id,
-        founder_id: spark.founder_id,
-        domain_id: spark.domain_id,
-        domain: (spark.domains as any)?.name || 'General',
-        domain_slug: (spark.domains as any)?.slug || 'general',
-        title: spark.startup_name,
-        startup_name: spark.startup_name,
-        one_sentence_pitch: spark.one_sentence_pitch,
-        problem_solving: spark.problem_solving,
-        current_traction: spark.current_traction,
-        biggest_unknown: spark.biggest_unknown,
-        content: spark.one_sentence_pitch,
-        state: spark.state,
-        interactionCount: spark.interaction_count || 0,
-        created_at: spark.created_at,
+        id: currentSpark.id,
+        founder_id: currentSpark.founder_id,
+        domain_id: currentSpark.domain_id,
+        domain: (currentSpark.domains as any)?.name || 'General',
+        domain_slug: (currentSpark.domains as any)?.slug || 'general',
+        title: currentSpark.startup_name,
+        startup_name: currentSpark.startup_name,
+        one_sentence_pitch: currentSpark.one_sentence_pitch,
+        problem_solving: currentSpark.problem_solving,
+        current_traction: currentSpark.current_traction,
+        biggest_unknown: currentSpark.biggest_unknown,
+        content: currentSpark.one_sentence_pitch,
+        state: currentSpark.state,
+        interactionCount: Math.max(currentSpark.interaction_count || 0, dbInteractions.length),
+        feedback_tags:
+          localSparkInfo.spark?.feedback_tags?.length
+            ? localSparkInfo.spark.feedback_tags
+            : DEFAULT_FEEDBACK_TAGS,
+        created_at: currentSpark.created_at,
         spotlightId: spotlight?.id || null,
-        isSpotlight: spark.state === 'SPOTLIGHT' || !!spotlight,
+        isSpotlight: currentSpark.state === 'SPOTLIGHT' || !!spotlight,
         activeSprint: activeSprint ? {
           id: activeSprint.id,
           pioneerCount: activeSprint.pioneer_count || 0,
           targetPioneers: 3,
           endsAt: activeSprint.ends_at,
         } : null,
-        interactions: (interactions || []).map((it: any) => ({
-          id: it.id,
-          status: it.status,
-          rating: it.founder_rating,
-          content: it.content,
-          created_at: it.created_at,
-          explorerUsername: (it.explorer_profiles as any)?.username || 'Verified Pioneer',
-          explorerGrade: (it.explorer_profiles as any)?.pioneer_grade || 'SEED',
-        })),
+        interactions: dbInteractions,
       });
     } catch (err: any) {
       console.error('[SparkController] getSparkById error:', err);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  }
+
+  /**
+   * PUT /api/sparks/:id/tags
+   * Allows the owner founder (or ADMIN) to customize review focus area tags on their Spark.
+   */
+  public static async updateSparkTags(req: Request, res: Response): Promise<void> {
+    try {
+      const { id } = req.params;
+      const userId = (req as any).user?.id;
+      const userRole = (req as any).user?.role;
+      const rawTags = req.body?.feedback_tags || req.body?.feedbackTags || req.body?.tags;
+
+      if (!userId) {
+        res.status(401).json({ error: 'Unauthorized' });
+        return;
+      }
+
+      if (!Array.isArray(rawTags)) {
+        res.status(400).json({ error: 'feedback_tags array is required' });
+        return;
+      }
+
+      const cleanTags = Array.from(
+        new Set(rawTags.map((t: any) => String(t).trim()).filter((t: string) => t.length > 0 && t.length <= 36))
+      ).slice(0, 8);
+
+      if (cleanTags.length === 0) {
+        res.status(400).json({ error: 'At least one review focus category is required' });
+        return;
+      }
+
+      const localInfo = LocalV19Store.getSparkById(id);
+      let ownerId = localInfo.spark?.founder_id;
+      if (!ownerId) {
+        const { data: dbSpark } = await supabase
+          .from('sparks')
+          .select('founder_id')
+          .eq('id', id)
+          .maybeSingle();
+        ownerId = dbSpark?.founder_id;
+      }
+
+      if (ownerId && ownerId !== userId && userRole !== 'ADMIN') {
+        res.status(403).json({ error: 'Forbidden: Only the owner founder can customize review categories' });
+        return;
+      }
+
+      const updated = LocalV19Store.updateSparkTags(id, cleanTags);
+      res.status(200).json({
+        success: true,
+        feedback_tags: updated?.feedback_tags || cleanTags,
+      });
+    } catch (err: any) {
+      console.error('[SparkController] updateSparkTags error:', err);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  }
+
+  /**
+   * GET /api/sparks
+   * Returns public Sparks feed with optional domain and search filter.
+   */
+  public static async listSparks(req: Request, res: Response): Promise<void> {
+    try {
+      const domainSlug = (req.query.domain as string || '').toLowerCase().trim();
+      const search = (req.query.search as string || '').toLowerCase().trim();
+      const limit = Math.min(Number(req.query.limit) || 50, 100);
+
+      let query = supabase
+        .from('sparks')
+        .select(`
+          id, founder_id, domain_id, startup_name, one_sentence_pitch, problem_solving,
+          current_traction, biggest_unknown, state, interaction_count, created_at,
+          domains (id, name, slug)
+        `)
+        .order('created_at', { ascending: false })
+        .limit(limit);
+
+      let { data: sparks, error } = await query;
+
+      let results: any[] = [];
+      if (!error && sparks && sparks.length > 0) {
+        results = sparks.map((s: any) => ({
+          id: s.id,
+          founder_id: s.founder_id,
+          domain_id: s.domain_id,
+          domain: (s.domains as any)?.name || 'General',
+          domain_slug: (s.domains as any)?.slug || 'general',
+          title: s.startup_name || 'Startup Spark',
+          startup_name: s.startup_name || 'Startup Spark',
+          content: s.one_sentence_pitch || s.problem_solving,
+          one_sentence_pitch: s.one_sentence_pitch,
+          problem_solving: s.problem_solving,
+          current_traction: s.current_traction,
+          biggest_unknown: s.biggest_unknown,
+          state: s.state || 'SPARK',
+          interaction_count: s.interaction_count || 0,
+          created_at: s.created_at,
+        }));
+      }
+
+      // Merge Supabase Sparks + LocalV19Store Sparks (deduplicated, newest first)
+      const localSparks = LocalV19Store.listSparks().map((ls) => ({
+        id: ls.id,
+        founder_id: ls.founder_id,
+        domain_id: ls.domain_id,
+        domain: ls.domain,
+        domain_slug: ls.domain_slug,
+        title: ls.startup_name || ls.title,
+        startup_name: ls.startup_name,
+        content: ls.one_sentence_pitch || ls.problem_solving,
+        one_sentence_pitch: ls.one_sentence_pitch,
+        problem_solving: ls.problem_solving,
+        current_traction: ls.current_traction,
+        biggest_unknown: ls.biggest_unknown,
+        state: ls.state,
+        interaction_count: ls.interaction_count || 0,
+        created_at: ls.created_at,
+      }));
+
+      const seen = new Set(results.map((r) => r.id));
+      for (const ls of localSparks) {
+        if (!seen.has(ls.id)) {
+          results.push(ls);
+          seen.add(ls.id);
+        }
+      }
+
+      results.sort(
+        (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+      );
+
+      if (domainSlug) {
+        const canonicalFilter = findCanonicalDomain(domainSlug);
+        const matchSlugs = new Set([
+          domainSlug,
+          ...(canonicalFilter ? [canonicalFilter.slug, canonicalFilter.name.toLowerCase(), ...(canonicalFilter.aliases || [])] : []),
+        ]);
+        results = results.filter(
+          (s) =>
+            matchSlugs.has((s.domain_slug || '').toLowerCase()) ||
+            matchSlugs.has((s.domain || '').toLowerCase())
+        );
+      }
+
+      if (search) {
+        results = results.filter(s =>
+          (s.title || '').toLowerCase().includes(search) ||
+          (s.content || '').toLowerCase().includes(search) ||
+          (s.domain || '').toLowerCase().includes(search)
+        );
+      }
+
+      res.status(200).json({ sparks: results, total: results.length });
+    } catch (err: any) {
+      console.error('[SparkController] listSparks error:', err);
       res.status(500).json({ error: 'Internal server error' });
     }
   }
@@ -206,11 +581,17 @@ export class SparkController {
       const domainSlug = (req.query.domain as string || 'b2b-saas').toLowerCase().trim();
       const limit = Math.min(Number(req.query.limit) || 3, 10);
 
+      const canonicalPreview = findCanonicalDomain(domainSlug);
+      const previewSlugs = Array.from(
+        new Set([domainSlug, ...(canonicalPreview ? [canonicalPreview.slug, ...(canonicalPreview.aliases || [])] : [])])
+      );
+
       // Find domain
       const { data: domainObj } = await supabase
         .from('domains')
         .select('id, name, slug')
-        .or(`slug.eq.${domainSlug},name.ilike.${domainSlug}`)
+        .in('slug', previewSlugs)
+        .limit(1)
         .maybeSingle();
 
       // Count distinct paying founders (founders with active sprints) for this domain.
@@ -240,32 +621,49 @@ export class SparkController {
       const { data: sparks, error } = await query;
 
       if (error || !sparks || sparks.length === 0) {
+        const localDomainSparks = LocalV19Store.listSparks({ domainSlug }).slice(0, limit);
+        if (localDomainSparks.length > 0) {
+          res.status(200).json({
+            sparks: localDomainSparks.map((s, idx) => ({
+              id: `anon-${s.id.substring(0, 8)}`,
+              content: s.one_sentence_pitch || s.problem_solving,
+              domain: s.domain,
+              domain_slug: s.domain_slug,
+              founder_label: `${s.domain} Founder`,
+              startup_label: `[Startup ${idx + 1}]`,
+              interaction_count: s.interaction_count || 0,
+            })),
+            payingFoundersCount: localDomainSparks.length,
+          });
+          return;
+        }
         // Fallback realistic sparks for zero-state domains
-        const domainName = domainObj?.name || 'B2B SaaS';
+        const domainName = domainObj?.name || canonicalPreview?.name || 'SaaS';
+        const resolvedSlug = domainObj?.slug || canonicalPreview?.slug || domainSlug;
         const fallbackSparks = [
           {
             id: `anon-spark-1`,
-            content: `Building an automated churn prevention assistant for mid-market subscription companies with real-time health scoring.`,
+            content: `Building an automated workflow assistant for ${domainName} teams with real-time operational health scoring.`,
             domain: domainName,
-            domain_slug: domainObj?.slug || 'b2b-saas',
+            domain_slug: resolvedSlug,
             founder_label: `${domainName} Founder`,
             startup_label: `[Early-Stage Product]`,
             interaction_count: 2,
           },
           {
             id: `anon-spark-2`,
-            content: `Creating an API orchestration workflow that synchronizes client CRM data with billing gateways seamlessly.`,
+            content: `Creating a next-gen ${domainName} platform that eliminates manual handoffs and cuts customer turnaround time.`,
             domain: domainName,
-            domain_slug: domainObj?.slug || 'b2b-saas',
+            domain_slug: resolvedSlug,
             founder_label: `${domainName} Founder`,
             startup_label: `[Early-Stage Product]`,
             interaction_count: 1,
           },
           {
             id: `anon-spark-3`,
-            content: `Self-serve customer onboarding tour generator that detects user hesitation and dynamically offers interactive micro-guidance.`,
+            content: `Validating pricing and early-adopter ROI for a specialized ${domainName} product built for fast-growing operators.`,
             domain: domainName,
-            domain_slug: domainObj?.slug || 'b2b-saas',
+            domain_slug: resolvedSlug,
             founder_label: `${domainName} Founder`,
             startup_label: `[Early-Stage Product]`,
             interaction_count: 3,

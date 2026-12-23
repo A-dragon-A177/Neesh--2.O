@@ -127,7 +127,7 @@ export async function runSprintExpiryJob(): Promise<{ evaluated: number; claimab
             data: {
               sprintId: session.id,
               claimClosesAt: windowCloses.toISOString(),
-              amountRupees: 588,
+              amountRupees: Number(session.amount_paise || 700) / 100,
             },
           }).catch(() => {});
         } catch (e) {}

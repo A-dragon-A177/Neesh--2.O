@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { supabase } from '../config/supabase';
+import { adminTokenAuth } from './adminTokenAuth';
 
 export type UserRole = 'FOUNDER' | 'EXPLORER' | 'ADMIN';
 
@@ -20,14 +21,26 @@ declare global {
 }
 
 /**
- * Normalizes user role string to one of the canonical V19 roles: FOUNDER, EXPLORER, ADMIN.
- * Safe default is FOUNDER. Under no circumstance can an invalid or missing role default to ADMIN.
+ * Resolves effective role strictly enforcing Issue 1:
+ * ADMIN may NEVER come from user_metadata — only from app_metadata.role === 'ADMIN'.
+ * Safe default is FOUNDER.
  */
-function normalizeRole(rawRole?: string | null): UserRole {
-    if (!rawRole) return 'FOUNDER';
-    const normalized = rawRole.toUpperCase().trim();
-    if (normalized === 'ADMIN') return 'ADMIN';
-    if (normalized === 'EXPLORER') return 'EXPLORER';
+function resolveAuthenticatedRole(
+    appMetadata?: Record<string, any>,
+    userMetadata?: Record<string, any>,
+    topLevelRole?: string
+): UserRole {
+    const appRole = typeof appMetadata?.role === 'string' ? appMetadata.role.toUpperCase().trim() : '';
+    if (appRole === 'ADMIN') return 'ADMIN';
+    if (appRole === 'EXPLORER') return 'EXPLORER';
+
+    const userRole = typeof userMetadata?.role === 'string' ? userMetadata.role.toUpperCase().trim() : '';
+    // Explicitly ignore user_metadata.role === 'ADMIN'
+    if (userRole === 'EXPLORER') return 'EXPLORER';
+
+    const fallback = typeof topLevelRole === 'string' ? topLevelRole.toUpperCase().trim() : '';
+    if (fallback === 'EXPLORER') return 'EXPLORER';
+
     return 'FOUNDER';
 }
 
@@ -39,6 +52,10 @@ export const supabaseAuth = async (req: Request, res: Response, next: NextFuncti
 
     try {
         const authHeader = req.headers.authorization;
+
+        if (authHeader && authHeader.startsWith('AdminToken ')) {
+            return adminTokenAuth(req, res, next);
+        }
 
         if (!authHeader || !authHeader.startsWith('Bearer ')) {
             return res.status(401).json({ error: 'Missing or invalid authorization header' });
@@ -53,16 +70,18 @@ export const supabaseAuth = async (req: Request, res: Response, next: NextFuncti
         const jwtSecret = process.env.SUPABASE_JWT_SECRET;
         let userId: string | undefined;
         let userEmail: string | undefined;
-        let rawRole: string | undefined;
-        let metadata: Record<string, any> = {};
+        let appMetadata: Record<string, any> | undefined;
+        let userMetadata: Record<string, any> | undefined;
+        let topLevelRole: string | undefined;
 
         if (jwtSecret) {
             try {
                 const decoded = jwt.verify(token, jwtSecret) as any;
                 userId = decoded.sub;
                 userEmail = decoded.email || decoded.user_metadata?.email || '';
-                metadata = decoded.user_metadata || decoded.app_metadata || {};
-                rawRole = decoded.user_metadata?.role || decoded.app_metadata?.role || decoded.role;
+                appMetadata = decoded.app_metadata;
+                userMetadata = decoded.user_metadata;
+                topLevelRole = decoded.role;
             } catch (jwtErr) {
                 // If local HS256 verify fails (e.g. project upgraded to ES256 / JWKS), fallback to Supabase getUser API
                 const { data: { user }, error } = await supabase.auth.getUser(token);
@@ -71,8 +90,8 @@ export const supabaseAuth = async (req: Request, res: Response, next: NextFuncti
                 }
                 userId = user.id;
                 userEmail = user.email || '';
-                metadata = user.user_metadata || user.app_metadata || {};
-                rawRole = (user.user_metadata?.role || user.app_metadata?.role) as string | undefined;
+                appMetadata = user.app_metadata;
+                userMetadata = user.user_metadata;
             }
         } else {
             // Verify token via Supabase Auth API
@@ -82,8 +101,8 @@ export const supabaseAuth = async (req: Request, res: Response, next: NextFuncti
             }
             userId = user.id;
             userEmail = user.email || '';
-            metadata = user.user_metadata || user.app_metadata || {};
-            rawRole = (user.user_metadata?.role || user.app_metadata?.role) as string | undefined;
+            appMetadata = user.app_metadata;
+            userMetadata = user.user_metadata;
         }
 
         if (!userId) {
@@ -93,8 +112,8 @@ export const supabaseAuth = async (req: Request, res: Response, next: NextFuncti
         req.user = {
             id: userId,
             email: userEmail || '',
-            role: normalizeRole(rawRole),
-            rawMetadata: metadata
+            role: resolveAuthenticatedRole(appMetadata, userMetadata, topLevelRole),
+            rawMetadata: appMetadata || userMetadata || {}
         };
 
         next();

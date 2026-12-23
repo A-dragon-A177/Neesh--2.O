@@ -13,7 +13,6 @@ export const ForExplorers: React.FC = () => {
   const handleEliteInterest = (e: React.FormEvent) => {
     e.preventDefault();
     if (!eliteEmail.trim()) return;
-    // Mailto fallback — no backend endpoint required for interest capture
     window.location.href = `mailto:pioneers@neesh.ai?subject=Elite%20Pioneer%20Interest&body=Email%3A%20${encodeURIComponent(eliteEmail.trim())}`;
     setEliteInterestSent(true);
   };
@@ -64,31 +63,39 @@ export const ForExplorers: React.FC = () => {
   ];
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
+    <div className="min-h-screen bg-white text-slate-950 flex flex-col relative overflow-hidden">
+      <div
+        className="fixed inset-0 opacity-[0.14] pointer-events-none"
+        style={{
+          backgroundImage: `linear-gradient(#85CED1 1px, transparent 1px), linear-gradient(90deg, #85CED1 1px, transparent 1px)`,
+          backgroundSize: "60px 60px",
+        }}
+      />
+      <div className="fixed top-1/4 right-1/4 w-[480px] h-[480px] bg-[#85CED1]/20 blur-[140px] pointer-events-none" />
+
       <Navbar />
 
-      <main className="flex-1 pt-28 pb-20 px-4 sm:px-6 lg:px-8 max-w-5xl mx-auto w-full">
+      <main className="relative z-10 flex-1 pt-28 pb-20 px-4 sm:px-6 lg:px-8 max-w-5xl mx-auto w-full">
         {/* Hero Section */}
         <div className="text-center mb-10">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/10 border border-blue-500/20 text-blue-400 text-xs font-semibold uppercase tracking-wider mb-4">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-sm bg-[#85CED1]/15 border border-[#85CED1] text-[#0E7C86] text-xs font-bold uppercase tracking-widest mb-5">
             <Sparkles className="w-3.5 h-3.5" /> For Industry Explorers
           </div>
-          <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight mb-4">
-            Monetize Your Domain Experience as a Pioneer
+          <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight text-slate-950 mb-4">
+            Monetize Your Domain Experience as a <span className="text-[#0E7C86]">Pioneer</span>
           </h1>
-          <p className="text-slate-400 text-lg max-w-2xl mx-auto mb-8">
-            Review real startup hypotheses on your schedule. Build an enduring on-chain and search-indexed record of your domain insight.
+          <p className="text-slate-600 text-lg max-w-2xl mx-auto mb-8 font-medium">
+            Review real startup hypotheses on your schedule. Build an enduring search-indexed record of your domain insight.
           </p>
 
-          {/* Task 1: Domain Proof Widget below hero */}
           <div className="flex justify-center mb-8">
             <DomainProofWidget />
           </div>
 
           <div className="flex justify-center gap-4">
             <Link
-              to="/signup"
-              className="px-8 py-3.5 rounded-xl font-bold bg-blue-600 hover:bg-blue-500 text-white transition-all shadow-lg shadow-blue-600/20 flex items-center gap-2"
+              to="/onboarding/explorer"
+              className="px-8 py-3.5 rounded-sm font-extrabold bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 transition-all animate-pulse-glow flex items-center gap-2"
             >
               Join as Explorer <ArrowRight className="w-4 h-4" />
             </Link>
@@ -96,25 +103,25 @@ export const ForExplorers: React.FC = () => {
         </div>
 
         {/* Explorer Offer Stack (Strictly 5 Items - Section Z.4) */}
-        <div className="mt-12 bg-slate-900/60 border border-slate-800 rounded-2xl p-8 shadow-xl">
+        <div className="mt-12 bg-white border border-[#85CED1]/60 rounded-sm p-8 shadow-[0_10px_32px_rgba(133,206,209,0.16)]">
           <div className="text-center mb-8">
-            <h2 className="text-2xl font-bold mb-2">The Explorer Value Stack</h2>
-            <p className="text-sm text-slate-400">Pure meritocracy: objective ratings, transparent fees, permanent credit.</p>
+            <h2 className="text-2xl font-extrabold text-slate-950 mb-2">The Explorer Value Stack</h2>
+            <p className="text-sm text-slate-600 font-medium">Pure meritocracy: objective ratings, transparent fees, permanent credit.</p>
           </div>
 
           <div className="grid sm:grid-cols-2 gap-4">
             {explorerOfferStack.map((item, index) => (
               <div
                 key={index}
-                className={`p-5 rounded-xl border border-slate-800 bg-slate-900/40 hover:border-slate-700 transition-all ${
+                className={`p-5 rounded-sm border border-slate-200 bg-slate-50/70 hover:border-[#85CED1] transition-all ${
                   index === 4 ? 'sm:col-span-2' : ''
                 }`}
               >
                 <div className="flex items-start gap-3">
-                  <CheckCircle2 className="w-5 h-5 text-blue-400 flex-shrink-0 mt-0.5" />
+                  <CheckCircle2 className="w-5 h-5 text-[#0E7C86] flex-shrink-0 mt-0.5" />
                   <div>
-                    <h3 className="font-bold text-white text-base mb-1">{item.title}</h3>
-                    <p className="text-slate-400 text-sm leading-relaxed">{item.description}</p>
+                    <h3 className="font-bold text-slate-950 text-base mb-1">{item.title}</h3>
+                    <p className="text-slate-600 text-sm leading-relaxed">{item.description}</p>
                   </div>
                 </div>
               </div>
@@ -122,43 +129,43 @@ export const ForExplorers: React.FC = () => {
           </div>
         </div>
 
-        {/* Task 9: V19-B Elite Tier Roadmap */}
-        <div className="mt-12 bg-slate-900/60 border border-slate-800 rounded-2xl p-8 shadow-xl">
-          <div className="flex items-center gap-2 mb-2 text-indigo-400 font-semibold text-xs uppercase tracking-wider">
+        {/* Grade Progression Table */}
+        <div className="mt-12 bg-white border border-[#85CED1]/60 rounded-sm p-8 shadow-[0_10px_32px_rgba(133,206,209,0.14)]">
+          <div className="flex items-center gap-2 mb-2 text-[#0E7C86] font-bold text-xs uppercase tracking-wider">
             <TrendingUp className="w-4 h-4" /> Grade Progression
           </div>
-          <h2 className="text-2xl font-bold mb-3">Pioneer Grade Progression & Fee Ceilings</h2>
-          <p className="text-slate-400 text-sm mb-6 leading-relaxed">
-            Your Pioneer grade grows with every interaction. All new Explorers start at Scout (free entry tier). Completing 3 free interactions with 3.50+ WAR graduates you to Seed Pioneer (₹100–₹500/interaction). Elite grade (50 completed paid interactions, 4.5+ average rating) unlocks ₹10,000/interaction and direct outreach from top-tier founders. Your profile and grade are permanent — they compound over time.
+          <h2 className="text-2xl font-extrabold text-slate-950 mb-3">Pioneer Grade Progression & Fee Ceilings</h2>
+          <p className="text-slate-600 text-sm mb-6 leading-relaxed">
+            Your Pioneer grade grows with every interaction. All new Explorers start at Scout (free entry tier). Completing 3 free interactions with 3.50+ WAR graduates you to Seed Pioneer (₹100–₹500/interaction). Elite grade (50 completed paid interactions, 4.5+ average rating) unlocks ₹10,000/interaction and direct outreach from top-tier founders.
           </p>
 
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm border-collapse">
               <thead>
-                <tr className="border-b border-slate-800 text-slate-400 text-xs uppercase">
-                  <th className="py-3 px-4">Pioneer Grade</th>
-                  <th className="py-3 px-4">Interactions Required</th>
-                  <th className="py-3 px-4">WAR Required</th>
-                  <th className="py-3 px-4">Allowed Fee Range</th>
+                <tr className="border-b border-[#85CED1]/50 text-slate-600 text-xs uppercase">
+                  <th className="py-3 px-4 font-bold">Pioneer Grade</th>
+                  <th className="py-3 px-4 font-bold">Interactions Required</th>
+                  <th className="py-3 px-4 font-bold">WAR Required</th>
+                  <th className="py-3 px-4 font-bold">Allowed Fee Range</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/60">
+              <tbody className="divide-y divide-slate-200/80">
                 {gradeRoadmap.map((tier) => (
-                  <tr key={tier.grade} className="hover:bg-slate-800/20">
+                  <tr key={tier.grade} className="hover:bg-[#85CED1]/10 transition-colors">
                     <td className="py-3 px-4 font-semibold">
                       <PioneerGradeBadge grade={tier.grade} size="sm" />
                     </td>
-                    <td className="py-3 px-4 text-slate-300 font-medium">
+                    <td className="py-3 px-4 text-slate-700 font-medium">
                       {tier.grade === 'SCOUT'
                         ? '0 (Entry)'
                         : tier.grade === 'SEED'
                         ? '3 free interactions'
                         : `${tier.interactions}+ verified`}
                     </td>
-                    <td className="py-3 px-4 text-slate-300 font-medium">
+                    <td className="py-3 px-4 text-slate-700 font-medium">
                       {tier.war}
                     </td>
-                    <td className="py-3 px-4 text-emerald-400 font-semibold">
+                    <td className="py-3 px-4 text-[#0E7C86] font-bold">
                       {tier.range}
                     </td>
                   </tr>
@@ -168,60 +175,57 @@ export const ForExplorers: React.FC = () => {
           </div>
         </div>
 
-        {/* P5.2: Elite Tier Roadmap Section */}
-        <div className="mt-12 bg-gradient-to-br from-orange-950/40 to-slate-900/60 border border-orange-500/30 rounded-2xl p-8 shadow-xl">
+        {/* Elite Tier Roadmap Section */}
+        <div className="mt-12 bg-gradient-to-br from-[#85CED1]/15 via-white to-slate-50 border border-[#85CED1] rounded-sm p-8 shadow-sm">
           <div className="flex items-center gap-3 mb-2">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-orange-500/10 border border-orange-500/30 text-orange-400 text-xs font-semibold uppercase tracking-wider">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-sm bg-[#85CED1]/20 border border-[#85CED1] text-[#0E7C86] text-xs font-bold uppercase tracking-wider">
               <Lock className="w-3 h-3" /> Currently in Beta
             </div>
           </div>
 
-          <h2 className="text-2xl font-bold text-white mb-3 flex items-center gap-3">
-            <Award className="w-6 h-6 text-orange-400" /> Elite Pioneer Tier
+          <h2 className="text-2xl font-extrabold text-slate-950 mb-3 flex items-center gap-3">
+            <Award className="w-6 h-6 text-[#0E7C86]" /> Elite Pioneer Tier
           </h2>
-          <p className="text-slate-300 text-sm leading-relaxed mb-6">
+          <p className="text-slate-600 text-sm leading-relaxed mb-6 font-medium">
             Elite is the highest Pioneer grade — reserved for Explorers who have proven consistent, top-rated domain insight across 50+ verified interactions. It is currently in beta, meaning we are onboarding a small cohort and refining the tier mechanics before opening it broadly.
           </p>
 
           <div className="grid sm:grid-cols-2 gap-5 mb-8">
-            {/* Requirements */}
-            <div className="p-5 rounded-xl bg-slate-900/60 border border-slate-800">
-              <h3 className="text-sm font-bold uppercase tracking-wider text-orange-400 mb-4">Requirements to Reach Elite</h3>
-              <ul className="space-y-2.5 text-sm text-slate-300">
-                <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-orange-400 flex-shrink-0" />50+ verified paid interactions</li>
-                <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-orange-400 flex-shrink-0" />4.50+ Weighted Average Rating (WAR)</li>
-                <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-orange-400 flex-shrink-0" />6+ months of continuous active presence</li>
-                <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-orange-400 flex-shrink-0" />No recent disputes or policy violations</li>
+            <div className="p-5 rounded-sm bg-white border border-slate-200">
+              <h3 className="text-sm font-bold uppercase tracking-wider text-[#0E7C86] mb-4">Requirements to Reach Elite</h3>
+              <ul className="space-y-2.5 text-sm text-slate-700">
+                <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-[#0E7C86] flex-shrink-0" />50+ verified paid interactions</li>
+                <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-[#0E7C86] flex-shrink-0" />4.50+ Weighted Average Rating (WAR)</li>
+                <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-[#0E7C86] flex-shrink-0" />6+ months of continuous active presence</li>
+                <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-[#0E7C86] flex-shrink-0" />No recent disputes or policy violations</li>
               </ul>
               <p className="text-xs text-slate-500 mt-4">
                 Estimated time to reach Elite from Scout:{' '}
-                <span className="text-slate-300 font-semibold">typically 8–18 months</span> of consistent activity.
+                <span className="text-slate-900 font-semibold">typically 8–18 months</span> of consistent activity.
               </p>
             </div>
 
-            {/* Benefits */}
-            <div className="p-5 rounded-xl bg-slate-900/60 border border-slate-800">
-              <h3 className="text-sm font-bold uppercase tracking-wider text-orange-400 mb-4">What Elite Unlocks</h3>
-              <ul className="space-y-2.5 text-sm text-slate-300">
-                <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0" />Fee ceiling ₹3,000–₹10,000 / interaction</li>
-                <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0" />Priority matching with top-tier founders</li>
-                <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0" />Direct inbound requests from founders</li>
-                <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0" />Elite badge on public Pioneer profile</li>
+            <div className="p-5 rounded-sm bg-white border border-slate-200">
+              <h3 className="text-sm font-bold uppercase tracking-wider text-[#0E7C86] mb-4">What Elite Unlocks</h3>
+              <ul className="space-y-2.5 text-sm text-slate-700">
+                <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />Fee ceiling ₹3,000–₹10,000 / interaction</li>
+                <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />Priority matching with top-tier founders</li>
+                <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />Direct inbound requests from founders</li>
+                <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />Elite badge on public Pioneer profile</li>
               </ul>
             </div>
           </div>
 
-          {/* Express interest CTA */}
-          <div className="p-5 rounded-xl bg-orange-500/5 border border-orange-500/20">
+          <div className="p-5 rounded-sm bg-white border border-[#85CED1]/60">
             <div className="flex items-center gap-2 mb-3">
-              <Mail className="w-4 h-4 text-orange-400" />
-              <h3 className="text-sm font-bold text-orange-300">Express Early Interest in Elite</h3>
+              <Mail className="w-4 h-4 text-[#0E7C86]" />
+              <h3 className="text-sm font-bold text-slate-950">Express Early Interest in Elite</h3>
             </div>
-            <p className="text-xs text-slate-400 mb-4">
+            <p className="text-xs text-slate-600 mb-4">
               We'll notify you when the Elite beta opens to new Pioneers and give you a head start on requirements.
             </p>
             {eliteInterestSent ? (
-              <div className="flex items-center gap-2 text-sm text-emerald-400 font-semibold">
+              <div className="flex items-center gap-2 text-sm text-emerald-700 font-semibold">
                 <CheckCircle2 className="w-4 h-4" /> Interest noted — we'll reach out when Elite opens.
               </div>
             ) : (
@@ -232,17 +236,31 @@ export const ForExplorers: React.FC = () => {
                   value={eliteEmail}
                   onChange={(e) => setEliteEmail(e.target.value)}
                   placeholder="your@email.com"
-                  className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-orange-500/60 transition-colors"
+                  className="flex-1 bg-slate-50 border border-slate-200 rounded-sm px-4 py-2.5 text-sm text-slate-950 placeholder-slate-400 focus:outline-none focus:border-[#0E7C86] transition-colors"
                 />
                 <button
                   type="submit"
-                  className="px-5 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-500 text-white font-bold text-sm transition-all whitespace-nowrap"
+                  className="px-5 py-2.5 rounded-sm bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 font-bold text-sm transition-all whitespace-nowrap"
                 >
                   Notify Me
                 </button>
               </form>
             )}
           </div>
+        </div>
+
+        {/* Bottom CTA Banner */}
+        <div className="mt-14 text-center bg-white border border-[#85CED1] rounded-sm p-10 shadow-[0_12px_36px_rgba(133,206,209,0.2)]">
+          <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-950 mb-3">Ready to Monetize Your Domain Knowledge?</h2>
+          <p className="text-slate-600 text-sm sm:text-base max-w-xl mx-auto mb-6 font-medium">
+            Join the founding cohort of Pioneers. Review real sparks, set your own interaction fee, and build a lasting domain reputation.
+          </p>
+          <Link
+            to="/onboarding/explorer"
+            className="inline-flex items-center gap-2 px-8 py-3.5 rounded-sm font-extrabold bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 transition-all animate-pulse-glow text-sm sm:text-base"
+          >
+            Join as Explorer <ArrowRight className="w-4 h-4" />
+          </Link>
         </div>
       </main>
 

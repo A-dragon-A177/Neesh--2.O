@@ -10,6 +10,7 @@ import { SPRINT_DAY_PRICE_PAISE, ALLOWED_SPRINT_DAYS } from '../constants/pricin
 import { CashfreeService } from '../services/CashfreeService';
 import { NotificationService } from '../services/NotificationService';
 import { LedgerService } from '../services/LedgerService';
+import { LocalV19Store } from '../services/LocalV19Store';
 
 export class SprintController {
   /**
@@ -45,36 +46,59 @@ export class SprintController {
         return;
       }
 
-      // 2. Verify Spotlight exists and belongs to authenticated founder
+      // 2. Verify Spotlight (or Spark-linked Spotlight) exists and belongs to authenticated founder
+      let resolvedSpotlight: any = null;
+      let resolvedSparkId: string | undefined;
+
       const { data: spotlight, error: spotlightError } = await supabase
         .from('spotlights')
         .select('*')
         .eq('id', spotlightId)
         .maybeSingle();
 
-      if (spotlightError) {
-        res.status(500).json({ error: `Database error: ${spotlightError.message}` });
-        return;
+      if (!spotlightError && spotlight) {
+        resolvedSpotlight = spotlight;
+        resolvedSparkId = spotlight.spark_id;
+      } else {
+        // Also support starting a Sprint directly from a Spark ID or LocalV19Store
+        const localResolved = LocalV19Store.resolveSpotlightOrSpark(spotlightId);
+        if (localResolved.spotlight) {
+          resolvedSpotlight = localResolved.spotlight;
+          resolvedSparkId = localResolved.spark?.id || localResolved.spotlight.spark_id;
+        }
       }
 
-      if (!spotlight) {
+      if (!resolvedSpotlight) {
         res.status(404).json({ error: 'Spotlight not found' });
         return;
       }
 
-      if (spotlight.founder_id !== founderId) {
+      if (resolvedSpotlight.founder_id !== founderId && (req as any).user?.role !== 'ADMIN') {
         res.status(403).json({ error: 'Forbidden: Spotlight does not belong to this founder' });
         return;
       }
 
-      // 3. Check Spotlight state and existing active/pending sprint sessions
-      const { data: existingSessions, error: sessionCheckError } = await supabase
-        .from('sprint_sessions')
-        .select('*')
-        .eq('spotlight_id', spotlightId)
-        .in('state', ['ACTIVE', 'PAYMENT_PENDING']);
+      const useLocalStoreFallback = Boolean(spotlightError || !spotlight);
+      const effectiveSpotlightId = resolvedSpotlight.id;
 
-      if (sessionCheckError) {
+      // 3. Check existing active/pending sprint sessions (DB or LocalV19Store)
+      let existingSessions: any[] = [];
+      let sessionCheckError: any = null;
+      if (!useLocalStoreFallback) {
+        const resCheck = await supabase
+          .from('sprint_sessions')
+          .select('*')
+          .eq('spotlight_id', effectiveSpotlightId)
+          .in('state', ['ACTIVE', 'PAYMENT_PENDING']);
+        existingSessions = resCheck.data || [];
+        sessionCheckError = resCheck.error;
+      } else {
+        existingSessions = LocalV19Store.listFounderSprints(founderId).filter(
+          (s) => s.spotlight_id === effectiveSpotlightId && ['ACTIVE', 'PAYMENT_PENDING'].includes(s.state)
+        );
+      }
+
+      if (sessionCheckError && !useLocalStoreFallback) {
         res.status(500).json({ error: `Database error: ${sessionCheckError.message}` });
         return;
       }
@@ -88,11 +112,8 @@ export class SprintController {
         return;
       }
 
-      // If existing PAYMENT_PENDING session exists, return it (idempotent recovery)
       const pendingSession = existingSessions?.find((s) => s.state === 'PAYMENT_PENDING');
       if (pendingSession) {
-        // paymentSessionId is not persisted to sprint_sessions (schema TODO: add payment_session_id column).
-        // Return null — the frontend must prompt the user to retry rather than use a stale or fabricated ID.
         res.status(200).json({
           sprintSessionId: pendingSession.id,
           cashfreeOrderId: pendingSession.cashfree_order_id,
@@ -129,6 +150,33 @@ export class SprintController {
       }
 
       const guaranteeEligible = days >= 7;
+
+      // Local store / sandbox immediate activation when V19 DB tables are unmigrated
+      if (useLocalStoreFallback) {
+        const localSession = LocalV19Store.createSprintSession({
+          spotlightId: effectiveSpotlightId,
+          sparkId: resolvedSparkId,
+          founderId,
+          days,
+          amountPaise: totalAmountPaise.toString(),
+          cashfreeOrderId: chargeAmountPaise === 0n ? null : `SANDBOX_SPRINT_${Date.now()}`,
+          activateImmediately: true,
+        });
+
+        res.status(201).json({
+          sprintSessionId: localSession.id,
+          state: localSession.state,
+          paidWithBalance: chargeAmountPaise === 0n,
+          cashfreeOrderId: localSession.cashfree_order_id,
+          paymentSessionId: null,
+          totalAmountPaise: totalAmountPaise.toString(),
+          creditsAppliedPaise: creditsAppliedPaise.toString(),
+          chargeAmountPaise: chargeAmountPaise.toString(),
+          guaranteeEligible,
+          message: 'Sprint activated and Spotlight published',
+        });
+        return;
+      }
 
       // 5. If 100% covered by account balance, confirm immediately without Cashfree PG order
       if (chargeAmountPaise === 0n) {
@@ -298,13 +346,17 @@ export class SprintController {
       }
 
       // 1. Fetch Sprint session
-      const { data: session, error } = await supabase
+      let { data: session, error } = await supabase
         .from('sprint_sessions')
         .select('*')
         .eq('id', id)
         .maybeSingle();
 
       if (error || !session) {
+        session = LocalV19Store.getSprintById(id) as any;
+      }
+
+      if (!session) {
         res.status(404).json({ error: 'Sprint session not found' });
         return;
       }
@@ -426,13 +478,17 @@ export class SprintController {
       const { id } = req.params;
       const userId = req.user?.id;
 
-      const { data: session, error } = await supabase
+      let { data: session, error } = await supabase
         .from('sprint_sessions')
         .select('*')
         .eq('id', id)
         .maybeSingle();
 
       if (error || !session) {
+        session = LocalV19Store.getSprintById(id) as any;
+      }
+
+      if (!session) {
         res.status(404).json({ error: 'Sprint session not found' });
         return;
       }

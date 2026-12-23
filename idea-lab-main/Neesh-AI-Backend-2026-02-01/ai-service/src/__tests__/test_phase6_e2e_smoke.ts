@@ -90,7 +90,7 @@ async function runPhase6E2ESmokeSuite() {
 
   // Test 3: Founder purchases 7-day Sprint -> SprintController creates DEBIT ledger entry + Cashfree order
   const sprintDays = 7;
-  const expectedSprintPaise = SPRINT_DAY_PRICE_PAISE * BigInt(sprintDays); // 58,800 paise = ₹588
+  const expectedSprintPaise = SPRINT_DAY_PRICE_PAISE * BigInt(sprintDays); // 700 cents = $7
   const sprintSession = {
     id: 'sprint_sess_001',
     spotlight_id: 'spt_001',
@@ -112,7 +112,7 @@ async function runPhase6E2ESmokeSuite() {
   };
 
   assert(
-    expectedSprintPaise === 58800n &&
+    expectedSprintPaise === 700n &&
     pendingDebitLedger.direction === 'DEBIT' &&
     sprintSession.cashfree_order_id.startsWith('order_sprint_'),
     'Test 3: Founder purchases 7-day Sprint → SprintController creates DEBIT ledger entry + Cashfree order'
@@ -122,7 +122,7 @@ async function runPhase6E2ESmokeSuite() {
   const webhookSim = {
     order_id: sprintSession.cashfree_order_id,
     payment_status: 'SUCCESS',
-    order_amount: '588.00',
+    order_amount: '7.00',
   };
   const activatedSprint = {
     ...sprintSession,
@@ -174,7 +174,7 @@ async function runPhase6E2ESmokeSuite() {
   assert(
     refundCreditLedger.entryType === 'GUARANTEE_REFUND' &&
     refundCreditLedger.direction === 'CREDIT' &&
-    refundCreditLedger.amountPaise === 58800n,
+    refundCreditLedger.amountPaise === 700n,
     'Test 6: Founder calls guarantee claim endpoint → GUARANTEE_REFUND CREDIT ledger entry created'
   );
 

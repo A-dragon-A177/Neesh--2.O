@@ -19,7 +19,23 @@ export type NotificationType =
   | 'DIRECT_REQUEST_RECEIVED'
   | 'DIRECT_REQUEST_ACCEPTED'
   | 'PIONEER_GRADE_UPGRADED'
-  | 'EARNINGS_CREDITED';
+  | 'EARNINGS_CREDITED'
+  | 'HELPED'
+  | 'HUDDLE_OFFER'
+  | 'HUDDLE_COUNTER'
+  | 'HUDDLE_AGREED_PAY_NOW'
+  | 'HUDDLE_PAYMENT_REMINDER'
+  | 'HUDDLE_CANCELLED'
+  | 'HUDDLE_STARTING_SOON'
+  | 'HUDDLE_OPEN'
+  | 'NOTE_UNLOCKED'
+  | 'NOTE_SUBMITTED'
+  | 'NOTE_AUTO_ACCEPT_SOON'
+  | 'HUDDLE_COMPLETED'
+  | 'HUDDLE_PAID_OUT'
+  | 'HUDDLE_REFUNDED'
+  | 'HUDDLE_DISPUTE_RESOLVED'
+  | 'SHOWCASE_CONSENT_REQUEST';
 
 export interface SendNotificationParams {
   type: NotificationType;
@@ -55,7 +71,13 @@ export class NotificationService {
   public static async send(params: SendNotificationParams): Promise<{ success: boolean; id?: string }> {
     try {
       const { type, recipientEmail, data } = params;
-      const targetEmail = recipientEmail || data.email || 'user@example.com';
+      const targetEmail = (recipientEmail || data?.email || '').trim();
+      if (!targetEmail || targetEmail.toLowerCase() === 'user@example.com') {
+        console.error(
+          `[NotificationService] Missing valid recipient email for ${type}; skipping email dispatch.`
+        );
+        return { success: false };
+      }
 
       const payload = this.buildEmailPayload(type, data);
 
@@ -139,13 +161,13 @@ export class NotificationService {
 
       case 'GUARANTEE_CLAIMABLE': {
         const deadline = data.claimClosesAt ? new Date(data.claimClosesAt).toLocaleDateString() : 'in 13 days';
-        const amount = data.amountRupees || 588;
+        const amount = data.amountUsd || data.amountRupees || 7;
         return {
           subject: `Your Sprint guarantee is ready to claim — deadline ${deadline}`,
           html: `
             <h2>Sprint Guarantee Claim Available</h2>
             <p>Your Sprint concluded with fewer than 3 verified Pioneer interactions.</p>
-            <p>You are eligible to claim a full guarantee refund of <strong>₹${amount}</strong> back to your Neesh balance.</p>
+            <p>You are eligible to claim a full guarantee refund of <strong>$${amount}</strong> back to your Neesh balance.</p>
             <p>Claim window closes: <strong>${deadline}</strong></p>
             <p><a href="https://neesh.ai/sprint/${data.sprintId || ''}">Claim Guarantee Refund Now →</a></p>
           `,
@@ -210,6 +232,82 @@ export class NotificationService {
             <p>Current balance: <strong>₹${balance}</strong></p>
             <p><a href="https://neesh.ai/dashboard/wallet">View Wallet & Ledger →</a></p>
           `,
+        };
+      }
+
+      case 'HELPED': {
+        const assistsCount = data.assistsCount ?? 1;
+        return {
+          subject: 'A founder tapped Helped on your comment (+1 Assist)',
+          html: `
+            <h2>You earned +1 Assist on Neesh</h2>
+            <p>A founder marked your Spark comment as <strong>Helped</strong>.</p>
+            <p>Your total Assists: <strong>${assistsCount}</strong></p>
+            <p><a href="https://neesh.ai/dashboard/explorer">View Explorer Dashboard →</a></p>
+          `,
+        };
+      }
+
+      case 'HUDDLE_OFFER': {
+        const priceRupees = data.pricePaise ? Math.round(Number(data.pricePaise) / 100) : 0;
+        return {
+          subject: priceRupees > 0 ? `New ₹${priceRupees} Huddle invite on Neesh` : 'New Free Huddle invite on Neesh',
+          html: `
+            <h2>New Huddle Offer</h2>
+            <p>A founder invited you to a Huddle (${priceRupees > 0 ? `₹${priceRupees}` : 'Free'}).</p>
+            <p><a href="https://neesh.ai/huddles/${data.huddleId || ''}">Review Offer →</a></p>
+          `,
+        };
+      }
+
+      case 'HUDDLE_COUNTER': {
+        const priceRupees = data.pricePaise ? Math.round(Number(data.pricePaise) / 100) : 0;
+        return {
+          subject: `Counter-offer received on your Huddle (Round ${data.round || 2})`,
+          html: `
+            <h2>Huddle Counter-Offer</h2>
+            <p>New proposed terms: ${priceRupees > 0 ? `₹${priceRupees}` : 'Free'}.</p>
+            <p><a href="https://neesh.ai/huddles/${data.huddleId || ''}">Respond to Counter →</a></p>
+          `,
+        };
+      }
+
+      case 'HUDDLE_AGREED_PAY_NOW': {
+        return {
+          subject: 'Huddle terms agreed — complete payment to lock your slot',
+          html: `
+            <h2>Terms Agreed</h2>
+            <p>Complete payment before the deadline so your Huddle opens on schedule.</p>
+            <p><a href="https://neesh.ai/huddles/${data.huddleId || ''}">Complete Payment →</a></p>
+          `,
+        };
+      }
+
+      case 'HUDDLE_OPEN': {
+        return {
+          subject: 'Your Neesh Huddle chat is now open',
+          html: `
+            <h2>Huddle Chat Open</h2>
+            <p>Both participants can now message in the Huddle room.</p>
+            <p><a href="https://neesh.ai/huddles/${data.huddleId || ''}">Open Huddle Chat →</a></p>
+          `,
+        };
+      }
+
+      case 'HUDDLE_PAYMENT_REMINDER':
+      case 'HUDDLE_CANCELLED':
+      case 'HUDDLE_STARTING_SOON':
+      case 'NOTE_UNLOCKED':
+      case 'NOTE_SUBMITTED':
+      case 'NOTE_AUTO_ACCEPT_SOON':
+      case 'HUDDLE_COMPLETED':
+      case 'HUDDLE_PAID_OUT':
+      case 'HUDDLE_REFUNDED':
+      case 'HUDDLE_DISPUTE_RESOLVED':
+      case 'SHOWCASE_CONSENT_REQUEST': {
+        return {
+          subject: `Neesh Huddle update: ${type.replace(/_/g, ' ').toLowerCase()}`,
+          html: `<p>Huddle update (${type}) for Huddle <strong>${data.huddleId || ''}</strong>.</p>`,
         };
       }
 

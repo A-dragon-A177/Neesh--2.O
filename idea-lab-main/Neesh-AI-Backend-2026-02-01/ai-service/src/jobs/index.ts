@@ -15,6 +15,7 @@ import { runGuaranteeWindowCloseJob } from './GuaranteeWindowCloseJob';
 import { runFoundingExplorerBaselineJob } from './FoundingExplorerBaselineJob';
 import { runSitemapGenerationJob } from './SitemapGenerationJob';
 import { runDepthScoreJob } from './DepthScoreJob';
+import { runHuddleTimersJob, reconcileMissedHuddleOrders } from './HuddleTimersJob';
 
 export interface JobDefinition {
   readonly name: string;
@@ -68,6 +69,16 @@ export const V19_JOB_DEFINITIONS: readonly JobDefinition[] = [
     schedule: '0 */6 * * *', // every 6 hours
     description: 'Computes deterministic depth score heuristic for interactions',
   },
+  {
+    name: 'HuddleTimersJob',
+    schedule: '* * * * *', // every minute
+    description: 'Expires Huddle offers, opens scheduled Huddles, closes chat windows, auto-accepts notes, sends reminders, and prevents Cashfree hold expiry',
+  },
+  {
+    name: 'HuddleReconcileJob',
+    schedule: '*/5 * * * *', // every 5 minutes
+    description: 'Polls Cashfree for missed PAID orders (including on cancelled Huddles) and retries failed payouts',
+  },
 ] as const;
 
 export function runJobStub(jobName: string): void {
@@ -103,6 +114,10 @@ export async function executeJob(jobName: string): Promise<void> {
     await runSitemapGenerationJob();
   } else if (jobName === 'DepthScoreJob') {
     await runDepthScoreJob();
+  } else if (jobName === 'HuddleTimersJob') {
+    await runHuddleTimersJob();
+  } else if (jobName === 'HuddleReconcileJob') {
+    await reconcileMissedHuddleOrders();
   } else {
     runJobStub(jobName);
   }

@@ -170,7 +170,9 @@ const transformProject = (backendProject: BackendProject): Project => {
       .eq("id", backendProject.id)
       .then(({ error }: any) => {
         if (error) {
-          console.warn(`[useProjects] Background status sync to ${effectiveStatus} failed for ${backendProject.id}:`, error);
+          if (!error.message?.includes('No suitable key') && !error.details?.includes('decode the JWT')) {
+            console.warn(`[useProjects] Background status sync to ${effectiveStatus} failed for ${backendProject.id}:`, error);
+          }
         } else {
           console.log(`[useProjects] Auto-synced status to ${effectiveStatus} for ${backendProject.id}`);
         }

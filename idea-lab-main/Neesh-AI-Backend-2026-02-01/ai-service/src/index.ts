@@ -140,11 +140,13 @@ app.use('/api', (req, res, next) => {
         req.path.startsWith('/domains') ||
         req.path.startsWith('/ssr/') ||
         req.path === '/sparks/preview' ||
+        (req.method === 'GET' && req.path === '/sparks') ||
+        (req.method === 'GET' && req.path.startsWith('/sparks/')) ||
         req.path.startsWith('/explorer/profile/') ||
         req.path === '/public/explorer-profiles' ||
-        // Admin dashboard routes use AdminToken auth, not Supabase JWT
+        // Admin dashboard routes use requireAdminAuth (AdminToken or ADMIN Supabase JWT), except /admin/login
         req.path === '/admin/login' ||
-        req.path.startsWith('/admin/grade-');
+        req.path.startsWith('/admin/');
 
     if (isPublicPath) {
         return next();
@@ -179,6 +181,11 @@ import { InteractionBlogController } from './controllers/InteractionBlogControll
 import { DomainSsrController } from './controllers/DomainSsrController';
 import { SparkController } from './controllers/SparkController';
 import { DashboardController } from './controllers/DashboardController';
+import { HelpedController } from './controllers/HelpedController';
+import { HuddleSettingsController } from './controllers/HuddleSettingsController';
+import { HuddleController } from './controllers/HuddleController';
+import { HuddleCompletionService } from './services/HuddleCompletionService';
+import { isHuddlesEnabled, requireHuddlesEnabled } from './config/featureFlags';
 import { initV19BackgroundJobs, stopV19BackgroundJobs } from './jobs';
 
 // Public API routes (user-facing)
@@ -191,13 +198,21 @@ app.get('/api/sprints/:id', (req, res) => SprintController.getById(req, res));
 app.post('/api/sprints/:id/guarantee-claim', requireRole('FOUNDER', 'ADMIN'), (req, res) => SprintController.claimGuarantee(req, res));
 
 // ── V19 Interactions Endpoints ───────────────────────────────────────
-app.post('/api/interactions', requireRole('EXPLORER', 'ADMIN'), (req, res) => InteractionController.submit(req, res));
+app.post('/api/interactions', requireRole('EXPLORER', 'FOUNDER', 'ADMIN'), (req, res) => InteractionController.submit(req, res));
 app.post('/api/interactions/:id/respond', requireRole('FOUNDER', 'ADMIN'), (req, res) => InteractionController.respond(req, res));
 app.post('/api/interactions/:id/rate', requireRole('FOUNDER', 'ADMIN'), (req, res) => InteractionController.rate(req, res));
+app.post('/api/interactions/:id/helped', requireHuddlesEnabled, requireRole('FOUNDER', 'ADMIN'), (req, res) => HelpedController.tap(req, res));
+app.delete('/api/interactions/:id/helped', requireHuddlesEnabled, requireRole('FOUNDER', 'ADMIN'), (req, res) => HelpedController.undo(req, res));
 app.get('/api/interactions/:id', (req, res) => InteractionController.getById(req, res));
 
 // ── V19 Direct Requests Endpoints ────────────────────────────────────
-app.post('/api/direct-requests', requireRole('FOUNDER', 'ADMIN'), (req, res) => DirectRequestController.create(req, res));
+app.post('/api/direct-requests', requireRole('FOUNDER', 'ADMIN'), (req, res) => {
+  if (isHuddlesEnabled()) {
+    res.status(410).json({ error: 'Gone', message: 'Use Huddles' });
+    return;
+  }
+  DirectRequestController.create(req, res);
+});
 app.post('/api/direct-requests/:id/accept', requireRole('EXPLORER', 'ADMIN'), (req, res) => DirectRequestController.accept(req, res));
 app.post('/api/direct-requests/:id/decline', requireRole('EXPLORER', 'ADMIN'), (req, res) => DirectRequestController.decline(req, res));
 app.get('/api/direct-requests/inbox', requireRole('EXPLORER', 'ADMIN'), (req, res) => DirectRequestController.getInbox(req, res));
@@ -221,8 +236,44 @@ app.get('/api/public/explorer-profiles', publicRateLimiter, (req, res) => Explor
 app.get('/api/explorer/marketplace', publicRateLimiter, (req, res) => ExplorerController.getMarketplace(req, res));
 app.post('/api/explorer/senior-fast-track/choice', requireRole('EXPLORER', 'ADMIN'), (req, res) => ExplorerController.chooseFastTrack(req, res));
 
+// ── Huddles v2.1 Explorer Settings (T4) ──────────────────────────────
+app.get('/api/explorer/huddle-settings', requireHuddlesEnabled, requireRole('EXPLORER', 'ADMIN'), (req, res) => HuddleSettingsController.getSettings(req, res));
+app.put('/api/explorer/huddle-settings', requireHuddlesEnabled, requireRole('EXPLORER', 'ADMIN'), (req, res) => HuddleSettingsController.updateSettings(req, res));
+app.put('/api/explorer/huddle-prices', requireHuddlesEnabled, requireRole('EXPLORER', 'ADMIN'), (req, res) => HuddleSettingsController.updatePrices(req, res));
+app.put('/api/explorer/availability', requireHuddlesEnabled, requireRole('EXPLORER', 'ADMIN'), (req, res) => HuddleSettingsController.updateAvailability(req, res));
+app.put('/api/explorer/role', requireHuddlesEnabled, requireRole('EXPLORER', 'ADMIN'), (req, res) => HuddleSettingsController.updateRole(req, res));
+app.post('/api/explorer/pan', requireHuddlesEnabled, requireRole('EXPLORER', 'ADMIN'), (req, res) => HuddleSettingsController.submitPan(req, res));
+app.get('/api/explorer/pan/status', requireHuddlesEnabled, requireRole('EXPLORER', 'ADMIN'), (req, res) => HuddleSettingsController.getPanStatus(req, res));
+
+// ── Huddles v2.1 Offers & Bargaining (T6) ────────────────────────────
+app.post('/api/huddles', requireHuddlesEnabled, requireRole('FOUNDER', 'ADMIN'), (req, res) => HuddleController.create(req, res));
+app.get('/api/huddles', requireHuddlesEnabled, (req, res) => HuddleController.list(req, res));
+app.get('/api/huddles/:id', requireHuddlesEnabled, (req, res) => HuddleController.getById(req, res));
+app.post('/api/huddles/:id/counter', requireHuddlesEnabled, (req, res) => HuddleController.counter(req, res));
+app.post('/api/huddles/:id/accept', requireHuddlesEnabled, (req, res) => HuddleController.accept(req, res));
+app.post('/api/huddles/:id/decline', requireHuddlesEnabled, (req, res) => HuddleController.decline(req, res));
+app.post('/api/huddles/:id/pay', requireHuddlesEnabled, requireRole('FOUNDER', 'ADMIN'), (req, res) => HuddleController.pay(req, res));
+
+// ── Huddles v2.1 Chat, Counters & Closing Notes (T8) ────────────────
+app.post('/api/huddles/:id/messages', requireHuddlesEnabled, (req, res) => HuddleController.sendMessage(req, res));
+app.get('/api/huddles/:id/messages', requireHuddlesEnabled, (req, res) => HuddleController.listMessages(req, res));
+app.post('/api/huddles/:id/note', requireHuddlesEnabled, requireRole('EXPLORER', 'ADMIN'), (req, res) => HuddleController.submitNote(req, res));
+app.post('/api/huddles/:id/note/accept', requireHuddlesEnabled, requireRole('FOUNDER', 'ADMIN'), (req, res) => HuddleController.acceptNote(req, res));
+app.post('/api/huddles/:id/note/reject', requireHuddlesEnabled, requireRole('FOUNDER', 'ADMIN'), (req, res) => HuddleController.rejectNote(req, res));
+
+// ── Huddles v2.1 Completion, Reviews & Showcase Consent (T10) ───────
+HuddleCompletionService.registerCompletionTransitionHook();
+app.post('/api/huddles/:id/review', requireHuddlesEnabled, requireRole('FOUNDER', 'ADMIN'), (req, res) => HuddleController.submitReview(req, res));
+app.put('/api/huddles/:id/showcase-consent', requireHuddlesEnabled, (req, res) => HuddleController.updateShowcaseConsent(req, res));
+app.put('/api/explorer/showcase/:huddleId/pin', requireHuddlesEnabled, requireRole('EXPLORER', 'ADMIN'), (req, res) => HuddleController.pinShowcase(req, res));
+
+// ── Huddles v2.1 Explorer Card API (T11) ─────────────────────────────
+app.get('/api/explorers/:id/huddle-card', requireHuddlesEnabled, (req, res) => HuddleController.getExplorerHuddleCard(req, res));
+
 // ── V19 Spark Endpoints (Task 1 & 2) ──────────────────────────────────
+app.get('/api/sparks', publicRateLimiter, (req, res) => SparkController.listSparks(req, res));
 app.post('/api/sparks', (req, res) => SparkController.createSpark(req, res));
+app.put('/api/sparks/:id/tags', (req, res) => SparkController.updateSparkTags(req, res));
 // Public unauthenticated preview — rate-limited; accessible under both paths
 app.get('/api/sparks/preview', publicRateLimiter, (req, res) => SparkController.getPreviewSparks(req, res));
 app.get('/api/public/sparks/preview', publicRateLimiter, (req, res) => SparkController.getPreviewSparks(req, res));
@@ -286,63 +337,204 @@ app.get('/api/public/projects/:slug', (req, res) => projectController.getPublicP
 
 import { supabase } from './config/supabase';
 
+const FALLBACK_SPOTLIGHT_PITCHES = [
+    {
+        projectId: 'spk-002',
+        title: 'PayLedger — Cross-Border Treasury Protocol',
+        oneLineSummary: 'Instant settlement rails aggregator for SMEs paying remote contractors in Asia. Our protocol cuts foreign exchange spreads by 80% using localized liquidity corridors.',
+        slug: 'payledger',
+        elevatorPitchUrl: null,
+        elevatorPitchThumbnail: null,
+        elevatorPitchDuration: 45,
+        coverImageUrl: null,
+        authorName: 'Aarav Mehta',
+        authorProfileImageUrl: null,
+        domain: 'FinTech',
+        traction: '$180k monthly transfer volume across 4 corridors',
+        biggestUnknown: 'Regulatory licensing thresholds across Southeast Asian central banks',
+        isSparkSpotlight: true,
+    },
+    {
+        projectId: 'spk-001',
+        title: 'NexaFlow — Real-time B2B Churn Prevention Co-pilot',
+        oneLineSummary: 'AI co-pilot that detects churn risk from product telemetry in real time and triggers proactive retention playbooks automatically before customers cancel.',
+        slug: 'nexaflow',
+        elevatorPitchUrl: null,
+        elevatorPitchThumbnail: null,
+        elevatorPitchDuration: 38,
+        coverImageUrl: null,
+        authorName: 'Priya Nair',
+        authorProfileImageUrl: null,
+        domain: 'B2B SaaS',
+        traction: '12 beta design partners across mid-market SaaS',
+        biggestUnknown: 'Will CS teams trust automated intervention playbooks?',
+        isSparkSpotlight: true,
+    },
+    {
+        projectId: 'spk-003',
+        title: 'PulseMD — Ambient Pediatric Clinical Scribe',
+        oneLineSummary: 'Ambient voice-to-EMR synthesis for outpatient pediatric clinics. Doctors save 2.5 hours every evening with 98% accurate medical terminology parsing.',
+        slug: 'pulsemd',
+        elevatorPitchUrl: null,
+        elevatorPitchThumbnail: null,
+        elevatorPitchDuration: 52,
+        coverImageUrl: null,
+        authorName: 'Dr. Rohan Kapoor',
+        authorProfileImageUrl: null,
+        domain: 'HealthTech',
+        traction: 'Active pilot in 3 regional pediatric centers',
+        biggestUnknown: 'Hospital IT approval latency for cloud audio processing',
+        isSparkSpotlight: true,
+    },
+    {
+        projectId: 'spk-004',
+        title: 'DevAgent — Automated Flaky Test Healer',
+        oneLineSummary: 'Automated flaky end-to-end test healer for CI pipelines. We observe test flakiness in real time and submit targeted PR patches.',
+        slug: 'devagent',
+        elevatorPitchUrl: null,
+        elevatorPitchThumbnail: null,
+        elevatorPitchDuration: 32,
+        coverImageUrl: null,
+        authorName: 'Kabir Sharma',
+        authorProfileImageUrl: null,
+        domain: 'AI & Developer Tools',
+        traction: '1,200 GitHub stars and 40 company installs',
+        biggestUnknown: 'Willingness to merge automated synchronization PRs',
+        isSparkSpotlight: true,
+    },
+    {
+        projectId: 'spk-005',
+        title: 'SkillSprint — Micro-credentials for Vocational Tech',
+        oneLineSummary: 'Modular 14-day employer-verified learning paths for career pivoters. Candidates complete actual pull requests reviewed by senior engineers.',
+        slug: 'skillsprint',
+        elevatorPitchUrl: null,
+        elevatorPitchThumbnail: null,
+        elevatorPitchDuration: 40,
+        coverImageUrl: null,
+        authorName: 'Ananya Verma',
+        authorProfileImageUrl: null,
+        domain: 'EdTech',
+        traction: '2 hiring partner commitments for top 10% cohort grads',
+        biggestUnknown: 'Candidate completion rates for self-paced simulations',
+        isSparkSpotlight: true,
+    },
+];
+
+import { LocalV19Store } from './services/LocalV19Store';
+
 app.get('/api/public/pitches', async (req, res) => {
     try {
-        const limit = parseInt(req.query.limit as string) || 20;
+        const limit = parseInt(req.query.limit as string) || 30;
         const offset = parseInt(req.query.offset as string) || 0;
 
-        const { data: promotions } = await supabase
-            .from('blog_promotions')
-            .select('*')
-            .eq('status', 'ACTIVE')
-            .order('created_at', { ascending: false });
-
-        if (!promotions || promotions.length === 0) {
-            return res.json([]);
-        }
-
-        const blogIds = (promotions as any[]).map((p: any) => p.blog_id).filter(Boolean);
-        if (blogIds.length === 0) return res.json([]);
-
-        const [blogsRes, projectsRes, usersRes] = await Promise.all([
-            supabase.from('blogs').select('id, heading, project_id, cover_image_url').in('id', blogIds),
-            supabase.from('projects').select('id, title, slug, one_line_summary, introduction, elevator_pitch_url, elevator_pitch_thumbnail, elevator_pitch_duration, owner_id').not('elevator_pitch_url', 'is', null),
+        const [promotionsRes, blogsRes, projectsRes, usersRes, dbSparksRes] = await Promise.all([
+            supabase.from('blog_promotions').select('*').eq('status', 'ACTIVE').order('created_at', { ascending: false }),
+            supabase.from('blogs').select('id, heading, project_id, cover_image_url'),
+            supabase.from('projects').select('id, title, slug, one_line_summary, introduction, industry, status, elevator_pitch_url, elevator_pitch_thumbnail, elevator_pitch_duration, owner_id, deleted, created_at').order('created_at', { ascending: false }),
             supabase.from('users').select('id, name, profile_image_url'),
+            supabase.from('sparks').select('id, founder_id, domain_id, startup_name, one_sentence_pitch, problem_solving, current_traction, biggest_unknown, state, created_at, domains (name, slug)').order('created_at', { ascending: false }),
         ]);
 
+        const promotions: any[] = promotionsRes.data || [];
         const blogs: any[] = blogsRes.data || [];
-        const projects: any[] = projectsRes.data || [];
+        const projects: any[] = (projectsRes.data || []).filter((p: any) => !p.deleted);
         const users: any[] = usersRes.data || [];
+        const dbSparks: any[] = dbSparksRes.data || [];
 
         const projectMap = new Map<string, any>(projects.map((p: any) => [p.id, p]));
+        const blogByProjectMap = new Map<string, any>(blogs.map((b: any) => [b.project_id, b]));
         const userMap = new Map<string, any>(users.map((u: any) => [u.id, u]));
 
         const items: any[] = [];
-        for (const promo of (promotions as any[])) {
+        const seenIds = new Set<string>();
+
+        // 1. Prioritized active promoted elevator pitches (including Spotlights without video)
+        for (const promo of promotions) {
             const blog = blogs.find((b: any) => b.id === promo.blog_id);
             if (!blog) continue;
             const project = projectMap.get(blog.project_id);
-            if (!project || !project.elevator_pitch_url) continue;
+            if (!project || seenIds.has(project.id)) continue;
 
+            seenIds.add(project.id);
             const author = project.owner_id ? userMap.get(project.owner_id) : null;
             items.push({
                 projectId: project.id,
-                title: project.title,
+                title: blog.heading || project.title,
                 oneLineSummary: project.one_line_summary || project.introduction || null,
                 slug: project.slug || project.id,
-                elevatorPitchUrl: project.elevator_pitch_url,
+                elevatorPitchUrl: project.elevator_pitch_url || null,
                 elevatorPitchThumbnail: project.elevator_pitch_thumbnail || null,
                 elevatorPitchDuration: project.elevator_pitch_duration || null,
                 coverImageUrl: blog.cover_image_url || null,
                 authorName: author?.name || 'Founder',
                 authorProfileImageUrl: author?.profile_image_url || null,
+                domain: project.industry || 'Spotlight',
             });
+        }
+
+        // 2. Include all active Spotlights & Sparks (LocalV19Store + Supabase sparks, Spotlights first)
+        const sparkReels: any[] = [];
+        for (const s of dbSparks) {
+            if (seenIds.has(s.id)) continue;
+            seenIds.add(s.id);
+            sparkReels.push({
+                projectId: s.id,
+                title: s.startup_name || 'Startup Spark',
+                oneLineSummary: s.one_sentence_pitch || s.problem_solving,
+                slug: (s.startup_name || s.id).toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 48),
+                elevatorPitchUrl: null,
+                elevatorPitchThumbnail: null,
+                elevatorPitchDuration: 45,
+                coverImageUrl: null,
+                authorName: s.state === 'SPOTLIGHT' ? 'Spotlight Founder' : 'Spark Founder',
+                authorProfileImageUrl: null,
+                domain: (s.domains as any)?.name || 'Startup',
+                traction: s.current_traction,
+                biggestUnknown: s.biggest_unknown,
+                isSparkSpotlight: true,
+                _isSpotlight: s.state === 'SPOTLIGHT',
+            });
+        }
+        for (const lr of LocalV19Store.listSpotlightReels()) {
+            if (seenIds.has(lr.projectId)) continue;
+            seenIds.add(lr.projectId);
+            sparkReels.push({ ...lr, _isSpotlight: lr.authorName === 'Spotlight Founder' });
+        }
+        sparkReels.sort((a, b) => (b._isSpotlight ? 1 : 0) - (a._isSpotlight ? 1 : 0));
+        for (const sr of sparkReels) {
+            const { _isSpotlight, ...clean } = sr;
+            items.push(clean);
+        }
+
+        // 3. Include all projects (with video first, then newly started project Spotlights)
+        for (const project of projects) {
+            if (seenIds.has(project.id)) continue;
+            seenIds.add(project.id);
+            const blog = blogByProjectMap.get(project.id);
+            const author = project.owner_id ? userMap.get(project.owner_id) : null;
+            items.push({
+                projectId: project.id,
+                title: blog?.heading || project.title,
+                oneLineSummary: project.one_line_summary || project.introduction || null,
+                slug: project.slug || project.id,
+                elevatorPitchUrl: project.elevator_pitch_url || null,
+                elevatorPitchThumbnail: project.elevator_pitch_thumbnail || null,
+                elevatorPitchDuration: project.elevator_pitch_duration || null,
+                coverImageUrl: blog?.cover_image_url || null,
+                authorName: author?.name || 'Founder',
+                authorProfileImageUrl: author?.profile_image_url || null,
+                domain: project.industry || 'Spotlight',
+            });
+        }
+
+        if (items.length === 0) {
+            return res.json(FALLBACK_SPOTLIGHT_PITCHES.slice(offset, offset + limit));
         }
 
         return res.json(items.slice(offset, offset + limit));
     } catch (error) {
         console.error('[PitchController] error fetching pitches:', error);
-        return res.status(500).json({ error: 'Internal server error' });
+        return res.json(FALLBACK_SPOTLIGHT_PITCHES);
     }
 });
 
@@ -397,8 +589,9 @@ app.post('/api/public/auth/confirm-user', (req, res) => {
 // Admin-only user confirmation requiring ADMIN role
 app.post('/api/admin/users/confirm', supabaseAuth, requireRole('ADMIN'), (req, res) => otpController.confirmUser(req, res));
 
-// ── Admin Dashboard Auth + Grade Review Routes (P5.5) ─────────────────
-import { adminTokenAuth, signAdminToken } from './middleware/adminTokenAuth';
+// ── Admin Dashboard Auth + Grade Review + Huddle Admin Routes ─────────
+import { requireAdminAuth, signAdminToken } from './middleware/adminTokenAuth';
+import { HuddleAdminController } from './controllers/HuddleAdminController';
 
 app.post('/api/admin/login', adminLoginRateLimiter, (req, res) => {
   try {
@@ -431,14 +624,26 @@ app.post('/api/admin/login', adminLoginRateLimiter, (req, res) => {
   }
 });
 
-app.get('/api/admin/grade-reviews', adminTokenAuth, (req, res) =>
+app.get('/api/admin/grade-reviews', requireAdminAuth, requireRole('ADMIN'), (req, res) =>
   ExplorerController.listGradeReviewCandidates(req, res));
 
-app.post('/api/admin/grade-approve/:id', adminTokenAuth, (req, res) =>
+app.post('/api/admin/grade-approve/:id', requireAdminAuth, requireRole('ADMIN'), (req, res) =>
   ExplorerController.approveGradeAdvancement(req, res));
 
-app.post('/api/admin/grade-reject/:id', adminTokenAuth, (req, res) =>
+app.post('/api/admin/grade-reject/:id', requireAdminAuth, requireRole('ADMIN'), (req, res) =>
   ExplorerController.rejectGradeAdvancement(req, res));
+
+// ── Huddles v2.1 Admin Endpoints (T12) ────────────────────────────────
+app.get('/api/admin/huddles/disputes', requireHuddlesEnabled, requireAdminAuth, requireRole('ADMIN'), (req, res) =>
+  HuddleAdminController.listDisputes(req, res));
+app.post('/api/admin/huddles/:id/resolve', requireHuddlesEnabled, requireAdminAuth, requireRole('ADMIN'), (req, res) =>
+  HuddleAdminController.resolveDispute(req, res));
+app.get('/api/admin/roles/pending', requireHuddlesEnabled, requireAdminAuth, requireRole('ADMIN'), (req, res) =>
+  HuddleAdminController.listPendingRoles(req, res));
+app.post('/api/admin/roles/:explorerId', requireHuddlesEnabled, requireAdminAuth, requireRole('ADMIN'), (req, res) =>
+  HuddleAdminController.decideRole(req, res));
+app.get('/api/admin/huddles/flags', requireHuddlesEnabled, requireAdminAuth, requireRole('ADMIN'), (req, res) =>
+  HuddleAdminController.getFlags(req, res));
 
 // Notifications stub routes (not yet implemented)
 app.get('/api/projects/:projectId/notifications', (req, res) => {

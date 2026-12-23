@@ -1,0 +1,51 @@
+import { Request, Response, NextFunction } from 'express';
+
+/**
+ * Returns true only when HUDDLES_ENABLED is explicitly set to 'true'.
+ * Evaluated dynamically so tests and env reloads can toggle it safely.
+ */
+export function isHuddlesEnabled(): boolean {
+  return process.env.HUDDLES_ENABLED === 'true';
+}
+
+export function isProductionEnvironment(): boolean {
+  return (
+    process.env.NODE_ENV === 'production' ||
+    (process.env.CASHFREE_ENV || '').toUpperCase() === 'PRODUCTION'
+  );
+}
+
+export function isCashfreeMockEnabled(): boolean {
+  return process.env.CASHFREE_MOCK === 'true';
+}
+
+export function isDeferredHoldConfirmed(): boolean {
+  return process.env.CASHFREE_DEFERRED_HOLD_CONFIRMED === 'true';
+}
+
+/**
+ * Rule 2: The server must refuse to start if CASHFREE_MOCK=true in production.
+ */
+export function assertCashfreeStartupConfig(): void {
+  if (isProductionEnvironment() && isCashfreeMockEnabled()) {
+    throw new Error('FATAL: CASHFREE_MOCK=true is forbidden in production.');
+  }
+}
+
+/**
+ * Express middleware that returns 404 when the Huddles feature flag is off.
+ */
+export function requireHuddlesEnabled(
+  _req: Request,
+  res: Response,
+  next: NextFunction
+): void {
+  if (!isHuddlesEnabled()) {
+    res.status(404).json({
+      error: 'NotFound',
+      message: 'Endpoint not available.',
+    });
+    return;
+  }
+  next();
+}

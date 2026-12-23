@@ -1,6 +1,5 @@
 import Navbar from "../components/Navbar";
 import HeroSection from "../components/sections/HeroSection";
-import DomainProofFeedSection from "../components/sections/DomainProofFeedSection";
 import HowItWorksV19Section from "../components/sections/HowItWorksV19Section";
 import PioneerGradeSection from "../components/sections/PioneerGradeSection";
 import SprintPricingSection from "../components/sections/SprintPricingSection";
@@ -10,11 +9,10 @@ import FooterSection from "../components/sections/FooterSection";
 
 function Index() {
   return (
-    <div className="bg-background">
+    <div className="bg-white text-slate-950">
       <Navbar />
       <main>
         <HeroSection />
-        <DomainProofFeedSection />
         <HowItWorksV19Section />
         <PioneerGradeSection />
         <SprintPricingSection />

@@ -5,56 +5,50 @@ const GRADES = [
     name: "SCOUT",
     min: 0,
     max: 4,
-    color: "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300",
-    dot: "bg-gray-400",
+    color: "bg-slate-100 text-slate-700 border-slate-200",
     desc: "Entry-level Pioneer. Builds domain credibility through first interactions.",
   },
   {
     name: "SEED",
     min: 5,
     max: 14,
-    color: "bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300",
-    dot: "bg-green-500",
+    color: "bg-emerald-50 text-emerald-700 border-emerald-200",
     desc: "Established voice. Founders begin to seek out SEED Pioneers by name.",
   },
   {
     name: "RISING",
     min: 15,
     max: 29,
-    color: "bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300",
-    dot: "bg-blue-500",
+    color: "bg-[#85CED1]/20 text-[#0E7C86] border-[#85CED1]",
     desc: "High-impact feedback. Unlocks priority access to new Sprints.",
   },
   {
     name: "PRO",
     min: 30,
     max: 59,
-    color: "bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300",
-    dot: "bg-purple-500",
+    color: "bg-sky-50 text-sky-700 border-sky-200",
     desc: "Senior Pioneers fast-track here. Consistently shapes startup direction.",
   },
   {
     name: "MASTER",
     min: 60,
     max: 99,
-    color: "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-300",
-    dot: "bg-yellow-500",
+    color: "bg-amber-50 text-amber-800 border-amber-200",
     desc: "Top 5% of domain Pioneers. Invitation to exclusive founder syncs.",
   },
   {
     name: "ELITE",
     min: 100,
     max: null,
-    color: "bg-orange-100 text-orange-700 dark:bg-orange-900/40 dark:text-orange-300",
-    dot: "bg-orange-500",
+    color: "bg-rose-50 text-rose-700 border-rose-200",
     desc: "Lifetime domain authority. Commission-free earnings for top contributors.",
   },
 ];
 
 export default function PioneerGradeSection() {
   return (
-    <section className="bg-background py-20 px-4">
-      <div className="max-w-4xl mx-auto">
+    <section className="relative bg-white py-20 px-4 overflow-hidden border-b border-[#85CED1]/30">
+      <div className="max-w-4xl mx-auto relative z-10">
         <motion.div
           initial={{ opacity: 0, y: 24 }}
           whileInView={{ opacity: 1, y: 0 }}
@@ -62,11 +56,13 @@ export default function PioneerGradeSection() {
           transition={{ duration: 0.5 }}
           className="text-center mb-12"
         >
-          <span className="text-xs font-semibold tracking-widest text-primary uppercase mb-3 block">
+          <span className="inline-flex items-center gap-2 px-3 py-1 border border-[#85CED1] bg-[#85CED1]/15 text-xs font-bold tracking-widest text-[#0E7C86] uppercase mb-4 rounded-sm">
             Pioneer grade ladder
           </span>
-          <h2 className="text-3xl md:text-4xl font-bold">Your expertise, ranked.</h2>
-          <p className="text-muted-foreground mt-3 max-w-xl mx-auto">
+          <h2 className="text-3xl md:text-4xl font-extrabold text-slate-950 tracking-tight">
+            Your expertise, ranked.
+          </h2>
+          <p className="text-slate-600 mt-3 max-w-xl mx-auto font-medium">
             Every interaction moves you up the grade ladder. Higher grades unlock better commission rates and exclusive access.
           </p>
         </motion.div>
@@ -79,17 +75,17 @@ export default function PioneerGradeSection() {
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
               transition={{ duration: 0.4, delay: i * 0.07 }}
-              className="rounded-xl border bg-card p-5 flex flex-col gap-3"
+              className="rounded-sm border border-slate-200 hover:border-[#85CED1] bg-white p-5 flex flex-col gap-3 shadow-sm hover:shadow-[0_8px_24px_rgba(133,206,209,0.2)] transition-all"
             >
               <div className="flex items-center justify-between">
-                <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${grade.color}`}>
+                <span className={`px-2.5 py-1 rounded-sm border text-xs font-bold ${grade.color}`}>
                   {grade.name}
                 </span>
-                <span className="text-xs text-muted-foreground">
+                <span className="text-xs text-slate-500 font-medium">
                   {grade.max ? `${grade.min}–${grade.max} interactions` : `${grade.min}+ interactions`}
                 </span>
               </div>
-              <p className="text-sm text-muted-foreground leading-relaxed">{grade.desc}</p>
+              <p className="text-sm text-slate-600 leading-relaxed">{grade.desc}</p>
             </motion.div>
           ))}
         </div>
@@ -99,7 +95,7 @@ export default function PioneerGradeSection() {
           whileInView={{ opacity: 1 }}
           viewport={{ once: true }}
           transition={{ duration: 0.4, delay: 0.5 }}
-          className="text-center text-xs text-muted-foreground mt-8"
+          className="text-center text-xs text-slate-500 font-medium mt-8"
         >
           Senior Pioneers (5+ years LinkedIn experience) start at PRO grade directly.
         </motion.p>
