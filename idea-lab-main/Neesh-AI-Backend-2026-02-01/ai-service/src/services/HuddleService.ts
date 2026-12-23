@@ -1,4 +1,5 @@
 import { supabase } from '../config/supabase';
+import { LocalHuddleStore, isSchemaCacheMissingError } from './LocalHuddleStore';
 
 export type HuddleState =
   | 'NEGOTIATING'
@@ -173,9 +174,12 @@ const defaultSupabaseStore: HuddleStateStoreAdapter = {
       .maybeSingle();
 
     if (error) {
+      if (isSchemaCacheMissingError(error)) {
+        return LocalHuddleStore.getHuddleById(huddleId) as HuddleRow | null;
+      }
       throw new HuddleError(500, 'DB_ERROR', error.message);
     }
-    return (data as HuddleRow | null) || null;
+    return (data as HuddleRow | null) || (LocalHuddleStore.getHuddleById(huddleId) as HuddleRow | null);
   },
 
   async compareAndSwapState({
@@ -202,9 +206,27 @@ const defaultSupabaseStore: HuddleStateStoreAdapter = {
       .maybeSingle();
 
     if (error) {
+      if (isSchemaCacheMissingError(error)) {
+        return LocalHuddleStore.compareAndSwapState({
+          huddleId,
+          fromState,
+          toState,
+          expectedVersion,
+          patch,
+        }) as HuddleRow | null;
+      }
       throw new HuddleError(500, 'DB_ERROR', error.message);
     }
-    return (data as HuddleRow | null) || null;
+    return (
+      (data as HuddleRow | null) ||
+      (LocalHuddleStore.compareAndSwapState({
+        huddleId,
+        fromState,
+        toState,
+        expectedVersion,
+        patch,
+      }) as HuddleRow | null)
+    );
   },
 
   async insertEvent(event: HuddleEventRecord): Promise<void> {
@@ -217,6 +239,10 @@ const defaultSupabaseStore: HuddleStateStoreAdapter = {
     });
 
     if (error) {
+      if (isSchemaCacheMissingError(error)) {
+        LocalHuddleStore.insertEvent(event);
+        return;
+      }
       throw new HuddleError(500, 'DB_EVENT_ERROR', error.message);
     }
   },
@@ -229,9 +255,12 @@ const defaultSupabaseStore: HuddleStateStoreAdapter = {
       .maybeSingle();
 
     if (error) {
+      if (isSchemaCacheMissingError(error)) {
+        return LocalHuddleStore.getExplorerUserId(explorerId);
+      }
       throw new HuddleError(500, 'DB_ERROR', error.message);
     }
-    return data?.user_id || null;
+    return data?.user_id || LocalHuddleStore.getExplorerUserId(explorerId);
   },
 
   async getUserEmail(userId: string): Promise<string | null> {

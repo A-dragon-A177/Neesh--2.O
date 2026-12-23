@@ -79,6 +79,9 @@ export interface LocalInteractionRecord {
   rating: number | null;
   founder_rating: number | null;
   founder_response?: string | null;
+  interaction_type?: string;
+  helped_at?: string | null;
+  helped_by?: string | null;
   status: string;
   state: string;
   created_at: string;
@@ -89,6 +92,7 @@ interface StoreShape {
   spotlights: LocalSpotlightRecord[];
   sprintSessions: LocalSprintSessionRecord[];
   interactions: LocalInteractionRecord[];
+  assistsCounts?: Record<string, number>;
 }
 
 const STORE_FILE_PATH = path.resolve(__dirname, '../../.v19-local-store.json');
@@ -216,6 +220,7 @@ function readStore(): StoreShape {
         spotlights: Array.isArray(parsed.spotlights) ? parsed.spotlights : [],
         sprintSessions: Array.isArray(parsed.sprintSessions) ? parsed.sprintSessions : [],
         interactions: Array.isArray(parsed.interactions) ? parsed.interactions : [],
+        assistsCounts: parsed.assistsCounts && typeof parsed.assistsCounts === 'object' ? parsed.assistsCounts : {},
       };
     }
   } catch (err) {
@@ -494,7 +499,10 @@ export class LocalV19Store {
       explorerGrade: input.explorerGrade || 'SEED',
       content: input.content,
       rating: input.rating ?? null,
-      founder_rating: input.rating ?? null,
+      founder_rating: null,
+      interaction_type: 'ORGANIC',
+      helped_at: null,
+      helped_by: null,
       status: 'COMPLETED',
       state: 'PENDING',
       created_at: new Date().toISOString(),
@@ -561,6 +569,104 @@ export class LocalV19Store {
     it.state = 'RATED';
     writeStore(store);
     return it;
+  }
+
+  public static getExplorerAssistsCount(explorerId: string): number {
+    const store = readStore();
+    return Number(store.assistsCounts?.[explorerId] ?? 0);
+  }
+
+  public static tapHelpedLocal(founderUserId: string, interactionId: string): {
+    ok: boolean;
+    status: number;
+    code?: string;
+    message?: string;
+    tapId?: string;
+    interactionId?: string;
+    explorerId?: string;
+    assistsCount?: number;
+  } {
+    const store = readStore();
+    const it = store.interactions.find((row) => row.id === interactionId);
+    if (!it) {
+      return { ok: false, status: 404, code: 'INTERACTION_NOT_FOUND', message: 'Interaction not found' };
+    }
+    const spark = store.sparks.find((s) => s.id === it.spark_id);
+    const ownerFounderId = spark?.founder_id || it.founder_id;
+    if (ownerFounderId !== founderUserId) {
+      return { ok: false, status: 403, code: 'NOT_OWNER', message: 'Only the Spark owner can tap Helped' };
+    }
+    if ((it.interaction_type || 'ORGANIC') !== 'ORGANIC') {
+      return { ok: false, status: 400, code: 'ONLY_ORGANIC_INTERACTIONS', message: 'Helped is only allowed on organic comments' };
+    }
+    const selfExplorerFallback = 'exp-' + founderUserId.replace(/[^a-zA-Z0-9]/g, '').slice(0, 8);
+    if (it.explorer_id === founderUserId || it.explorer_id === selfExplorerFallback) {
+      return { ok: false, status: 403, code: 'SELF_HELP_FORBIDDEN', message: 'Cannot tap Helped on your own comment' };
+    }
+    if (it.helped_at) {
+      return { ok: false, status: 409, code: 'ALREADY_HELPED', message: 'Helped already recorded for this comment' };
+    }
+
+    it.helped_at = new Date().toISOString();
+    it.helped_by = founderUserId;
+    store.assistsCounts = store.assistsCounts || {};
+    const nextCount = Number(store.assistsCounts[it.explorer_id] ?? 0) + 1;
+    store.assistsCounts[it.explorer_id] = nextCount;
+    writeStore(store);
+
+    return {
+      ok: true,
+      status: 200,
+      tapId: `tap-local-${it.id}`,
+      interactionId: it.id,
+      explorerId: it.explorer_id,
+      assistsCount: nextCount,
+    };
+  }
+
+  public static undoHelpedLocal(founderUserId: string, interactionId: string): {
+    ok: boolean;
+    status: number;
+    code?: string;
+    message?: string;
+    tapId?: string;
+    interactionId?: string;
+    explorerId?: string;
+    assistsCount?: number;
+  } {
+    const store = readStore();
+    const it = store.interactions.find((row) => row.id === interactionId);
+    if (!it) {
+      return { ok: false, status: 404, code: 'INTERACTION_NOT_FOUND', message: 'Interaction not found' };
+    }
+    const spark = store.sparks.find((s) => s.id === it.spark_id);
+    const ownerFounderId = spark?.founder_id || it.founder_id;
+    if (ownerFounderId !== founderUserId) {
+      return { ok: false, status: 403, code: 'NOT_OWNER', message: 'Only the Spark owner can undo Helped' };
+    }
+    if (!it.helped_at) {
+      return { ok: false, status: 409, code: 'NOT_HELPED', message: 'No active Helped tap found' };
+    }
+    const elapsedMs = Date.now() - new Date(it.helped_at).getTime();
+    if (elapsedMs > 10 * 60 * 1000) {
+      return { ok: false, status: 409, code: 'UNDO_WINDOW_EXPIRED', message: 'Undo is only allowed within 10 minutes' };
+    }
+
+    it.helped_at = null;
+    it.helped_by = null;
+    store.assistsCounts = store.assistsCounts || {};
+    const nextCount = Math.max(0, Number(store.assistsCounts[it.explorer_id] ?? 0) - 1);
+    store.assistsCounts[it.explorer_id] = nextCount;
+    writeStore(store);
+
+    return {
+      ok: true,
+      status: 200,
+      tapId: `tap-local-${it.id}`,
+      interactionId: it.id,
+      explorerId: it.explorer_id,
+      assistsCount: nextCount,
+    };
   }
 
   public static listExplorerInteractions(explorerId: string): LocalInteractionRecord[] {

@@ -620,11 +620,10 @@ export const SparkPage: React.FC = () => {
                           key={tag}
                           type="button"
                           onClick={() => setSelectedTag(tag)}
-                          className={`text-xs px-3 py-1.5 rounded-sm border font-semibold transition-all ${
-                            selectedTag === tag
+                          className={`text-xs px-3 py-1.5 rounded-sm border font-semibold transition-all ${selectedTag === tag
                               ? 'bg-[#85CED1] text-slate-950 border-[#85CED1]'
                               : 'bg-white text-slate-600 border-slate-200 hover:border-[#85CED1] hover:text-slate-950'
-                          }`}
+                            }`}
                         >
                           {tag}
                         </button>
@@ -679,11 +678,10 @@ export const SparkPage: React.FC = () => {
                           className="p-1 hover:scale-110 transition-transform"
                         >
                           <Star
-                            className={`w-6 h-6 ${
-                              star <= feedbackRating
+                            className={`w-6 h-6 ${star <= feedbackRating
                                 ? 'text-amber-400 fill-amber-400'
                                 : 'text-slate-200'
-                            }`}
+                              }`}
                           />
                         </button>
                       ))}
@@ -776,9 +774,9 @@ export const SparkPage: React.FC = () => {
                     </div>
 
                     <div className="flex items-center gap-3 text-xs">
-                      {it.rating && (
+                      {it.founder_rating && (
                         <span className="inline-flex items-center gap-1 text-amber-700 font-bold bg-amber-50 px-2 py-0.5 rounded-sm border border-amber-200">
-                          ★ {it.rating}/5
+                          ★ {it.founder_rating}/5
                         </span>
                       )}
                       <span className="text-slate-500 text-[11px]">
@@ -811,13 +809,13 @@ export const SparkPage: React.FC = () => {
                               setSpark((prev) =>
                                 prev
                                   ? {
-                                      ...prev,
-                                      interactions: prev.interactions?.map((row) =>
-                                        row.id === it.id
-                                          ? { ...row, assistsCount: nextCount, helped: nextHelped }
-                                          : row
-                                      ),
-                                    }
+                                    ...prev,
+                                    interactions: prev.interactions?.map((row) =>
+                                      row.id === it.id
+                                        ? { ...row, assistsCount: nextCount, helped: nextHelped }
+                                        : row
+                                    ),
+                                  }
                                   : prev
                               );
                             }}
@@ -863,11 +861,10 @@ export const SparkPage: React.FC = () => {
                             title={`Rate ${star} of 5`}
                           >
                             <Star
-                              className={`w-4 h-4 ${
-                                (it.founder_rating ?? it.rating ?? 0) >= star
+                              className={`w-4 h-4 ${(it.founder_rating ?? 0) >= star
                                   ? 'text-amber-400 fill-amber-400'
                                   : 'text-slate-300'
-                              }`}
+                                }`}
                             />
                           </button>
                         ))}

@@ -17,6 +17,7 @@ import {
   HuddleRow,
   HuddleService,
 } from './HuddleService';
+import { LocalHuddleStore, isSchemaCacheMissingError } from './LocalHuddleStore';
 import { NotificationService } from './NotificationService';
 
 export interface HuddleOfferRow {
@@ -160,8 +161,37 @@ const defaultSupabaseStore: HuddleOfferStoreAdapter = {
       .select('id, user_id, pioneer_grade, linkedin_verified, paid_huddles_enabled, free_huddles_enabled, fixed_price_only')
       .eq('id', explorerId)
       .maybeSingle();
-    if (error) throw new HuddleError(500, 'DB_ERROR', error.message);
-    if (!data) return null;
+    if (error) {
+      if (isSchemaCacheMissingError(error)) {
+        const seed = LocalHuddleStore.getExplorerSeed(explorerId);
+        return seed
+          ? {
+              id: seed.id,
+              user_id: seed.user_id,
+              pioneer_grade: seed.pioneer_grade,
+              linkedin_verified: seed.linkedin_verified,
+              paid_huddles_enabled: seed.paid_huddles_enabled,
+              free_huddles_enabled: seed.free_huddles_enabled,
+              fixed_price_only: seed.fixed_price_only,
+            }
+          : null;
+      }
+      throw new HuddleError(500, 'DB_ERROR', error.message);
+    }
+    if (!data) {
+      const seed = LocalHuddleStore.getExplorerSeed(explorerId);
+      return seed
+        ? {
+            id: seed.id,
+            user_id: seed.user_id,
+            pioneer_grade: seed.pioneer_grade,
+            linkedin_verified: seed.linkedin_verified,
+            paid_huddles_enabled: seed.paid_huddles_enabled,
+            free_huddles_enabled: seed.free_huddles_enabled,
+            fixed_price_only: seed.fixed_price_only,
+          }
+        : null;
+    }
 
     let email: string | undefined;
     try {
@@ -182,7 +212,16 @@ const defaultSupabaseStore: HuddleOfferStoreAdapter = {
       .from('explorer_huddle_prices')
       .select('duration_minutes, usual_price_paise, floor_paise')
       .eq('explorer_id', explorerId);
-    if (error) throw new HuddleError(500, 'DB_ERROR', error.message);
+    if (error) {
+      if (isSchemaCacheMissingError(error)) {
+        return LocalHuddleStore.getExplorerSeed(explorerId)?.prices || [];
+      }
+      throw new HuddleError(500, 'DB_ERROR', error.message);
+    }
+    if (!data || data.length === 0) {
+      const localPrices = LocalHuddleStore.getExplorerSeed(explorerId)?.prices;
+      if (localPrices) return localPrices;
+    }
     return (data || []).map((r: any) => ({
       durationMinutes: Number(r.duration_minutes),
       usualPricePaise: Number(r.usual_price_paise),
@@ -195,7 +234,12 @@ const defaultSupabaseStore: HuddleOfferStoreAdapter = {
       .from('explorer_availability')
       .select('weekday, start_minute, end_minute')
       .eq('explorer_id', explorerId);
-    if (error) throw new HuddleError(500, 'DB_ERROR', error.message);
+    if (error) {
+      if (isSchemaCacheMissingError(error)) {
+        return LocalHuddleStore.getExplorerSeed(explorerId)?.availability || [];
+      }
+      throw new HuddleError(500, 'DB_ERROR', error.message);
+    }
     return (data || []).map((w: any) => ({
       weekday: Number(w.weekday),
       startMinute: Number(w.start_minute),
@@ -209,8 +253,13 @@ const defaultSupabaseStore: HuddleOfferStoreAdapter = {
       .select('id, founder_id, domain_id')
       .eq('id', sparkId)
       .maybeSingle();
-    if (error) throw new HuddleError(500, 'DB_ERROR', error.message);
-    return (data as SparkOfferContext | null) || null;
+    if (error) {
+      if (isSchemaCacheMissingError(error)) {
+        return LocalHuddleStore.getSparkOfferContext(sparkId);
+      }
+      throw new HuddleError(500, 'DB_ERROR', error.message);
+    }
+    return (data as SparkOfferContext | null) || LocalHuddleStore.getSparkOfferContext(sparkId);
   },
 
   async countOpenNegotiations(founderUserId: string) {
@@ -220,7 +269,12 @@ const defaultSupabaseStore: HuddleOfferStoreAdapter = {
       .eq('kind', 'HUDDLE')
       .eq('founder_id', founderUserId)
       .eq('state', 'NEGOTIATING');
-    if (error) throw new HuddleError(500, 'DB_ERROR', error.message);
+    if (error) {
+      if (isSchemaCacheMissingError(error)) {
+        return LocalHuddleStore.countOpenNegotiations(founderUserId);
+      }
+      throw new HuddleError(500, 'DB_ERROR', error.message);
+    }
     return count || 0;
   },
 
@@ -232,8 +286,13 @@ const defaultSupabaseStore: HuddleOfferStoreAdapter = {
       .eq('founder_id', founderUserId)
       .eq('explorer_id', explorerId)
       .in('state', [...ACTIVE_HUDDLE_STATES]);
-    if (error) throw new HuddleError(500, 'DB_ERROR', error.message);
-    return (count || 0) > 0;
+    if (error) {
+      if (isSchemaCacheMissingError(error)) {
+        return LocalHuddleStore.hasActiveHuddleWithPair(founderUserId, explorerId, ACTIVE_HUDDLE_STATES);
+      }
+      throw new HuddleError(500, 'DB_ERROR', error.message);
+    }
+    return (count || 0) > 0 || LocalHuddleStore.hasActiveHuddleWithPair(founderUserId, explorerId, ACTIVE_HUDDLE_STATES);
   },
 
   async createHuddleWithInitialOffer({ huddle, offer }) {
@@ -244,6 +303,12 @@ const defaultSupabaseStore: HuddleOfferStoreAdapter = {
       .single();
 
     if (drError || !dr) {
+      if (isSchemaCacheMissingError(drError)) {
+        return LocalHuddleStore.createHuddleWithInitialOffer({ huddle, offer }) as {
+          huddle: HuddleRow;
+          offer: HuddleOfferRow;
+        };
+      }
       if (drError?.code === '23505') {
         throw new HuddleError(409, 'ACTIVE_HUDDLE_EXISTS', 'An active Huddle already exists with this Explorer');
       }
@@ -278,8 +343,14 @@ const defaultSupabaseStore: HuddleOfferStoreAdapter = {
       .select('*')
       .eq('huddle_id', huddleId)
       .order('round', { ascending: true });
-    if (error) throw new HuddleError(500, 'DB_ERROR', error.message);
-    return (data || []) as HuddleOfferRow[];
+    if (error) {
+      if (isSchemaCacheMissingError(error)) {
+        return LocalHuddleStore.getOffersForHuddle(huddleId) as HuddleOfferRow[];
+      }
+      throw new HuddleError(500, 'DB_ERROR', error.message);
+    }
+    const rows = (data || []) as HuddleOfferRow[];
+    return rows.length > 0 ? rows : (LocalHuddleStore.getOffersForHuddle(huddleId) as HuddleOfferRow[]);
   },
 
   async updateOfferStatus(offerId: string, status: HuddleOfferRow['status']) {
@@ -287,7 +358,14 @@ const defaultSupabaseStore: HuddleOfferStoreAdapter = {
       .from('huddle_offers')
       .update({ status })
       .eq('id', offerId);
-    if (error) throw new HuddleError(500, 'DB_ERROR', error.message);
+    if (error) {
+      if (isSchemaCacheMissingError(error)) {
+        LocalHuddleStore.updateOfferStatus(offerId, status);
+        return;
+      }
+      throw new HuddleError(500, 'DB_ERROR', error.message);
+    }
+    LocalHuddleStore.updateOfferStatus(offerId, status);
   },
 
   async insertCounterOffer(offer: Omit<HuddleOfferRow, 'id'>) {
@@ -297,6 +375,9 @@ const defaultSupabaseStore: HuddleOfferStoreAdapter = {
       .select('*')
       .single();
     if (error || !data) {
+      if (isSchemaCacheMissingError(error)) {
+        return LocalHuddleStore.insertCounterOffer(offer) as HuddleOfferRow;
+      }
       throw new HuddleError(500, 'DB_ERROR', error?.message || 'Failed to insert counter offer');
     }
     return data as HuddleOfferRow;
@@ -312,12 +393,17 @@ const defaultSupabaseStore: HuddleOfferStoreAdapter = {
     if (asRole === 'founder') {
       query = query.eq('founder_id', userId);
     } else {
-      const { data: exp } = await supabase
+      const { data: exp, error: expErr } = await supabase
         .from('explorer_profiles')
         .select('id')
         .eq('user_id', userId)
         .maybeSingle();
-      if (!exp) return [];
+      if (expErr && isSchemaCacheMissingError(expErr)) {
+        return LocalHuddleStore.listHuddlesForUser(userId, asRole, tab) as HuddleRow[];
+      }
+      if (!exp) {
+        return LocalHuddleStore.listHuddlesForUser(userId, asRole, tab) as HuddleRow[];
+      }
       query = query.eq('explorer_id', exp.id);
     }
 
@@ -335,8 +421,19 @@ const defaultSupabaseStore: HuddleOfferStoreAdapter = {
     }
 
     const { data, error } = await query;
-    if (error) throw new HuddleError(500, 'DB_ERROR', error.message);
-    return (data || []) as HuddleRow[];
+    if (error) {
+      if (isSchemaCacheMissingError(error)) {
+        return LocalHuddleStore.listHuddlesForUser(userId, asRole, tab) as HuddleRow[];
+      }
+      throw new HuddleError(500, 'DB_ERROR', error.message);
+    }
+    const dbRows = (data || []) as HuddleRow[];
+    const localRows = LocalHuddleStore.listHuddlesForUser(userId, asRole, tab) as HuddleRow[];
+    const seen = new Set(dbRows.map((r) => r.id));
+    for (const lr of localRows) {
+      if (!seen.has(lr.id)) dbRows.push(lr);
+    }
+    return dbRows;
   },
 
   async countMessagesForHuddle(huddleId: string) {
@@ -344,8 +441,13 @@ const defaultSupabaseStore: HuddleOfferStoreAdapter = {
       .from('huddle_messages')
       .select('*', { count: 'exact', head: true })
       .eq('huddle_id', huddleId);
-    if (error) throw new HuddleError(500, 'DB_ERROR', error.message);
-    return count || 0;
+    if (error) {
+      if (isSchemaCacheMissingError(error)) {
+        return LocalHuddleStore.countMessagesForHuddle(huddleId);
+      }
+      throw new HuddleError(500, 'DB_ERROR', error.message);
+    }
+    return (count || 0) || LocalHuddleStore.countMessagesForHuddle(huddleId);
   },
 };
 

@@ -368,7 +368,7 @@ export const ExplorerHuddleSettingsTab: React.FC = () => {
           <label className="flex items-center justify-between p-3 rounded border border-border/50">
             <div>
               <div className="font-semibold">{HUDDLE_COPY.freeHuddles}</div>
-              <div className="text-xs text-muted-foreground">Builds Assists & domain count without PAN</div>
+              <div className="text-xs text-muted-foreground">Builds {HUDDLE_COPY.assists} &amp; domain count without PAN</div>
             </div>
             <input
               type="checkbox"

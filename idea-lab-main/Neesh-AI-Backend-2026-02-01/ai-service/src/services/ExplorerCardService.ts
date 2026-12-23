@@ -2,6 +2,7 @@ import { supabase } from '../config/supabase';
 import { isHuddlesEnabled } from '../config/featureFlags';
 import { ExplorerCardCache } from './ExplorerCardCache';
 import { HuddleError } from './HuddleService';
+import { LocalHuddleStore, isSchemaCacheMissingError } from './LocalHuddleStore';
 
 export interface ExplorerCardRole {
   title: string | null;
@@ -82,8 +83,15 @@ const defaultSupabaseStore: ExplorerCardStoreAdapter = {
       .eq('id', explorerId)
       .maybeSingle();
 
-    if (profErr) throw new HuddleError(500, 'DB_ERROR', profErr.message);
-    if (!profile) return null;
+    if (profErr) {
+      if (isSchemaCacheMissingError(profErr)) {
+        return LocalHuddleStore.getExplorerCardBundle(explorerId);
+      }
+      throw new HuddleError(500, 'DB_ERROR', profErr.message);
+    }
+    if (!profile) {
+      return LocalHuddleStore.getExplorerCardBundle(explorerId);
+    }
 
     const [
       { data: pricesRows },
@@ -220,7 +228,9 @@ const defaultSupabaseStore: ExplorerCardStoreAdapter = {
       .select('domain_id, domains(name)')
       .eq('id', sparkId)
       .maybeSingle();
-    if (error || !data || !data.domain_id) return null;
+    if (error || !data || !data.domain_id) {
+      return LocalHuddleStore.getSparkDomain(sparkId);
+    }
     return {
       domainId: data.domain_id,
       domainName: (data.domains as any)?.name || 'Startup',

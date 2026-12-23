@@ -56,7 +56,7 @@ export const HelpedButton: React.FC<HelpedButtonProps> = ({
       const res = await tapHelped(interactionId);
       setAssistsCount(res.assistsCount);
       onUpdated?.(res.assistsCount, true);
-      toast.success(`Marked as ${HUDDLE_COPY.helped}`, {
+      toast.success(`Marked as ${HUDDLE_COPY.helped} (+1 ${HUDDLE_COPY.assist})`, {
         duration: 10000,
         action: {
           label: 'Undo',
@@ -98,6 +98,7 @@ export const HelpedButton: React.FC<HelpedButtonProps> = ({
       type="button"
       onClick={handleTap}
       disabled={busy}
+      title={`Give +1 ${HUDDLE_COPY.assist}`}
       className="inline-flex items-center gap-1.5 px-3 py-1 rounded-sm border border-[#85CED1] bg-[#85CED1]/15 hover:bg-[#85CED1]/30 text-slate-900 text-xs font-bold transition-colors disabled:opacity-50"
     >
       <HeartHandshake className="w-3.5 h-3.5 text-[#0E7C86]" />

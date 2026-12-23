@@ -12,6 +12,7 @@ import { Request, Response } from 'express';
 import { supabase } from '../config/supabase';
 import { FALLBACK_DOMAINS, findCanonicalDomain } from './DomainController';
 import { LocalV19Store, DEFAULT_FEEDBACK_TAGS } from '../services/LocalV19Store';
+import { LocalHuddleStore } from '../services/LocalHuddleStore';
 
 export class SparkController {
   /**
@@ -230,17 +231,32 @@ export class SparkController {
                 endsAt: localData.activeSprint.ends_at,
               }
               : null,
-            interactions: localData.interactions.map((it) => ({
-              id: it.id,
-              status: it.status,
-              rating: it.founder_rating,
-              founder_rating: it.founder_rating,
-              founder_response: it.founder_response || null,
-              content: it.content,
-              created_at: it.created_at,
-              explorerUsername: it.explorerUsername,
-              explorerGrade: it.explorerGrade,
-            })),
+            interactions: localData.interactions.map((it) => {
+              const seed = LocalHuddleStore.getExplorerSeed(it.explorer_id);
+              return {
+                id: it.id,
+                status: it.status,
+                rating: it.founder_rating,
+                founder_rating: it.founder_rating,
+                founder_response: it.founder_response || null,
+                content: it.content,
+                created_at: it.created_at,
+                explorerUsername: it.explorerUsername,
+                explorerGrade: it.explorerGrade,
+                explorerId: it.explorer_id,
+                interactionType: it.interaction_type || 'ORGANIC',
+                helped: Boolean(it.helped_at),
+                explorerDisplayName: seed?.display_name || it.explorerUsername,
+                role: seed
+                  ? { title: seed.role_title, company: seed.role_company, status: seed.role_status }
+                  : { title: null, company: null, status: 'NONE' },
+                assistsCount: LocalV19Store.getExplorerAssistsCount(it.explorer_id),
+                huddlesCount: seed?.huddles_count ?? 0,
+                paidHuddlesEnabled: seed?.paid_huddles_enabled ?? false,
+                freeHuddlesEnabled: seed?.free_huddles_enabled ?? true,
+                fixedPriceOnly: seed?.fixed_price_only ?? false,
+              };
+            }),
           });
           return;
         }
@@ -342,21 +358,21 @@ export class SparkController {
           explorerGrade: ep?.pioneer_grade || 'SEED',
           ...(huddlesFlag
             ? {
-                explorerId: it.explorer_id,
-                interactionType: it.interaction_type || 'ORGANIC',
-                helped: helpedInteractionIds.has(it.id),
-                explorerDisplayName: ep?.display_name || ep?.username || 'Verified Pioneer',
-                role: {
-                  title: ep?.role_title || null,
-                  company: ep?.role_company || null,
-                  status: ep?.role_status || 'NONE',
-                },
-                assistsCount: Number(ep?.assists_count || 0),
-                huddlesCount: Number(ep?.huddles_count || 0),
-                paidHuddlesEnabled: Boolean(ep?.paid_huddles_enabled),
-                freeHuddlesEnabled: Boolean(ep?.free_huddles_enabled),
-                fixedPriceOnly: Boolean(ep?.fixed_price_only),
-              }
+              explorerId: it.explorer_id,
+              interactionType: it.interaction_type || 'ORGANIC',
+              helped: helpedInteractionIds.has(it.id),
+              explorerDisplayName: ep?.display_name || ep?.username || 'Verified Pioneer',
+              role: {
+                title: ep?.role_title || null,
+                company: ep?.role_company || null,
+                status: ep?.role_status || 'NONE',
+              },
+              assistsCount: Number(ep?.assists_count || 0),
+              huddlesCount: Number(ep?.huddles_count || 0),
+              paidHuddlesEnabled: Boolean(ep?.paid_huddles_enabled),
+              freeHuddlesEnabled: Boolean(ep?.free_huddles_enabled),
+              fixedPriceOnly: Boolean(ep?.fixed_price_only),
+            }
             : {}),
         };
       });
@@ -373,6 +389,16 @@ export class SparkController {
             created_at: lit.created_at,
             explorerUsername: lit.explorerUsername,
             explorerGrade: lit.explorerGrade,
+            explorerId: lit.explorer_id,
+            interactionType: lit.interaction_type || 'ORGANIC',
+            helped: Boolean(lit.helped_at),
+            explorerDisplayName: lit.explorerUsername,
+            role: { title: null, company: null, status: 'NONE' },
+            assistsCount: LocalV19Store.getExplorerAssistsCount(lit.explorer_id),
+            huddlesCount: 0,
+            paidHuddlesEnabled: false,
+            freeHuddlesEnabled: true,
+            fixedPriceOnly: false,
           });
         }
       }

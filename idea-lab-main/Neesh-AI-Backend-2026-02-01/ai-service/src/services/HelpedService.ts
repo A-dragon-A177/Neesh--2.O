@@ -1,5 +1,6 @@
 import { supabase } from '../config/supabase';
 import { NotificationService } from './NotificationService';
+import { LocalV19Store } from './LocalV19Store';
 
 export const HELPED_UNDO_WINDOW_MS = 10 * 60 * 1000;
 
@@ -65,11 +66,17 @@ const defaultSupabaseStore: HelpedStoreAdapter = {
       p_interaction_id: interactionId,
     });
 
-    if (error) {
-      throw new HelpedError(500, 'HELPED_RPC_FAILED', error.message || 'Failed to record Helped tap');
+    const res = data as HelpedTapRpcResponse | null;
+    if (error || !res || (!res.ok && res.code === 'INTERACTION_NOT_FOUND')) {
+      const localRes = LocalV19Store.tapHelpedLocal(founderUserId, interactionId);
+      if (localRes.code !== 'INTERACTION_NOT_FOUND') {
+        return localRes;
+      }
+      if (error) {
+        throw new HelpedError(500, 'HELPED_RPC_FAILED', error.message || 'Failed to record Helped tap');
+      }
     }
 
-    const res = data as HelpedTapRpcResponse;
     if (res?.ok && res.explorerUserId) {
       try {
         const { data: userRes } = await supabase.auth.admin.getUserById(res.explorerUserId);
@@ -80,7 +87,7 @@ const defaultSupabaseStore: HelpedStoreAdapter = {
         // Best-effort email lookup; notification failure never blocks tap
       }
     }
-    return res;
+    return res as HelpedTapRpcResponse;
   },
 
   async undoHelped(founderUserId: string, interactionId: string): Promise<HelpedUndoRpcResponse> {
@@ -89,11 +96,18 @@ const defaultSupabaseStore: HelpedStoreAdapter = {
       p_interaction_id: interactionId,
     });
 
-    if (error) {
-      throw new HelpedError(500, 'HELPED_RPC_FAILED', error.message || 'Failed to undo Helped tap');
+    const res = data as HelpedUndoRpcResponse | null;
+    if (error || !res || (!res.ok && res.code === 'INTERACTION_NOT_FOUND')) {
+      const localRes = LocalV19Store.undoHelpedLocal(founderUserId, interactionId);
+      if (localRes.code !== 'INTERACTION_NOT_FOUND') {
+        return localRes;
+      }
+      if (error) {
+        throw new HelpedError(500, 'HELPED_RPC_FAILED', error.message || 'Failed to undo Helped tap');
+      }
     }
 
-    return data as HelpedUndoRpcResponse;
+    return res as HelpedUndoRpcResponse;
   },
 };
 

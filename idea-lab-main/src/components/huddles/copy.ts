@@ -1,10 +1,11 @@
 /**
- * Canonical copy constants for Assists + Huddles v2.1 (PRD §12).
+ * Canonical copy constants for Signatures + Huddles v2.1 (PRD §12).
  * Keep feature nouns here so a rename (e.g., Huddle -> Sitdown) is a one-file change.
  */
 export const HUDDLE_COPY = {
   helped: 'Helped',
-  assists: 'Assists',
+  assist: 'Signature',
+  assists: 'Signatures',
   huddle: 'Huddle',
   huddles: 'Huddles',
   closingNote: 'closing note',

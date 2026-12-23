@@ -5,6 +5,7 @@ import {
   NOTE_UNLOCK_MIN_MESSAGES,
 } from '../constants/huddlePricing';
 import { HuddleError, HuddleRow, HuddleService } from './HuddleService';
+import { LocalHuddleStore, isSchemaCacheMissingError } from './LocalHuddleStore';
 import { NotificationService } from './NotificationService';
 
 export interface HuddleMessageRow {
@@ -64,10 +65,16 @@ const defaultSupabaseStore: HuddleChatStoreAdapter = {
     });
 
     if (error) {
+      if (isSchemaCacheMissingError(error) || LocalHuddleStore.getHuddleById(huddleId)) {
+        return LocalHuddleStore.sendMessageTransactional({ huddleId, senderId, body, now });
+      }
       throw new HuddleError(500, 'DB_RPC_ERROR', error.message);
     }
 
     const res: any = data || {};
+    if (!res.ok && res.code === 'NOT_FOUND' && LocalHuddleStore.getHuddleById(huddleId)) {
+      return LocalHuddleStore.sendMessageTransactional({ huddleId, senderId, body, now });
+    }
     return {
       ok: Boolean(res.ok),
       status: Number(res.status || 500),
@@ -96,10 +103,16 @@ const defaultSupabaseStore: HuddleChatStoreAdapter = {
 
     const { data, error } = await query;
     if (error) {
+      if (isSchemaCacheMissingError(error)) {
+        return LocalHuddleStore.listMessages(huddleId, before, limit) as HuddleMessageRow[];
+      }
       throw new HuddleError(500, 'DB_ERROR', error.message);
     }
-    // Return oldest -> newest within page for natural chat rendering
-    return ((data || []) as HuddleMessageRow[]).reverse();
+    const dbMsgs = ((data || []) as HuddleMessageRow[]).reverse();
+    if (dbMsgs.length === 0 && LocalHuddleStore.getHuddleById(huddleId)) {
+      return LocalHuddleStore.listMessages(huddleId, before, limit) as HuddleMessageRow[];
+    }
+    return dbMsgs;
   },
 };
 

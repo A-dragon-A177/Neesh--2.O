@@ -238,11 +238,11 @@ export class NotificationService {
       case 'HELPED': {
         const assistsCount = data.assistsCount ?? 1;
         return {
-          subject: 'A founder tapped Helped on your comment (+1 Assist)',
+          subject: 'A founder tapped Helped on your comment (+1 Signature)',
           html: `
-            <h2>You earned +1 Assist on Neesh</h2>
+            <h2>You earned +1 Signature on Neesh</h2>
             <p>A founder marked your Spark comment as <strong>Helped</strong>.</p>
-            <p>Your total Assists: <strong>${assistsCount}</strong></p>
+            <p>Your total Signatures: <strong>${assistsCount}</strong></p>
             <p><a href="https://neesh.ai/dashboard/explorer">View Explorer Dashboard →</a></p>
           `,
         };
