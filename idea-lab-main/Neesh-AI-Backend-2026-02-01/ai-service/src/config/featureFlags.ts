@@ -8,6 +8,11 @@ export function isHuddlesEnabled(): boolean {
   return process.env.HUDDLES_ENABLED === 'true';
 }
 
+export function isLocalStoreEnabled(): boolean {
+  const nodeEnv = (process.env.NODE_ENV || '').toLowerCase();
+  return (nodeEnv === 'test' || nodeEnv === 'development') && process.env.ALLOW_LOCAL_STORE === 'true';
+}
+
 export function isProductionEnvironment(): boolean {
   return (
     process.env.NODE_ENV === 'production' ||

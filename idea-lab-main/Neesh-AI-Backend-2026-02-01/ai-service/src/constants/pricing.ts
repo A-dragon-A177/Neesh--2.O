@@ -6,8 +6,7 @@
  * 1. All internal money calculations must use integer BigInt paise.
  * 2. Never use floating-point numbers for money calculations.
  * 3. Sprint price is strictly $1/day = 100 cents ($1.00 = 100 minor units).
- * 4. Founding Explorer baseline credit is exactly ₹2,500 = 250,000 paise.
- * 5. Founding Explorer enrollment is capped at 65 platform-wide.
+ * 4. Founding Explorer enrollment is capped at 65 platform-wide (0% commission for 90 days).
  */
 
 // Sprint Pricing ($1 per day in integer cents: $1 = 100 cents)
@@ -15,14 +14,13 @@ export const SPRINT_DAY_PRICE_PAISE: bigint = 100n;
 export const SPRINT_DAY_PRICE_CENTS: bigint = 100n;
 
 // Recommended Sprint purchase duration options
-// Note: SCOUT grade cannot participate in Sprint Guarantee evaluations
+// Note: NEW and SCOUT grades cannot participate in Sprint Guarantee evaluations
 export const ALLOWED_SPRINT_DAYS: readonly number[] = [1, 3, 7, 14, 30] as const;
 
 // Platform System User ID for ledger system entries (Section W.5)
 export const PLATFORM_SYSTEM_ID = '00000000-0000-0000-0000-000000000001';
 
 // Founding Explorer Constants (Section O)
-export const FOUNDING_EXPLORER_BASELINE_PAISE: bigint = 250000n; // ₹2,500 floor check
 export const FOUNDING_EXPLORER_MAX_CAP: number = 65; // Cumulative platform-wide cap
 export const FOUNDING_EXPLORER_COMMISSION_FREE_DAYS: number = 90; // 90 days commission free
 export const SCOUT_INTERACTION_FEE_PAISE: bigint = 0n;

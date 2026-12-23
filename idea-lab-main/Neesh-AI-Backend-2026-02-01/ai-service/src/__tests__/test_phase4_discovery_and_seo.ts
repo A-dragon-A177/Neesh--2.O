@@ -238,10 +238,15 @@ async function runPhase4Tests() {
   const forFoundersContent = fs.readFileSync(forFoundersPath, 'utf8');
   assert(forFoundersContent.includes('founderOfferStack') && forFoundersContent.includes('Sprint $1/day'), 'Test 51: ForFounders.tsx contains founder offer stack featuring 7-day Sprint at $1/day ($7)');
 
-  // ForExplorers offer stack
+  // ForExplorers offer stack (Rs 2,500 baseline promise removed in v3 Stage 1)
   const forExplorersPath = path.join(frontendSrcDir, 'pages/ForExplorers.tsx');
   const forExplorersContent = fs.readFileSync(forExplorersPath, 'utf8');
-  assert(forExplorersContent.includes('explorerOfferStack') && forExplorersContent.includes('2,500'), 'Test 52: ForExplorers.tsx contains explorer offer stack featuring ₹2,500 baseline guarantee');
+  assert(
+    forExplorersContent.includes('explorerOfferStack') &&
+      forExplorersContent.includes('Commission-free 90 days') &&
+      !/2,500|2500/.test(forExplorersContent),
+    'Test 52: ForExplorers.tsx keeps Founding 90-day commission waiver without Rs 2,500 baseline promise'
+  );
 
   // Senior Fast-Track fee ceiling acknowledgment
   const seniorFastTrackPath = path.join(frontendSrcDir, 'pages/onboarding/SeniorFastTrackScreen.tsx');

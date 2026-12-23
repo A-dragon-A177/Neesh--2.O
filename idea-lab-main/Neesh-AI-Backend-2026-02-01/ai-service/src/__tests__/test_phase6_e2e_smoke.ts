@@ -19,7 +19,6 @@ import { PioneerGradeService } from '../services/PioneerGradeService';
 import {
   SPRINT_DAY_PRICE_PAISE,
   FOUNDING_EXPLORER_MAX_CAP,
-  FOUNDING_EXPLORER_BASELINE_PAISE,
   PLATFORM_SYSTEM_ID,
 } from '../constants/pricing';
 

@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { randomUUID } from 'crypto';
+import { isLocalStoreEnabled } from '../config/featureFlags';
 
 const STORE_FILE_PATH = path.resolve(__dirname, '../../.v19-local-store.json');
 
@@ -45,17 +46,14 @@ const DEFAULT_LOCAL_EXPLORERS: Record<string, LocalExplorerProfileSeed> = {
     domain_name: 'SaaS',
     role_title: 'Senior Product Manager',
     role_company: 'Freshworks',
-    role_status: 'VERIFIED',
-    pioneer_grade: 'PRO',
-    linkedin_verified: true,
-    paid_huddles_enabled: true,
+    role_status: 'SELF_REPORTED',
+    pioneer_grade: 'NEW',
+    linkedin_verified: false,
+    paid_huddles_enabled: false,
     free_huddles_enabled: true,
     fixed_price_only: false,
-    huddles_count: 6,
-    prices: [
-      { durationMinutes: 30, usualPricePaise: 49900, floorPaise: 29900 },
-      { durationMinutes: 60, usualPricePaise: 99900, floorPaise: 49900 },
-    ],
+    huddles_count: 0,
+    prices: [],
     availability: [{ weekday: 1, startMinute: 1200, endMinute: 1320 }],
   },
   'exp-test-002': {
@@ -66,17 +64,14 @@ const DEFAULT_LOCAL_EXPLORERS: Record<string, LocalExplorerProfileSeed> = {
     domain_name: 'SaaS',
     role_title: 'VP Finance Ops',
     role_company: 'Razorpay',
-    role_status: 'VERIFIED',
-    pioneer_grade: 'MASTER',
-    linkedin_verified: true,
-    paid_huddles_enabled: true,
+    role_status: 'SELF_REPORTED',
+    pioneer_grade: 'NEW',
+    linkedin_verified: false,
+    paid_huddles_enabled: false,
     free_huddles_enabled: true,
     fixed_price_only: false,
-    huddles_count: 9,
-    prices: [
-      { durationMinutes: 30, usualPricePaise: 59900, floorPaise: 29900 },
-      { durationMinutes: 60, usualPricePaise: 119900, floorPaise: 59900 },
-    ],
+    huddles_count: 0,
+    prices: [],
     availability: [{ weekday: 2, startMinute: 1200, endMinute: 1320 }],
   },
   'exp-test-003': {
@@ -88,13 +83,13 @@ const DEFAULT_LOCAL_EXPLORERS: Record<string, LocalExplorerProfileSeed> = {
     role_title: 'Growth Lead',
     role_company: 'Chargebee',
     role_status: 'SELF_REPORTED',
-    pioneer_grade: 'RISING',
-    linkedin_verified: true,
-    paid_huddles_enabled: true,
+    pioneer_grade: 'NEW',
+    linkedin_verified: false,
+    paid_huddles_enabled: false,
     free_huddles_enabled: true,
     fixed_price_only: false,
-    huddles_count: 3,
-    prices: [{ durationMinutes: 30, usualPricePaise: 39900, floorPaise: 19900 }],
+    huddles_count: 0,
+    prices: [],
     availability: [],
   },
   'exp-test-004': {
@@ -105,17 +100,14 @@ const DEFAULT_LOCAL_EXPLORERS: Record<string, LocalExplorerProfileSeed> = {
     domain_name: 'SaaS',
     role_title: 'Head of Cross-Border GTM',
     role_company: 'Stripe India',
-    role_status: 'VERIFIED',
-    pioneer_grade: 'PRO',
-    linkedin_verified: true,
-    paid_huddles_enabled: true,
+    role_status: 'SELF_REPORTED',
+    pioneer_grade: 'NEW',
+    linkedin_verified: false,
+    paid_huddles_enabled: false,
     free_huddles_enabled: true,
     fixed_price_only: false,
-    huddles_count: 4,
-    prices: [
-      { durationMinutes: 30, usualPricePaise: 79900, floorPaise: 49900 },
-      { durationMinutes: 60, usualPricePaise: 149900, floorPaise: 79900 },
-    ],
+    huddles_count: 0,
+    prices: [],
     availability: [],
   },
   'exp-test-005': {
@@ -126,22 +118,20 @@ const DEFAULT_LOCAL_EXPLORERS: Record<string, LocalExplorerProfileSeed> = {
     domain_name: 'SaaS',
     role_title: 'VP Payments Strategy',
     role_company: 'Pine Labs',
-    role_status: 'VERIFIED',
-    pioneer_grade: 'ELITE',
-    linkedin_verified: true,
-    paid_huddles_enabled: true,
+    role_status: 'SELF_REPORTED',
+    pioneer_grade: 'NEW',
+    linkedin_verified: false,
+    paid_huddles_enabled: false,
     free_huddles_enabled: true,
     fixed_price_only: true,
-    huddles_count: 11,
-    prices: [
-      { durationMinutes: 30, usualPricePaise: 150000, floorPaise: 150000 },
-      { durationMinutes: 60, usualPricePaise: 250000, floorPaise: 250000 },
-    ],
+    huddles_count: 0,
+    prices: [],
     availability: [],
   },
 };
 
 function readRawStore(): Record<string, any> {
+  if (!isLocalStoreEnabled()) return {};
   try {
     if (fs.existsSync(STORE_FILE_PATH)) {
       return JSON.parse(fs.readFileSync(STORE_FILE_PATH, 'utf8'));
@@ -153,6 +143,9 @@ function readRawStore(): Record<string, any> {
 }
 
 function writeRawStore(mutator: (raw: Record<string, any>) => void): Record<string, any> {
+  if (!isLocalStoreEnabled()) {
+    throw new Error('Local store is disabled unless ALLOW_LOCAL_STORE=true in development or test.');
+  }
   const raw = readRawStore();
   if (!Array.isArray(raw.huddles)) raw.huddles = [];
   if (!Array.isArray(raw.huddleOffers)) raw.huddleOffers = [];
@@ -166,6 +159,7 @@ function writeRawStore(mutator: (raw: Record<string, any>) => void): Record<stri
 
 export class LocalHuddleStore {
   public static getExplorerSeed(explorerId: string): LocalExplorerProfileSeed | null {
+    if (!isLocalStoreEnabled()) return null;
     if (DEFAULT_LOCAL_EXPLORERS[explorerId]) {
       return DEFAULT_LOCAL_EXPLORERS[explorerId];
     }
@@ -181,18 +175,15 @@ export class LocalHuddleStore {
       domain_id: '11111111-1111-1111-1111-111111111111',
       domain_name: 'SaaS',
       role_title: 'Domain Pioneer',
-      role_company: 'Verified Explorer',
+      role_company: 'Explorer',
       role_status: 'SELF_REPORTED',
-      pioneer_grade: interaction?.explorerGrade || 'SEED',
-      linkedin_verified: true,
-      paid_huddles_enabled: true,
+      pioneer_grade: 'NEW',
+      linkedin_verified: false,
+      paid_huddles_enabled: false,
       free_huddles_enabled: true,
       fixed_price_only: false,
       huddles_count: 0,
-      prices: [
-        { durationMinutes: 30, usualPricePaise: 49900, floorPaise: 19900 },
-        { durationMinutes: 60, usualPricePaise: 99900, floorPaise: 39900 },
-      ],
+      prices: [],
       availability: [],
     };
   }

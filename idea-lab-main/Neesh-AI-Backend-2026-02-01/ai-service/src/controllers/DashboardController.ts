@@ -12,6 +12,7 @@ import { Request, Response } from 'express';
 import { supabase } from '../config/supabase';
 import { LedgerService } from '../services/LedgerService';
 import { LocalV19Store } from '../services/LocalV19Store';
+import { isLocalStoreEnabled } from '../config/featureFlags';
 
 export class DashboardController {
   /**
@@ -52,7 +53,11 @@ export class DashboardController {
    */
   public static async getFounderDashboard(req: Request, res: Response): Promise<void> {
     try {
-      const founderId = (req as any).user?.id || req.query.founderId || '00000000-0000-0000-0000-000000000002';
+      const founderId = (req as any).user?.id;
+      if (!founderId) {
+        res.status(401).json({ error: 'Authentication required' });
+        return;
+      }
 
       // 1. Fetch Sparks (Supabase + LocalV19Store merged)
       const { data: rawSparks } = await supabase
@@ -72,17 +77,19 @@ export class DashboardController {
       }));
 
       const seenSparkIds = new Set(sparks.map((s) => s.id));
-      for (const ls of LocalV19Store.listSparks({ founderId })) {
-        if (!seenSparkIds.has(ls.id)) {
-          sparks.push({
-            id: ls.id,
-            title: ls.startup_name || ls.title,
-            pitch: ls.one_sentence_pitch,
-            state: ls.state,
-            interactionCount: ls.interaction_count || 0,
-            domain: ls.domain,
-            domainSlug: ls.domain_slug,
-          });
+      if (isLocalStoreEnabled()) {
+        for (const ls of LocalV19Store.listSparks({ founderId })) {
+          if (!seenSparkIds.has(ls.id)) {
+            sparks.push({
+              id: ls.id,
+              title: ls.startup_name || ls.title,
+              pitch: ls.one_sentence_pitch,
+              state: ls.state,
+              interactionCount: ls.interaction_count || 0,
+              domain: ls.domain,
+              domainSlug: ls.domain_slug,
+            });
+          }
         }
       }
 
@@ -95,9 +102,11 @@ export class DashboardController {
 
       const mergedRawSprints = [...(rawSprints || [])];
       const seenSprintIds = new Set(mergedRawSprints.map((s) => s.id));
-      for (const ls of LocalV19Store.listFounderSprints(founderId)) {
-        if (!seenSprintIds.has(ls.id)) {
-          mergedRawSprints.push(ls);
+      if (isLocalStoreEnabled()) {
+        for (const ls of LocalV19Store.listFounderSprints(founderId)) {
+          if (!seenSprintIds.has(ls.id)) {
+            mergedRawSprints.push(ls);
+          }
         }
       }
 
@@ -144,7 +153,11 @@ export class DashboardController {
    */
   public static async getExplorerDashboard(req: Request, res: Response): Promise<void> {
     try {
-      const userId = (req as any).user?.id || req.query.userId || '00000000-0000-0000-0000-000000000003';
+      const userId = (req as any).user?.id;
+      if (!userId) {
+        res.status(401).json({ error: 'Authentication required' });
+        return;
+      }
 
       // 1. Fetch Explorer Profile
       const { data: profile } = await supabase
@@ -154,8 +167,8 @@ export class DashboardController {
         .maybeSingle();
 
       const explorerId = profile?.id || 'exp-default';
-      const pioneerGrade = profile?.pioneer_grade || 'RISING';
-      const points = profile?.pioneer_points || 145;
+      const pioneerGrade = profile?.pioneer_grade || 'NEW';
+      const points = profile?.pioneer_points || 0;
 
       // Grade Progress calculation
       let gradeProgressPercent = 50;
@@ -188,10 +201,12 @@ export class DashboardController {
       }));
 
       const fallbackExpId = 'exp-' + String(userId).replace(/[^a-zA-Z0-9]/g, '').slice(0, 8);
-      const localInteractions = [
-        ...LocalV19Store.listExplorerInteractions(explorerId),
-        ...(fallbackExpId !== explorerId ? LocalV19Store.listExplorerInteractions(fallbackExpId) : []),
-      ];
+      const localInteractions = isLocalStoreEnabled()
+        ? [
+            ...LocalV19Store.listExplorerInteractions(explorerId),
+            ...(fallbackExpId !== explorerId ? LocalV19Store.listExplorerInteractions(fallbackExpId) : []),
+          ]
+        : [];
       const seenInteractionIds = new Set(activeInteractions.map((i) => i.id));
       for (const li of localInteractions) {
         if (seenInteractionIds.has(li.id)) continue;
@@ -268,7 +283,11 @@ export class DashboardController {
    */
   public static async getWallet(req: Request, res: Response): Promise<void> {
     try {
-      const userId = (req as any).user?.id || req.query.userId || '00000000-0000-0000-0000-000000000002';
+      const userId = (req as any).user?.id;
+      if (!userId) {
+        res.status(401).json({ error: 'Authentication required' });
+        return;
+      }
 
       // 1. Balance
       let balancePaise = 0n;

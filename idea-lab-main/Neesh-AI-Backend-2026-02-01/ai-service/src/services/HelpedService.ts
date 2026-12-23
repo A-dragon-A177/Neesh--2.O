@@ -1,4 +1,5 @@
 import { supabase } from '../config/supabase';
+import { isLocalStoreEnabled } from '../config/featureFlags';
 import { NotificationService } from './NotificationService';
 import { LocalV19Store } from './LocalV19Store';
 
@@ -68,9 +69,11 @@ const defaultSupabaseStore: HelpedStoreAdapter = {
 
     const res = data as HelpedTapRpcResponse | null;
     if (error || !res || (!res.ok && res.code === 'INTERACTION_NOT_FOUND')) {
-      const localRes = LocalV19Store.tapHelpedLocal(founderUserId, interactionId);
-      if (localRes.code !== 'INTERACTION_NOT_FOUND') {
-        return localRes;
+      if (isLocalStoreEnabled()) {
+        const localRes = LocalV19Store.tapHelpedLocal(founderUserId, interactionId);
+        if (localRes.code !== 'INTERACTION_NOT_FOUND') {
+          return localRes;
+        }
       }
       if (error) {
         throw new HelpedError(500, 'HELPED_RPC_FAILED', error.message || 'Failed to record Helped tap');
@@ -98,9 +101,11 @@ const defaultSupabaseStore: HelpedStoreAdapter = {
 
     const res = data as HelpedUndoRpcResponse | null;
     if (error || !res || (!res.ok && res.code === 'INTERACTION_NOT_FOUND')) {
-      const localRes = LocalV19Store.undoHelpedLocal(founderUserId, interactionId);
-      if (localRes.code !== 'INTERACTION_NOT_FOUND') {
-        return localRes;
+      if (isLocalStoreEnabled()) {
+        const localRes = LocalV19Store.undoHelpedLocal(founderUserId, interactionId);
+        if (localRes.code !== 'INTERACTION_NOT_FOUND') {
+          return localRes;
+        }
       }
       if (error) {
         throw new HelpedError(500, 'HELPED_RPC_FAILED', error.message || 'Failed to undo Helped tap');

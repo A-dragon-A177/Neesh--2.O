@@ -8,11 +8,10 @@ export const SPRINT_DAY_PRICE_PAISE: bigint = 100n;
 export const SPRINT_DAY_PRICE_CENTS: bigint = 100n;
 
 // Recommended Sprint purchase duration options
-// Note: SCOUT grade cannot participate in Sprint Guarantee evaluations
+// Note: NEW and SCOUT grades cannot participate in Sprint Guarantee evaluations
 export const ALLOWED_SPRINT_DAYS: readonly number[] = [1, 3, 7, 14, 30] as const;
 
 // Founding Explorer Constants
-export const FOUNDING_EXPLORER_BASELINE_PAISE: bigint = 250000n;
 export const FOUNDING_EXPLORER_MAX_CAP: number = 65;
 export const FOUNDING_EXPLORER_COMMISSION_FREE_DAYS: number = 90;
 export const SCOUT_INTERACTION_FEE_PAISE: bigint = 0n;

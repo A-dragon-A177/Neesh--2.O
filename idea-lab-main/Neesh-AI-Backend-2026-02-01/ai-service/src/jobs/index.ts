@@ -12,7 +12,6 @@ import { runSpotlightPromotionJob } from './SpotlightPromotionJob';
 import { runSparkIgnitionJob } from './SparkIgnitionJob';
 import { runSprintExpiryJob } from './SprintExpiryJob';
 import { runGuaranteeWindowCloseJob } from './GuaranteeWindowCloseJob';
-import { runFoundingExplorerBaselineJob } from './FoundingExplorerBaselineJob';
 import { runSitemapGenerationJob } from './SitemapGenerationJob';
 import { runDepthScoreJob } from './DepthScoreJob';
 import { runHuddleTimersJob, reconcileMissedHuddleOrders } from './HuddleTimersJob';
@@ -53,11 +52,6 @@ export const V19_JOB_DEFINITIONS: readonly JobDefinition[] = [
     name: 'PioneerGradeEvaluationJob',
     schedule: '0 */2 * * *', // every 2 hours (REAL in Phase 2)
     description: 'Re-evaluates WAR and advancement/demotion thresholds for Explorer grades',
-  },
-  {
-    name: 'FoundingExplorerBaselineJob',
-    schedule: '0 4 * * *', // daily 04:00
-    description: 'Credits ₹2,500 earnings baseline to qualifying Founding Explorers at Day 30',
   },
   {
     name: 'SitemapGenerationJob',
@@ -108,8 +102,6 @@ export async function executeJob(jobName: string): Promise<void> {
     await runSprintExpiryJob();
   } else if (jobName === 'GuaranteeWindowCloseJob') {
     await runGuaranteeWindowCloseJob();
-  } else if (jobName === 'FoundingExplorerBaselineJob') {
-    await runFoundingExplorerBaselineJob();
   } else if (jobName === 'SitemapGenerationJob') {
     await runSitemapGenerationJob();
   } else if (jobName === 'DepthScoreJob') {

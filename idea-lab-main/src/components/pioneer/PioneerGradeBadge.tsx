@@ -1,9 +1,10 @@
 import React from 'react';
 
-export type PioneerGrade = 'SCOUT' | 'SEED' | 'RISING' | 'PRO' | 'MASTER' | 'ELITE';
+export type PioneerGrade = 'NEW' | 'SCOUT' | 'SEED' | 'RISING' | 'PRO' | 'MASTER' | 'ELITE';
 
 // Canonical Section AA.2 Grade Color Tokens
 export const GRADE_COLORS: Record<PioneerGrade, string> = {
+  NEW: '#64748B', // neutral slate (new unpaid entry tier)
   SCOUT: '#94A3B8', // slate grey (unpaid entry tier)
   SEED: '#6B7280', // neutral grey
   RISING: '#3B82F6', // blue
@@ -16,6 +17,12 @@ export const GRADE_COLOR_TOKENS: Record<
   string,
   { bg: string; text: string; border: string; label: string }
 > = {
+  NEW: {
+    bg: 'rgba(100, 116, 139, 0.1)',
+    text: '#475569',
+    border: 'rgba(100, 116, 139, 0.3)',
+    label: 'New Explorer',
+  },
   SCOUT: {
     bg: 'rgba(148, 163, 184, 0.1)',
     text: '#94A3B8',

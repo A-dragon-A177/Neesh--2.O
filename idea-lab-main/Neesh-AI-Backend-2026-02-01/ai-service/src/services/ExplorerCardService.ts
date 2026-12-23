@@ -1,5 +1,5 @@
 import { supabase } from '../config/supabase';
-import { isHuddlesEnabled } from '../config/featureFlags';
+import { isHuddlesEnabled, isLocalStoreEnabled } from '../config/featureFlags';
 import { ExplorerCardCache } from './ExplorerCardCache';
 import { HuddleError } from './HuddleService';
 import { LocalHuddleStore, isSchemaCacheMissingError } from './LocalHuddleStore';
@@ -84,13 +84,13 @@ const defaultSupabaseStore: ExplorerCardStoreAdapter = {
       .maybeSingle();
 
     if (profErr) {
-      if (isSchemaCacheMissingError(profErr)) {
+      if (isLocalStoreEnabled() && isSchemaCacheMissingError(profErr)) {
         return LocalHuddleStore.getExplorerCardBundle(explorerId);
       }
       throw new HuddleError(500, 'DB_ERROR', profErr.message);
     }
     if (!profile) {
-      return LocalHuddleStore.getExplorerCardBundle(explorerId);
+      return isLocalStoreEnabled() ? LocalHuddleStore.getExplorerCardBundle(explorerId) : null;
     }
 
     const [
@@ -229,7 +229,7 @@ const defaultSupabaseStore: ExplorerCardStoreAdapter = {
       .eq('id', sparkId)
       .maybeSingle();
     if (error || !data || !data.domain_id) {
-      return LocalHuddleStore.getSparkDomain(sparkId);
+      return isLocalStoreEnabled() ? LocalHuddleStore.getSparkDomain(sparkId) : null;
     }
     return {
       domainId: data.domain_id,

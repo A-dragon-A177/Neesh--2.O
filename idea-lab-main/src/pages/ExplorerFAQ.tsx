@@ -119,7 +119,7 @@ export const ExplorerFAQ: React.FC = () => {
           <div className="bg-white border border-slate-200 hover:border-[#85CED1] rounded-sm p-6 shadow-sm transition-colors">
             <h2 className="text-lg font-extrabold text-slate-950 mb-2">What is the Founding Explorer benefit?</h2>
             <p className="text-slate-600 text-sm leading-relaxed">
-              The first 65 Explorers platform-wide receive 0% commission for their first 90 days, retaining 100% of all founder fees. Furthermore, Neesh guarantees a ₹2,500 earnings baseline at Day 30: if you complete your commitments and earn less than ₹2,500, we credit the shortfall.
+              The first 65 Explorers platform-wide receive the Founding Explorer badge and 0% commission for their first 90 days, retaining 100% of their eligible interaction and Huddle fees.
             </p>
           </div>
         </div>

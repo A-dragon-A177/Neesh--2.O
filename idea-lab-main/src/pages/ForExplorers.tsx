@@ -43,8 +43,8 @@ export const ForExplorers: React.FC = () => {
       description: "The first 65 verified Explorers pay 0% platform commission on all earnings for 90 days.",
     },
     {
-      title: "₹2,500 earnings baseline (Founding Explorer)",
-      description: "If your Day 30 earnings shortfall is below ₹2,500, Neesh automatically credits the difference.",
+      title: "Founding Explorer badge & free Huddles",
+      description: "Build verifiable domain proof with Signatures and Huddles while keeping your Founding Explorer status.",
     },
     {
       title: "Permanent Pioneer profile (public, SEO-indexed)",

@@ -1,5 +1,5 @@
 import { supabase } from '../config/supabase';
-import { isHuddlesEnabled } from '../config/featureFlags';
+import { isHuddlesEnabled, isLocalStoreEnabled } from '../config/featureFlags';
 import {
   NOTE_AUTO_ACCEPT_HOURS,
   NOTE_UNLOCK_MIN_MESSAGES,
@@ -65,14 +65,14 @@ const defaultSupabaseStore: HuddleChatStoreAdapter = {
     });
 
     if (error) {
-      if (isSchemaCacheMissingError(error) || LocalHuddleStore.getHuddleById(huddleId)) {
+      if (isLocalStoreEnabled() && (isSchemaCacheMissingError(error) || LocalHuddleStore.getHuddleById(huddleId))) {
         return LocalHuddleStore.sendMessageTransactional({ huddleId, senderId, body, now });
       }
       throw new HuddleError(500, 'DB_RPC_ERROR', error.message);
     }
 
     const res: any = data || {};
-    if (!res.ok && res.code === 'NOT_FOUND' && LocalHuddleStore.getHuddleById(huddleId)) {
+    if (!res.ok && res.code === 'NOT_FOUND' && isLocalStoreEnabled() && LocalHuddleStore.getHuddleById(huddleId)) {
       return LocalHuddleStore.sendMessageTransactional({ huddleId, senderId, body, now });
     }
     return {
@@ -103,13 +103,13 @@ const defaultSupabaseStore: HuddleChatStoreAdapter = {
 
     const { data, error } = await query;
     if (error) {
-      if (isSchemaCacheMissingError(error)) {
+      if (isLocalStoreEnabled() && isSchemaCacheMissingError(error)) {
         return LocalHuddleStore.listMessages(huddleId, before, limit) as HuddleMessageRow[];
       }
       throw new HuddleError(500, 'DB_ERROR', error.message);
     }
     const dbMsgs = ((data || []) as HuddleMessageRow[]).reverse();
-    if (dbMsgs.length === 0 && LocalHuddleStore.getHuddleById(huddleId)) {
+    if (dbMsgs.length === 0 && isLocalStoreEnabled() && LocalHuddleStore.getHuddleById(huddleId)) {
       return LocalHuddleStore.listMessages(huddleId, before, limit) as HuddleMessageRow[];
     }
     return dbMsgs;

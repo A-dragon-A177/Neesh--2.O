@@ -12,6 +12,7 @@ import {
   FOUNDING_EXPLORER_MAX_CAP,
 } from '../constants/pricing';
 import { PioneerGradeService, PioneerGrade } from '../services/PioneerGradeService';
+import { canCharge } from '../constants/gradeRules';
 import { ExplorerService, LinkedInRole } from '../services/ExplorerService';
 import { LedgerService } from '../services/LedgerService';
 
@@ -42,8 +43,9 @@ async function runV20ScoutTests() {
       scoutFee.minPaise === 0n &&
       scoutFee.maxPaise === 0n &&
       SCOUT_INTERACTION_FEE_PAISE === 0n &&
-      PioneerGradeService.isPaidGrade('SCOUT') === false &&
-      PioneerGradeService.isPaidGrade('SEED') === true,
+      canCharge('NEW') === false &&
+      canCharge('SCOUT') === false &&
+      canCharge('SEED') === true,
     'Test 1: New explorer starts at SCOUT grade (pioneer_grade === "SCOUT", fee 0)'
   );
 

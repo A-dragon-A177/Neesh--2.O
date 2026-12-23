@@ -13,6 +13,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import { supabase } from '../config/supabase';
 import { PLATFORM_SYSTEM_ID } from '../constants/pricing';
+import { canCharge } from '../constants/gradeRules';
 import { CashfreeService } from './CashfreeService';
 import { CommissionService } from './CommissionService';
 import { LedgerService } from './LedgerService';
@@ -60,13 +61,18 @@ export class DirectRequestService {
       throw new Error('Explorer profile is not active for direct requests');
     }
 
-    // V20: Direct Requests cannot be sent to SCOUT-grade Explorers
-    if (explorer.pioneer_grade === 'SCOUT') {
-      throw new Error('SCOUT_GRADE_INELIGIBLE: Direct Requests cannot be sent to Scout-grade Explorers. The Explorer must reach Seed grade first.');
+    // Direct Requests are only allowed for charge-eligible grades (SEED, RISING, PRO)
+    if (!canCharge(explorer.pioneer_grade)) {
+      throw new Error(
+        `CHARGE_INELIGIBLE: Direct Requests cannot be sent to ${explorer.pioneer_grade || 'NEW'}-grade Explorers. The Explorer must reach Seed grade first.`
+      );
     }
 
-    // Lock fee to fee_min_paise (or fallback to standard SEED 10000n)
-    const feePaise = explorer.fee_min_paise ? BigInt(explorer.fee_min_paise) : 10000n;
+    // Lock fee to explorer's explicit positive fee_min_paise (no silent fallback)
+    if (!explorer.fee_min_paise) {
+      throw new Error('Explorer fee must be set and strictly positive');
+    }
+    const feePaise = BigInt(explorer.fee_min_paise);
     if (feePaise <= 0n) {
       throw new Error('Explorer fee must be strictly positive');
     }

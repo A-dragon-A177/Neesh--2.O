@@ -14,6 +14,7 @@
  */
 
 import { supabase } from '../config/supabase';
+import { canCharge } from '../constants/gradeRules';
 import { NotificationService } from './NotificationService';
 import { DirectRequestService } from './DirectRequestService';
 import { LedgerService } from './LedgerService';
@@ -73,10 +74,9 @@ export class InteractionService {
       throw new Error('Self-interaction forbidden: Founder cannot submit an explorer interaction on their own idea');
     }
 
-    // V20: Fee calibration by Pioneer Grade
-    // Scout grade interactions have fee_paise = 0 — completely free, no payment, no escrow, no ledger entries
-    const isScoutGrade = explorer.pioneer_grade === 'SCOUT';
-    const effectiveFeePaise = isScoutGrade ? 0n : (input.requestedFeePaise || 0n);
+    // Fee eligibility by grade: NEW, SCOUT, and non-chargeable grades are always free (0n)
+    const isChargeEligible = canCharge(explorer.pioneer_grade);
+    const effectiveFeePaise = isChargeEligible ? (input.requestedFeePaise || 0n) : 0n;
 
     // 3. Domain match check
     let targetDomain: string | null = null;
@@ -336,11 +336,11 @@ export class InteractionService {
         .maybeSingle();
 
       const grade = explorer?.pioneer_grade;
-      // V20: SCOUT interactions do NOT count as Pioneer-grade interactions for Sprint Guarantee evaluation
-      if (!grade || grade === 'SCOUT') {
+      // Only charge-eligible Rising/Pro Explorers count for Sprint Guarantee evaluation
+      if (!canCharge(grade)) {
         return;
       }
-      const isRisingOrHigher = ['RISING', 'PRO', 'MASTER', 'ELITE'].includes(grade || '');
+      const isRisingOrHigher = ['RISING', 'PRO'].includes(grade || '');
 
       if (!isRisingOrHigher) {
         return; // Seed grade does not count towards 3+ Pioneer guarantee threshold

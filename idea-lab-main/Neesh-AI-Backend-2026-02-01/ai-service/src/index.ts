@@ -421,6 +421,7 @@ const FALLBACK_SPOTLIGHT_PITCHES = [
 ];
 
 import { LocalV19Store } from './services/LocalV19Store';
+import { isLocalStoreEnabled } from './config/featureFlags';
 
 app.get('/api/public/pitches', async (req, res) => {
     try {
@@ -434,6 +435,17 @@ app.get('/api/public/pitches', async (req, res) => {
             supabase.from('users').select('id, name, profile_image_url'),
             supabase.from('sparks').select('id, founder_id, domain_id, startup_name, one_sentence_pitch, problem_solving, current_traction, biggest_unknown, state, created_at, domains (name, slug)').order('created_at', { ascending: false }),
         ]);
+
+        const dbError =
+            promotionsRes.error ||
+            blogsRes.error ||
+            projectsRes.error ||
+            usersRes.error ||
+            dbSparksRes.error;
+        if (dbError && !isLocalStoreEnabled()) {
+            console.error('[PitchController] database error fetching pitches:', dbError);
+            return res.status(500).json({ error: dbError.message || 'Failed to fetch pitches' });
+        }
 
         const promotions: any[] = promotionsRes.data || [];
         const blogs: any[] = blogsRes.data || [];
@@ -495,10 +507,12 @@ app.get('/api/public/pitches', async (req, res) => {
                 _isSpotlight: s.state === 'SPOTLIGHT',
             });
         }
-        for (const lr of LocalV19Store.listSpotlightReels()) {
+        if (isLocalStoreEnabled()) {
+          for (const lr of LocalV19Store.listSpotlightReels()) {
             if (seenIds.has(lr.projectId)) continue;
             seenIds.add(lr.projectId);
             sparkReels.push({ ...lr, _isSpotlight: lr.authorName === 'Spotlight Founder' });
+          }
         }
         sparkReels.sort((a, b) => (b._isSpotlight ? 1 : 0) - (a._isSpotlight ? 1 : 0));
         for (const sr of sparkReels) {
@@ -528,13 +542,19 @@ app.get('/api/public/pitches', async (req, res) => {
         }
 
         if (items.length === 0) {
-            return res.json(FALLBACK_SPOTLIGHT_PITCHES.slice(offset, offset + limit));
+            if (isLocalStoreEnabled()) {
+                return res.json(FALLBACK_SPOTLIGHT_PITCHES.slice(offset, offset + limit));
+            }
+            return res.json([]);
         }
 
         return res.json(items.slice(offset, offset + limit));
     } catch (error) {
         console.error('[PitchController] error fetching pitches:', error);
-        return res.json(FALLBACK_SPOTLIGHT_PITCHES);
+        if (isLocalStoreEnabled()) {
+            return res.json(FALLBACK_SPOTLIGHT_PITCHES);
+        }
+        return res.status(500).json({ error: 'Failed to fetch pitches' });
     }
 });
 

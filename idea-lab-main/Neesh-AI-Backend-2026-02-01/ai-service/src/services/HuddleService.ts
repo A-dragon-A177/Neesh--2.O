@@ -1,4 +1,5 @@
 import { supabase } from '../config/supabase';
+import { isLocalStoreEnabled } from '../config/featureFlags';
 import { LocalHuddleStore, isSchemaCacheMissingError } from './LocalHuddleStore';
 
 export type HuddleState =
@@ -174,12 +175,12 @@ const defaultSupabaseStore: HuddleStateStoreAdapter = {
       .maybeSingle();
 
     if (error) {
-      if (isSchemaCacheMissingError(error)) {
+      if (isLocalStoreEnabled() && isSchemaCacheMissingError(error)) {
         return LocalHuddleStore.getHuddleById(huddleId) as HuddleRow | null;
       }
       throw new HuddleError(500, 'DB_ERROR', error.message);
     }
-    return (data as HuddleRow | null) || (LocalHuddleStore.getHuddleById(huddleId) as HuddleRow | null);
+    return (data as HuddleRow | null) || (isLocalStoreEnabled() ? (LocalHuddleStore.getHuddleById(huddleId) as HuddleRow | null) : null);
   },
 
   async compareAndSwapState({
@@ -206,7 +207,7 @@ const defaultSupabaseStore: HuddleStateStoreAdapter = {
       .maybeSingle();
 
     if (error) {
-      if (isSchemaCacheMissingError(error)) {
+      if (isLocalStoreEnabled() && isSchemaCacheMissingError(error)) {
         return LocalHuddleStore.compareAndSwapState({
           huddleId,
           fromState,
@@ -219,13 +220,15 @@ const defaultSupabaseStore: HuddleStateStoreAdapter = {
     }
     return (
       (data as HuddleRow | null) ||
-      (LocalHuddleStore.compareAndSwapState({
-        huddleId,
-        fromState,
-        toState,
-        expectedVersion,
-        patch,
-      }) as HuddleRow | null)
+      (isLocalStoreEnabled()
+        ? (LocalHuddleStore.compareAndSwapState({
+            huddleId,
+            fromState,
+            toState,
+            expectedVersion,
+            patch,
+          }) as HuddleRow | null)
+        : null)
     );
   },
 
@@ -239,7 +242,7 @@ const defaultSupabaseStore: HuddleStateStoreAdapter = {
     });
 
     if (error) {
-      if (isSchemaCacheMissingError(error)) {
+      if (isLocalStoreEnabled() && isSchemaCacheMissingError(error)) {
         LocalHuddleStore.insertEvent(event);
         return;
       }
@@ -255,12 +258,12 @@ const defaultSupabaseStore: HuddleStateStoreAdapter = {
       .maybeSingle();
 
     if (error) {
-      if (isSchemaCacheMissingError(error)) {
+      if (isLocalStoreEnabled() && isSchemaCacheMissingError(error)) {
         return LocalHuddleStore.getExplorerUserId(explorerId);
       }
       throw new HuddleError(500, 'DB_ERROR', error.message);
     }
-    return data?.user_id || LocalHuddleStore.getExplorerUserId(explorerId);
+    return data?.user_id || (isLocalStoreEnabled() ? LocalHuddleStore.getExplorerUserId(explorerId) : null);
   },
 
   async getUserEmail(userId: string): Promise<string | null> {

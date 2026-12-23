@@ -12,8 +12,6 @@
 
 import { supabase } from '../config/supabase';
 import { PioneerGradeService, PioneerGrade } from '../services/PioneerGradeService';
-import { GRADE_FEE_RANGES } from '../constants/pricing';
-import { NotificationService } from '../services/NotificationService';
 
 export async function runPioneerGradeEvaluationJob(): Promise<void> {
   const startTime = Date.now();
@@ -56,6 +54,21 @@ export async function runPioneerGradeEvaluationJob(): Promise<void> {
 
     const ninetyDaysAgoIso = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000).toISOString();
 
+    const founderCreatedAtCache = new Map<string, string | undefined>();
+    const resolveFounderCreatedAt = async (founderId: string): Promise<string | undefined> => {
+      if (!founderId) return undefined;
+      if (founderCreatedAtCache.has(founderId)) return founderCreatedAtCache.get(founderId);
+      try {
+        const { data } = await supabase.auth.admin.getUserById(founderId);
+        const createdAt = data?.user?.created_at || undefined;
+        founderCreatedAtCache.set(founderId, createdAt);
+        return createdAt;
+      } catch {
+        founderCreatedAtCache.set(founderId, undefined);
+        return undefined;
+      }
+    };
+
     for (const profile of profiles) {
       // 3. Fetch qualifying interactions for this explorer
       const { data: interactions } = await supabase
@@ -68,15 +81,16 @@ export async function runPioneerGradeEvaluationJob(): Promise<void> {
         continue;
       }
 
-      // Format for WAR calculation
-      const scoringItems = interactions.map((i: any) => ({
-        id: i.id,
-        state: i.state,
-        founder_rating: i.founder_rating,
-        // In real execution, founder account age is checked; default to now if missing
-        founder_account_created_at: i.created_at,
-        is_auto_completed: i.founder_rating === null || i.founder_rating === undefined,
-      }));
+      // Format for WAR calculation using actual founder account created_at (never review created_at)
+      const scoringItems = await Promise.all(
+        interactions.map(async (i: any) => ({
+          id: i.id,
+          state: i.state,
+          founder_rating: i.founder_rating,
+          founder_account_created_at: await resolveFounderCreatedAt(i.founder_id),
+          is_auto_completed: i.founder_rating === null || i.founder_rating === undefined,
+        }))
+      );
 
       const warResult = PioneerGradeService.computeWARAndPoints(scoringItems, now);
 
@@ -97,12 +111,11 @@ export async function runPioneerGradeEvaluationJob(): Promise<void> {
         linkedinVerified: Boolean(profile.linkedin_verified),
         linkedinVerifiedAt: profile.linkedin_verified_at,
         linkedinTenureMonths: profile.linkedin_tenure_months || 0,
-        seniorFastTrackCompleted: Boolean(profile.senior_fast_track),
         spikeFlagged,
         nowDate: now,
       });
 
-      // 6. Apply updates
+      // 6. Apply metric updates only (no grade or fee mutations until Stage 3)
       const updates: any = {
         pioneer_points: warResult.pioneerPoints,
         avg_founder_rating: warResult.war,
@@ -110,56 +123,20 @@ export async function runPioneerGradeEvaluationJob(): Promise<void> {
         updated_at: now.toISOString(),
       };
 
-      if (evalResult.qualifies && evalResult.targetGrade !== profile.pioneer_grade) {
-        if (evalResult.requiresAdmin) {
-          // Log to audit log queue for admin approval (Master -> Elite)
-          await supabase.from('security_audit_log').insert({
-            event_type: 'grade_advancement_queue',
-            reason: `Explorer ${profile.username} qualifies for ELITE: WAR ${evalResult.war}, N ${evalResult.n}`,
-            metadata: {
-              explorer_id: profile.id,
-              from_grade: profile.pioneer_grade,
-              to_grade: 'ELITE',
-              war: evalResult.war,
-              n: evalResult.n,
-            },
-          });
-          console.log(`[PioneerGradeJob] Explorer ${profile.username} queued for Admin ELITE approval`);
-        } else {
-          // Auto advance
-          const newFee = GRADE_FEE_RANGES[evalResult.targetGrade];
-          updates.pioneer_grade = evalResult.targetGrade;
-          if (newFee) {
-            updates.fee_min_paise = newFee.minPaise.toString();
-            updates.fee_max_paise = newFee.maxPaise.toString();
-          }
-
-          const advancementReason =
-            profile.pioneer_grade === 'SCOUT' && evalResult.targetGrade === 'SEED'
-              ? 'SCOUT_GRADUATION'
-              : 'AUTO_EVALUATION';
-
-          await supabase.from('pioneer_grade_history').insert({
+      // Stage 1: Admin queue entry fires only for NEW -> SCOUT candidacy (never mutates grades/fees)
+      if (evalResult.qualifies && profile.pioneer_grade === 'NEW' && evalResult.targetGrade === 'SCOUT') {
+        await supabase.from('security_audit_log').insert({
+          event_type: 'grade_advancement_queue',
+          reason: `Explorer ${profile.username} qualifies for ${evalResult.targetGrade}: WAR ${evalResult.war}, N ${evalResult.n}`,
+          metadata: {
             explorer_id: profile.id,
             from_grade: profile.pioneer_grade,
             to_grade: evalResult.targetGrade,
-            reason: advancementReason,
-            pioneer_points_at_change: warResult.pioneerPoints,
-          });
-
-          console.log(`[PioneerGradeJob] Explorer ${profile.username} auto-advanced from ${profile.pioneer_grade} to ${evalResult.targetGrade}`);
-
-          // Non-blocking PIONEER_GRADE_UPGRADED notification
-          try {
-            NotificationService.send({
-              type: 'PIONEER_GRADE_UPGRADED',
-              data: {
-                newGrade: evalResult.targetGrade,
-                feeRange: newFee ? `₹${Number(newFee.minPaise)/100} – ₹${Number(newFee.maxPaise)/100}` : 'Standard',
-              },
-            }).catch(() => {});
-          } catch (e) {}
-        }
+            war: evalResult.war,
+            n: evalResult.n,
+          },
+        });
+        console.log(`[PioneerGradeJob] Explorer ${profile.username} queued for Admin ${evalResult.targetGrade} review`);
       }
 
       await supabase.from('explorer_profiles').update(updates).eq('id', profile.id);

@@ -7,6 +7,7 @@ import { Request, Response } from 'express';
 import { supabase } from '../config/supabase';
 import { InteractionService } from '../services/InteractionService';
 import { LocalV19Store } from '../services/LocalV19Store';
+import { isLocalStoreEnabled } from '../config/featureFlags';
 
 export class InteractionController {
   /**
@@ -36,7 +37,11 @@ export class InteractionController {
       } catch (e) {}
 
       if (!explorerId) {
-        // Fallback for dev / unmigrated database
+        if (!isLocalStoreEnabled()) {
+          res.status(403).json({ error: 'Explorer profile required to submit feedback.' });
+          return;
+        }
+        // Fallback only when ALLOW_LOCAL_STORE=true in dev/test
         explorerId = 'exp-' + userId.replace(/[^a-zA-Z0-9]/g, '').slice(0, 8);
       }
 
@@ -76,8 +81,8 @@ export class InteractionController {
           msg.includes('Duplicate') ||
           msg.includes('Domain mismatch');
 
-        if (isHardBusinessError) {
-          res.status(400).json({ error: msg });
+        if (isHardBusinessError || !isLocalStoreEnabled()) {
+          res.status(isHardBusinessError ? 400 : 500).json({ error: msg || 'Failed to save interaction' });
           return;
         }
 
@@ -98,8 +103,7 @@ export class InteractionController {
         });
       }
 
-      // Mirror in LocalV19Store too if DB succeeded so all endpoints stay synchronized
-      if (!usedLocalFallback && sparkId) {
+      if (!usedLocalFallback && sparkId && isLocalStoreEnabled()) {
         LocalV19Store.addInteraction({
           sparkId,
           spotlightId,
@@ -114,7 +118,7 @@ export class InteractionController {
         });
       }
 
-      const updatedSpark = sparkId ? LocalV19Store.getSparkById(sparkId).spark : null;
+      const updatedSpark = sparkId && isLocalStoreEnabled() ? LocalV19Store.getSparkById(sparkId).spark : null;
 
       res.status(201).json({
         success: true,
@@ -160,6 +164,7 @@ export class InteractionController {
       try {
         updated = await InteractionService.respondToInteraction(id, founderId, responseContent);
       } catch (svcErr: any) {
+        if (!isLocalStoreEnabled()) throw svcErr;
         updated = LocalV19Store.respondToInteraction(id, founderId, responseContent);
         if (!updated) throw svcErr;
       }
@@ -200,6 +205,7 @@ export class InteractionController {
       try {
         updated = await InteractionService.rateInteraction(id, founderId, ratingInt);
       } catch (svcErr: any) {
+        if (!isLocalStoreEnabled()) throw svcErr;
         updated = LocalV19Store.rateInteraction(id, founderId, ratingInt);
         if (!updated) throw svcErr;
       }

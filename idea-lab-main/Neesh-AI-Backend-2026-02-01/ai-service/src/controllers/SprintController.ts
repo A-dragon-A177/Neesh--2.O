@@ -11,6 +11,7 @@ import { CashfreeService } from '../services/CashfreeService';
 import { NotificationService } from '../services/NotificationService';
 import { LedgerService } from '../services/LedgerService';
 import { LocalV19Store } from '../services/LocalV19Store';
+import { isLocalStoreEnabled } from '../config/featureFlags';
 
 export class SprintController {
   /**
@@ -59,7 +60,7 @@ export class SprintController {
       if (!spotlightError && spotlight) {
         resolvedSpotlight = spotlight;
         resolvedSparkId = spotlight.spark_id;
-      } else {
+      } else if (isLocalStoreEnabled()) {
         // Also support starting a Sprint directly from a Spark ID or LocalV19Store
         const localResolved = LocalV19Store.resolveSpotlightOrSpark(spotlightId);
         if (localResolved.spotlight) {
@@ -69,7 +70,7 @@ export class SprintController {
       }
 
       if (!resolvedSpotlight) {
-        res.status(404).json({ error: 'Spotlight not found' });
+        res.status(spotlightError ? 500 : 404).json({ error: spotlightError?.message || 'Spotlight not found' });
         return;
       }
 
@@ -78,7 +79,7 @@ export class SprintController {
         return;
       }
 
-      const useLocalStoreFallback = Boolean(spotlightError || !spotlight);
+      const useLocalStoreFallback = isLocalStoreEnabled() && Boolean(spotlightError || !spotlight);
       const effectiveSpotlightId = resolvedSpotlight.id;
 
       // 3. Check existing active/pending sprint sessions (DB or LocalV19Store)
@@ -352,12 +353,12 @@ export class SprintController {
         .eq('id', id)
         .maybeSingle();
 
-      if (error || !session) {
+      if ((error || !session) && isLocalStoreEnabled()) {
         session = LocalV19Store.getSprintById(id) as any;
       }
 
       if (!session) {
-        res.status(404).json({ error: 'Sprint session not found' });
+        res.status(error ? 500 : 404).json({ error: error?.message || 'Sprint session not found' });
         return;
       }
 
@@ -484,12 +485,12 @@ export class SprintController {
         .eq('id', id)
         .maybeSingle();
 
-      if (error || !session) {
+      if ((error || !session) && isLocalStoreEnabled()) {
         session = LocalV19Store.getSprintById(id) as any;
       }
 
       if (!session) {
-        res.status(404).json({ error: 'Sprint session not found' });
+        res.status(error ? 500 : 404).json({ error: error?.message || 'Sprint session not found' });
         return;
       }
 

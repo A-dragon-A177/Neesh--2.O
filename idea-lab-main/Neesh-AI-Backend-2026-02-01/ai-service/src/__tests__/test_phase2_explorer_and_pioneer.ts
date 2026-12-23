@@ -7,7 +7,6 @@ import 'dotenv/config';
 import fs from 'fs';
 import path from 'path';
 import {
-  FOUNDING_EXPLORER_BASELINE_PAISE,
   FOUNDING_EXPLORER_MAX_CAP,
   GRADE_FEE_RANGES,
 } from '../constants/pricing';
@@ -36,12 +35,6 @@ async function runPhase2Tests() {
 
   // ── SUITE 1: CONSTANTS & PRICING CONVENTIONS ─────────────────────────────
   console.log('--- Suite 1: Constants & Grade Fee Ranges ---');
-  assert(
-    FOUNDING_EXPLORER_BASELINE_PAISE === 250000n,
-    'Founding Explorer baseline credit constant is 250,000 paise (₹2,500)',
-    `Expected 250000n, got ${FOUNDING_EXPLORER_BASELINE_PAISE}`
-  );
-
   assert(
     FOUNDING_EXPLORER_MAX_CAP === 65,
     'Founding Explorer cap is exactly 65 cumulative platform-wide'
@@ -257,19 +250,18 @@ async function runPhase2Tests() {
     'Grade MASTER boundary: N=25, WAR=4.30, re-verified <365d -> qualifies'
   );
 
-  // ELITE boundary: N >= 50, WAR >= 4.50, >=10 Master interactions -> Admin required
+  // ELITE boundary: N >= 50, WAR >= 4.50 -> Admin required
   const elitePass = PioneerGradeService.evaluateAdvancement({
     currentGrade: 'MASTER',
     war: 4.50,
     n: 50,
     linkedinVerified: true,
     linkedinVerifiedAt: new Date(now.getTime() - 50 * 24 * 60 * 60 * 1000),
-    masterFounderInteractionsCount: 10,
     spikeFlagged: false,
   });
   assert(
     elitePass.qualifies && elitePass.targetGrade === 'ELITE' && elitePass.requiresAdmin === true,
-    'Grade ELITE boundary: N=50, WAR=4.50, 10 Master interactions -> qualifies with Admin requirement'
+    'Grade ELITE boundary: N=50, WAR=4.50 -> qualifies with Admin requirement'
   );
 
   // ── SUITE 6: SENIOR FAST-TRACK TENURE PARSING ────────────────────────────

@@ -8,6 +8,7 @@ import fs from 'fs';
 import path from 'path';
 import { randomUUID } from 'crypto';
 import { findCanonicalDomain, FALLBACK_DOMAINS } from '../controllers/DomainController';
+import { isLocalStoreEnabled } from '../config/featureFlags';
 
 export const DEFAULT_FEEDBACK_TAGS = [
   'Market Feasibility',
@@ -211,6 +212,9 @@ function buildSeedData(): StoreShape {
 }
 
 function readStore(): StoreShape {
+  if (!isLocalStoreEnabled()) {
+    return { sparks: [], spotlights: [], sprintSessions: [], interactions: [], assistsCounts: {} };
+  }
   try {
     if (fs.existsSync(STORE_FILE_PATH)) {
       const raw = fs.readFileSync(STORE_FILE_PATH, 'utf8');
@@ -233,6 +237,9 @@ function readStore(): StoreShape {
 }
 
 function writeStore(data: StoreShape): void {
+  if (!isLocalStoreEnabled()) {
+    throw new Error('Local store is disabled unless ALLOW_LOCAL_STORE=true in development or test.');
+  }
   try {
     fs.writeFileSync(STORE_FILE_PATH, JSON.stringify(data, null, 2), 'utf8');
   } catch (err) {

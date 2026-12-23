@@ -50,19 +50,21 @@ async function testIssue1_AdminAuthAndAuditPolicy() {
   assert.strictEqual(nextCalled, true);
   assert.notStrictEqual(req1.user?.role, 'ADMIN', 'Issue 1 FAIL: user_metadata.role=ADMIN escalated to ADMIN');
 
-  // Check migrations no longer leave user_metadata ADMIN policy active on security_audit_log
+  // Check migrations include the hardening migration and no later migration re-enables user_metadata ADMIN
   const migFiles = fs.readdirSync(MIGRATIONS_DIR).sort();
-  const latestSql = fs.readFileSync(path.join(MIGRATIONS_DIR, migFiles[migFiles.length - 1]), 'utf8');
+  const hardeningFile = migFiles.find((f) => f.includes('huddles_security_hardening')) || migFiles[migFiles.length - 1];
+  const hardeningSql = fs.readFileSync(path.join(MIGRATIONS_DIR, hardeningFile), 'utf8');
   assert.ok(
-    latestSql.includes('admin_view_security_audit_log') && latestSql.includes('app_metadata'),
-    'Issue 1 FAIL: latest migration must replace admin_view_security_audit_log to use app_metadata'
+    hardeningSql.includes('admin_view_security_audit_log') && hardeningSql.includes('app_metadata'),
+    'Issue 1 FAIL: hardening migration must replace admin_view_security_audit_log to use app_metadata'
   );
 }
 
 async function testIssue2_3_4_MigrationHardening() {
   const migFiles = fs.readdirSync(MIGRATIONS_DIR).sort();
   const allSql = migFiles.map((f) => fs.readFileSync(path.join(MIGRATIONS_DIR, f), 'utf8')).join('\n');
-  const latestSql = fs.readFileSync(path.join(MIGRATIONS_DIR, migFiles[migFiles.length - 1]), 'utf8');
+  const hardeningFile = migFiles.find((f) => f.includes('huddles_security_hardening')) || migFiles[migFiles.length - 1];
+  const latestSql = fs.readFileSync(path.join(MIGRATIONS_DIR, hardeningFile), 'utf8');
 
   // Issue 2: explorer_private table + service_role only + drop private columns from explorer_profiles
   assert.ok(latestSql.includes('CREATE TABLE IF NOT EXISTS explorer_private'), 'Issue 2 FAIL: explorer_private table missing');

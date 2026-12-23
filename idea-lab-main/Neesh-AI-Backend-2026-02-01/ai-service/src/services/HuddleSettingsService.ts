@@ -684,7 +684,7 @@ export class HuddleSettingsService {
   public static async updateRole(
     userId: string,
     input: { title?: string; company?: string }
-  ): Promise<{ title: string; company: string; status: 'SELF_REPORTED' }> {
+  ): Promise<{ title: string; company: string; status: 'SELF_REPORTED' | 'VERIFIED' | 'NONE' }> {
     const profile = await this.requireExplorer(userId);
     const title = (input?.title || '').trim();
     const company = (input?.company || '').trim();
@@ -696,23 +696,32 @@ export class HuddleSettingsService {
       throw new HuddleSettingsError(400, 'INVALID_ROLE_COMPANY', 'Company name is required (max 120 chars)');
     }
 
+    const prevTitle = (profile.role_title || '').trim();
+    const prevCompany = (profile.role_company || '').trim();
+    const roleChanged = title !== prevTitle || company !== prevCompany;
+
+    const nextStatus = roleChanged ? 'SELF_REPORTED' : (profile.role_status || 'SELF_REPORTED');
+    const nextVerifiedAt = roleChanged ? null : (profile.role_verified_at || null);
+
     await this.store.updateProfile(profile.id, {
       role_title: title,
       role_company: company,
-      role_status: 'SELF_REPORTED',
-      role_verified_at: null,
+      role_status: nextStatus,
+      role_verified_at: nextVerifiedAt,
     });
 
-    await this.store.queueRoleReview(profile.id, {
-      title,
-      company,
-      linkedinUrl: profile.linkedin_profile_url,
-    });
+    if (roleChanged) {
+      await this.store.queueRoleReview(profile.id, {
+        title,
+        company,
+        linkedinUrl: profile.linkedin_profile_url,
+      });
+    }
 
     return {
       title,
       company,
-      status: 'SELF_REPORTED',
+      status: nextStatus,
     };
   }
 

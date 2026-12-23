@@ -96,8 +96,8 @@ export const ExplorerOnboarding: React.FC = () => {
   const navigate = useNavigate();
   const { user } = useAuthContext();
 
-  // State machine: 1 = Preview Feed, 2 = LinkedIn, 2.5 = Fast-Track, 3 = Setup, 4 = Welcome
-  const [step, setStep] = useState<1 | 2 | 2.5 | 3 | 4>(1);
+  // State machine: 1 = Preview Feed, 2 = LinkedIn, 3 = Setup, 4 = Welcome
+  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
 
   // Form State
   const [selectedDomainSlug, setSelectedDomainSlug] = useState('saas');
@@ -107,10 +107,8 @@ export const ExplorerOnboarding: React.FC = () => {
   const [payingFoundersCount, setPayingFoundersCount] = useState(3);
   const [previewSparks, setPreviewSparks] = useState<PreviewSpark[]>([]);
   const [linkedinUrl, setLinkedinUrl] = useState('');
-  const [yearsInDomain, setYearsInDomain] = useState(3);
   const [displayName, setDisplayName] = useState('');
   const [username, setUsername] = useState('');
-  const [startAsRising, setStartAsRising] = useState(false);
 
   // Autofill display name/username if authenticated
   useEffect(() => {
@@ -124,7 +122,7 @@ export const ExplorerOnboarding: React.FC = () => {
   }, [user]);
 
   // Result state
-  const [assignedGrade, setAssignedGrade] = useState<PioneerGrade>('SCOUT');
+  const [assignedGrade, setAssignedGrade] = useState<PioneerGrade>('NEW');
   const [isFoundingExplorer, setIsFoundingExplorer] = useState(false);
   const [foundingPosition, setFoundingPosition] = useState<number | null>(null);
   const [commissionFreeUntil, setCommissionFreeUntil] = useState<string | null>(null);
@@ -132,8 +130,6 @@ export const ExplorerOnboarding: React.FC = () => {
   // UI state
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [feeAckChecked, setFeeAckChecked] = useState(false);
-  const [requiresManualReview, setRequiresManualReview] = useState(false);
 
   useEffect(() => {
     document.title = "Explorer Onboarding — Become a Pioneer | Neesh";
@@ -220,25 +216,13 @@ export const ExplorerOnboarding: React.FC = () => {
 
     setLoading(true);
     try {
-      const data = await apiClient.post<any>('/api/explorer/verify-linkedin', {
+      await apiClient.post<any>('/api/explorer/verify-linkedin', {
         linkedinUrl: cleanUrl,
         username: check.username,
-        yearsInDomain,
       });
-
-      if (data?.isSeniorFastTrack || data?.requiresManualReview || yearsInDomain >= 5) {
-        setRequiresManualReview(Boolean(data?.requiresManualReview));
-        setStep(2.5); // Senior Fast-Track or Borderline Acknowledgment
-      } else {
-        setStep(3); // Standard Domain & Profile Setup
-      }
+      setStep(3);
     } catch (err: any) {
-      console.warn('LinkedIn verification API notice:', err);
-      if (yearsInDomain >= 5) {
-        setStep(2.5);
-      } else {
-        setStep(3);
-      }
+      setErrorMsg(err?.message || 'Unable to save LinkedIn URL right now. Please make sure you are signed in.');
     } finally {
       setLoading(false);
     }
@@ -257,46 +241,25 @@ export const ExplorerOnboarding: React.FC = () => {
     setLoading(true);
     try {
       const data = await apiClient.post<any>('/api/explorer/enroll', {
-        userId: user?.id,
         domainSlug: selectedDomainSlug,
         displayName: displayName.trim(),
         username: username.trim() || displayName.trim().toLowerCase().replace(/[^a-z0-9]/g, '_'),
         linkedinUrl: linkedinUrl.trim(),
-        yearsInDomain,
-        startAsRising,
       });
 
-      const effectiveGrade = data?.pioneerGrade || (yearsInDomain >= 5 && !startAsRising ? 'PRO' : yearsInDomain >= 3 ? 'RISING' : 'SCOUT');
-      setAssignedGrade(effectiveGrade);
-      setIsFoundingExplorer(Boolean(data?.isFoundingExplorer ?? true));
-      setFoundingPosition(data?.foundingPosition ?? 12);
-      setCommissionFreeUntil(data?.commissionFreeUntil ?? new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString());
+      setAssignedGrade(data?.pioneerGrade || 'NEW');
+      setIsFoundingExplorer(Boolean(data?.isFoundingExplorer));
+      setFoundingPosition(data?.foundingPosition ?? null);
+      setCommissionFreeUntil(data?.commissionFreeUntil ?? null);
       setStep(4); // Welcome screen
     } catch (err: any) {
-      console.warn('Enrollment API notice, proceeding with local verified explorer state:', err);
-      const effectiveGrade = yearsInDomain >= 5 && !startAsRising ? 'PRO' : yearsInDomain >= 3 ? 'RISING' : 'SCOUT';
-      setAssignedGrade(effectiveGrade);
-      setIsFoundingExplorer(true);
-      setFoundingPosition(14);
-      setCommissionFreeUntil(new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString());
-      setStep(4);
+      setErrorMsg(err?.message || 'Failed to complete enrollment. Please verify you are signed in and try again.');
     } finally {
       setLoading(false);
     }
   };
 
-  // Compute fee preview based on tenure / choices
-  const getFeePreview = () => {
-    if (yearsInDomain >= 5 && !startAsRising) {
-      return { grade: 'PRO' as PioneerGrade, range: '₹800 – ₹3,000' };
-    }
-    if (yearsInDomain >= 3 || startAsRising) {
-      return { grade: 'RISING' as PioneerGrade, range: '₹200 – ₹800' };
-    }
-    return { grade: 'SCOUT' as PioneerGrade, range: 'Free (Unpaid Entry Tier)' };
-  };
-
-  const preview = getFeePreview();
+  const preview = { grade: 'NEW' as PioneerGrade, range: 'Free Huddles only until promoted' };
 
   return (
     <div className="min-h-screen bg-white text-slate-950 flex flex-col relative overflow-hidden">
@@ -322,7 +285,7 @@ export const ExplorerOnboarding: React.FC = () => {
           </div>
           <div className="w-6 h-px bg-[#85CED1]/60 hidden sm:block" />
           <div className={`flex items-center gap-2 px-3.5 py-1.5 rounded-sm text-xs font-bold ${
-            step === 2 || step === 2.5 ? 'bg-[#85CED1]/25 text-[#0E7C86] border border-[#85CED1]' : 'text-slate-500'
+            step === 2 ? 'bg-[#85CED1]/25 text-[#0E7C86] border border-[#85CED1]' : 'text-slate-500'
           }`}>
             <span className="w-5 h-5 rounded-sm bg-white border border-slate-200 flex items-center justify-center text-[10px]">2</span>
             LinkedIn
@@ -569,23 +532,6 @@ export const ExplorerOnboarding: React.FC = () => {
                 })()}
               </div>
 
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">
-                  Years of Experience in Domain (1–40 years)
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  max={40}
-                  value={yearsInDomain}
-                  onChange={(e) => setYearsInDomain(Number(e.target.value))}
-                  className="w-32 bg-slate-50 border border-slate-200 rounded-sm px-4 py-3 text-sm text-slate-950 focus:outline-none focus:border-[#0E7C86] transition-colors"
-                />
-                <p className="text-xs text-slate-500 mt-1.5">
-                  5+ years in domain qualifies for Senior Fast-Track (Pro grade from day one).
-                </p>
-              </div>
-
               <div className="flex items-center justify-between pt-4 border-t border-slate-200">
                 <button
                   type="button"
@@ -600,121 +546,10 @@ export const ExplorerOnboarding: React.FC = () => {
                   disabled={loading || !linkedinUrl.trim()}
                   className="inline-flex items-center gap-2 px-6 py-3 rounded-sm bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 font-extrabold text-sm transition-all shadow-sm disabled:opacity-50"
                 >
-                  {loading ? 'Verifying...' : 'Continue'} <ArrowRight className="w-4 h-4" />
+                  {loading ? 'Saving...' : 'Continue'} <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
             </form>
-          </div>
-        )}
-
-        {/* STEP 2B: SENIOR FAST-TRACK OR BORDERLINE ACKNOWLEDGMENT */}
-        {step === 2.5 && (
-          <div className="bg-white border border-[#85CED1]/70 rounded-sm p-6 sm:p-8 shadow-[0_12px_32px_rgba(133,206,209,0.16)]">
-            {requiresManualReview ? (
-              <>
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-sm bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold uppercase tracking-wider mb-4">
-                  <ShieldCheck className="w-3.5 h-3.5" /> Application Under Review
-                </div>
-                <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-950 mb-3">
-                  Borderline Tenure Detected
-                </h1>
-                <p className="text-sm text-slate-600 leading-relaxed mb-6">
-                  Your domain experience is close to the 5-year Senior Fast-Track threshold. Our team will review your profile and LinkedIn tenure within <strong className="text-slate-950">48 hours</strong> to determine whether you qualify for the Pro Pioneer fast-track or the standard Rising tier.
-                </p>
-
-                <div className="p-4 rounded-sm bg-amber-50 border border-amber-200 mb-8 space-y-3 text-xs text-amber-900">
-                  <p className="font-bold">What happens next:</p>
-                  <ul className="space-y-2 pl-1">
-                    <li className="flex items-start gap-2"><CheckCircle2 className="w-3.5 h-3.5 text-amber-600 mt-0.5 flex-shrink-0" /><span>You'll receive an email within 48 hours with your grade assignment.</span></li>
-                    <li className="flex items-start gap-2"><CheckCircle2 className="w-3.5 h-3.5 text-amber-600 mt-0.5 flex-shrink-0" /><span>If approved for Pro, you'll start with the ₹800–₹3,000 fee range.</span></li>
-                    <li className="flex items-start gap-2"><CheckCircle2 className="w-3.5 h-3.5 text-amber-600 mt-0.5 flex-shrink-0" /><span>Otherwise you'll begin as Rising Pioneer (₹200–₹800 range).</span></li>
-                  </ul>
-                </div>
-
-                <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-4 border-t border-slate-200">
-                  <button
-                    type="button"
-                    onClick={() => setStep(2)}
-                    className="text-xs font-bold text-slate-600 hover:text-[#0E7C86] transition-colors"
-                  >
-                    ← Back to LinkedIn
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setStartAsRising(true);
-                      setStep(3);
-                    }}
-                    className="inline-flex items-center gap-2 px-6 py-3 rounded-sm bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 font-extrabold text-sm transition-all shadow-sm"
-                  >
-                    Continue to Profile Setup <ArrowRight className="w-4 h-4" />
-                  </button>
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-sm bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold uppercase tracking-wider mb-4">
-                  <Award className="w-3.5 h-3.5" /> Senior Fast-Track Eligible
-                </div>
-                <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-950 mb-3">
-                  Fast-Track to Pro Pioneer
-                </h1>
-                <p className="text-sm text-slate-600 leading-relaxed mb-6">
-                  With 5+ years of domain experience, you are eligible for Pro grade (fee range ₹800–₹3,000 per interaction). Pro pioneers undergo an initial qualification interaction to ensure actionable, domain-specific depth.
-                </p>
-
-                <div className="p-4 rounded-sm bg-slate-50 border border-slate-200 mb-8 space-y-2 text-xs text-slate-600">
-                  <div className="flex items-center justify-between">
-                    <span>Pro Pioneer Fee Ceiling:</span>
-                    <span className="font-bold text-slate-950">₹3,000 / interaction</span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span>Elite Roadmap Fee Ceiling:</span>
-                    <span className="font-bold text-[#0E7C86]">₹10,000 / interaction</span>
-                  </div>
-                </div>
-
-                <label className="flex items-start gap-3 p-4 rounded-sm bg-[#85CED1]/15 border border-[#85CED1] cursor-pointer mb-6">
-                  <input
-                    type="checkbox"
-                    checked={feeAckChecked}
-                    onChange={(e) => setFeeAckChecked(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 rounded border-[#0E7C86] accent-[#0E7C86] cursor-pointer flex-shrink-0"
-                  />
-                  <span className="text-xs text-slate-700 leading-relaxed">
-                    I understand that the{' '}
-                    <strong className="text-slate-950">maximum fee ceiling for PRO tier is ₹3,000 per interaction</strong>.
-                    Fees above this limit will be automatically capped. I confirm this is acceptable before proceeding.
-                  </span>
-                </label>
-
-                <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-4 border-t border-slate-200">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setStartAsRising(true);
-                      setFeeAckChecked(false);
-                      setStep(3);
-                    }}
-                    className="text-sm font-bold text-slate-600 hover:text-[#0E7C86] transition-colors"
-                  >
-                    Start as Rising instead
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={!feeAckChecked}
-                    onClick={() => {
-                      setStartAsRising(false);
-                      setStep(3);
-                    }}
-                    className="inline-flex items-center gap-2 px-6 py-3 rounded-sm bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 font-extrabold text-sm transition-all shadow-sm disabled:opacity-40 disabled:cursor-not-allowed"
-                  >
-                    Continue as Pro Candidate <ArrowRight className="w-4 h-4" />
-                  </button>
-                </div>
-              </>
-            )}
           </div>
         )}
 
@@ -847,10 +682,10 @@ export const ExplorerOnboarding: React.FC = () => {
             <div className="flex flex-col items-center justify-center gap-3 mb-8">
               <PioneerGradeBadge grade={assignedGrade} size="md" />
 
-              {assignedGrade === 'SCOUT' && !isFoundingExplorer && (
+              {(assignedGrade === 'NEW' || assignedGrade === 'SCOUT') && (
                 <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-sm bg-slate-50 border border-slate-200 text-xs text-slate-700 font-medium">
                   <span className="w-2 h-2 rounded-full bg-slate-400"></span>
-                  <span>0 / 3 free interactions to Seed Pioneer (WAR ≥ 3.50 required)</span>
+                  <span>Start reviewing Sparks and completing Free Huddles to progress toward Scout and Seed.</span>
                 </div>
               )}
 
@@ -864,10 +699,10 @@ export const ExplorerOnboarding: React.FC = () => {
 
             <div className="p-5 rounded-sm bg-slate-50 border border-[#85CED1]/60 max-w-lg mx-auto mb-8 text-left">
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#0E7C86] mb-2">
-                <TrendingUp className="w-3.5 h-3.5" /> Pioneer Progression
+                <TrendingUp className="w-3.5 h-3.5" /> Explorer Progression
               </div>
               <p className="text-xs text-slate-600 leading-relaxed">
-                Your grade compounds with every interaction. Elite grade (50 completed paid interactions, 4.5+ average rating) unlocks ₹10,000 fees and direct outreach from top-tier founders.
+                Every Explorer starts at New Explorer (NEW) with free reviews and Free Huddles. Earn Signatures from verified founders and complete Huddles to qualify for Scout and paid Seed tiers.
               </p>
             </div>
 

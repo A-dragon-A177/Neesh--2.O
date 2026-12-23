@@ -14,7 +14,8 @@
 import { supabase } from '../config/supabase';
 import { GRADE_FEE_RANGES } from '../constants/pricing';
 
-export type PioneerGrade = 'SCOUT' | 'SEED' | 'RISING' | 'PRO' | 'MASTER' | 'ELITE';
+import { PioneerGrade } from '../constants/gradeRules';
+export type { PioneerGrade } from '../constants/gradeRules';
 
 export interface InteractionScoringItem {
   id?: string;
@@ -48,13 +49,6 @@ export interface GradeEvaluationResult {
 export class PioneerGradeService {
   public static readonly SCOUT_GRADUATION_MIN_INTERACTIONS = 3;
   public static readonly SCOUT_GRADUATION_MIN_WAR = 3.50;
-
-  /**
-   * Checks if a Pioneer grade is an earned, fee-eligible paid grade (SEED and above).
-   */
-  public static isPaidGrade(grade: PioneerGrade): boolean {
-    return grade !== 'SCOUT';
-  }
 
   /**
    * Computes the Weighted Average Rating (WAR) and Pioneer Points.
@@ -159,8 +153,6 @@ export class PioneerGradeService {
     linkedinVerified: boolean;
     linkedinVerifiedAt?: string | Date | null;
     linkedinTenureMonths?: number;
-    seniorFastTrackCompleted?: boolean;
-    masterFounderInteractionsCount?: number;
     spikeFlagged?: boolean;
     nowDate?: Date;
   }): GradeEvaluationResult {
@@ -171,8 +163,6 @@ export class PioneerGradeService {
       linkedinVerified,
       linkedinVerifiedAt,
       linkedinTenureMonths = 0,
-      seniorFastTrackCompleted = false,
-      masterFounderInteractionsCount = 0,
       spikeFlagged = false,
       nowDate = new Date(),
     } = params;
@@ -194,15 +184,10 @@ export class PioneerGradeService {
       };
     }
 
-    // Check ELITE eligibility (from MASTER)
+    // MASTER/ELITE stay hidden under v3 FINAL
     if (currentGrade === 'MASTER') {
       const isReverifiedWithinYear = this.isVerifiedWithin365Days(linkedinVerifiedAt, nowDate);
-      if (
-        n >= 50 &&
-        war >= 4.5 &&
-        isReverifiedWithinYear &&
-        masterFounderInteractionsCount >= 10
-      ) {
+      if (n >= 50 && war >= 4.5 && isReverifiedWithinYear) {
         return {
           currentGrade,
           targetGrade: 'ELITE',
@@ -210,9 +195,9 @@ export class PioneerGradeService {
           war,
           n,
           points: Math.floor(war * 100) + n * 10,
-          reasons: ['Crossed ELITE thresholds (N>=50, WAR>=4.50, >=10 Master interactions)'],
+          reasons: ['Crossed ELITE thresholds (N>=50, WAR>=4.50)'],
           spikeFlagged: false,
-          requiresAdmin: true, // ELITE requires Admin approval
+          requiresAdmin: true,
         };
       }
     }
@@ -237,10 +222,9 @@ export class PioneerGradeService {
 
     // Check PRO eligibility (from RISING)
     if (currentGrade === 'RISING') {
-      const hasSeniorTenureOrFastTrack =
-        linkedinTenureMonths >= 60 || seniorFastTrackCompleted;
+      const hasSeniorTenure = linkedinTenureMonths >= 60;
 
-      if (n >= 10 && war >= 4.0 && linkedinVerified && hasSeniorTenureOrFastTrack) {
+      if (n >= 10 && war >= 4.0 && linkedinVerified && hasSeniorTenure) {
         return {
           currentGrade,
           targetGrade: 'PRO',
@@ -248,9 +232,26 @@ export class PioneerGradeService {
           war,
           n,
           points: Math.floor(war * 100) + n * 10,
-          reasons: ['Crossed PRO thresholds (N>=10, WAR>=4.00, tenure/fast-track verified)'],
+          reasons: ['Crossed PRO thresholds (N>=10, WAR>=4.00, tenure verified)'],
           spikeFlagged: false,
           requiresAdmin: false,
+        };
+      }
+    }
+
+    // Check SCOUT eligibility (from NEW)
+    if (currentGrade === 'NEW') {
+      if (n >= 5 && war >= 3.8 && linkedinVerified) {
+        return {
+          currentGrade,
+          targetGrade: 'SCOUT',
+          qualifies: true,
+          war,
+          n,
+          points: Math.floor(war * 100) + n * 10,
+          reasons: ['Crossed SCOUT thresholds (N>=5, WAR>=3.80, LinkedIn verified)'],
+          spikeFlagged: false,
+          requiresAdmin: true,
         };
       }
     }

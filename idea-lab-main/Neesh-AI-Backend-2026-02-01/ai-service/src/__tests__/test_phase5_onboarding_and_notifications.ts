@@ -22,10 +22,10 @@ import { SparkController } from '../controllers/SparkController';
 import { ExplorerService } from '../services/ExplorerService';
 import {
   SPRINT_DAY_PRICE_PAISE,
-  FOUNDING_EXPLORER_BASELINE_PAISE,
   FOUNDING_EXPLORER_MAX_CAP,
   PLATFORM_SYSTEM_ID,
 } from '../constants/pricing';
+import * as pricingConstants from '../constants/pricing';
 
 let testsPassed = 0;
 let testsFailed = 0;
@@ -120,7 +120,7 @@ async function runPhase5Tests() {
 
   // Content < 50 chars rejected
   await SparkController.createSpark(
-    { body: { domain_id: '00000000-0000-0000-0000-000000000001', content: 'Too short' } } as any,
+    { user: { id: 'founder-test-phase5' }, body: { domain_id: '00000000-0000-0000-0000-000000000001', content: 'Too short' } } as any,
     mockRes()
   );
   assert(sparkStatus === 400 && sparkResponse?.error?.includes('at least 50 characters'), 'Test 4: POST /api/sparks rejects content < 50 characters');
@@ -128,14 +128,14 @@ async function runPhase5Tests() {
   // Content > 300 chars rejected
   const longContent = 'A'.repeat(301);
   await SparkController.createSpark(
-    { body: { domain_id: '00000000-0000-0000-0000-000000000001', content: longContent } } as any,
+    { user: { id: 'founder-test-phase5' }, body: { domain_id: '00000000-0000-0000-0000-000000000001', content: longContent } } as any,
     mockRes()
   );
   assert(sparkStatus === 400 && sparkResponse?.error?.includes('not exceed 300 characters'), 'Test 5: POST /api/sparks rejects content > 300 characters');
 
   // Missing domain rejected
   await SparkController.createSpark(
-    { body: { content: 'This is a valid startup spark that explains our customer value hypothesis in detail.' } } as any,
+    { user: { id: 'founder-test-phase5' }, body: { content: 'This is a valid startup spark that explains our customer value hypothesis in detail.' } } as any,
     mockRes()
   );
   assert(sparkStatus === 400 && sparkResponse?.error?.includes('domain'), 'Test 6: POST /api/sparks rejects missing or invalid domain_id');
@@ -258,7 +258,7 @@ async function runPhase5Tests() {
   const explorerOnboardingPath = path.join(frontendSrcDir, 'pages/onboarding/ExplorerOnboarding.tsx');
   assert(fs.existsSync(explorerOnboardingPath), 'Test 37: ExplorerOnboarding.tsx exists');
   const explorerOnboardingContent = fs.readFileSync(explorerOnboardingPath, 'utf8');
-  assert(explorerOnboardingContent.includes('Start as Rising instead'), 'Test 38: ExplorerOnboarding incorporates "Start as Rising instead" CTA');
+  assert(!explorerOnboardingContent.includes('Start as Rising instead'), 'Test 38: ExplorerOnboarding has removed "Start as Rising instead" CTA');
 
   // FounderDashboard & ExplorerDashboard & WalletPage
   assert(fs.existsSync(path.join(frontendSrcDir, 'pages/dashboard/FounderDashboard.tsx')), 'Test 39: FounderDashboard.tsx exists');
@@ -305,7 +305,7 @@ async function runPhase5Tests() {
   // Verify pricing constants
   assert(SPRINT_DAY_PRICE_PAISE === 100n, 'Test 46: SPRINT_DAY_PRICE_PAISE is strictly 100n ($1/day, $7 total for 7 days)');
   assert(FOUNDING_EXPLORER_MAX_CAP === 65, 'Test 47: FOUNDING_EXPLORER_MAX_CAP is strictly 65');
-  assert(FOUNDING_EXPLORER_BASELINE_PAISE === 250000n, 'Test 48: FOUNDING_EXPLORER_BASELINE_PAISE is strictly 250000 (₹2,500)');
+  assert((pricingConstants as any).FOUNDING_EXPLORER_BASELINE_PAISE === undefined, 'Test 48: FOUNDING_EXPLORER_BASELINE_PAISE has been removed');
   assert(PLATFORM_SYSTEM_ID === '00000000-0000-0000-0000-000000000001', 'Test 49: PLATFORM_SYSTEM_ID is constant 00000000-0000-0000-0000-000000000001');
 
   // Verify Ledger trigger in migration
