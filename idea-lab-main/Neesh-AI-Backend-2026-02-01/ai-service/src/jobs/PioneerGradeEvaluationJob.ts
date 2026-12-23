@@ -123,22 +123,7 @@ export async function runPioneerGradeEvaluationJob(): Promise<void> {
         updated_at: now.toISOString(),
       };
 
-      // Stage 1: Admin queue entry fires only for NEW -> SCOUT candidacy (never mutates grades/fees)
-      if (evalResult.qualifies && profile.pioneer_grade === 'NEW' && evalResult.targetGrade === 'SCOUT') {
-        await supabase.from('security_audit_log').insert({
-          event_type: 'grade_advancement_queue',
-          reason: `Explorer ${profile.username} qualifies for ${evalResult.targetGrade}: WAR ${evalResult.war}, N ${evalResult.n}`,
-          metadata: {
-            explorer_id: profile.id,
-            from_grade: profile.pioneer_grade,
-            to_grade: evalResult.targetGrade,
-            war: evalResult.war,
-            n: evalResult.n,
-          },
-        });
-        console.log(`[PioneerGradeJob] Explorer ${profile.username} queued for Admin ${evalResult.targetGrade} review`);
-      }
-
+      // Stage 1: No grade, fee, or admin queue changes until Stage 3 implements v3 evaluation & queue.
       await supabase.from('explorer_profiles').update(updates).eq('id', profile.id);
     }
   } catch (err) {

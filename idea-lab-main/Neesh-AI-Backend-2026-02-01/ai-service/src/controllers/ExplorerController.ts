@@ -68,7 +68,7 @@ export function extractAndNormalizeLinkedIn(input: string): { valid: boolean; no
   const match = cleaned.match(urlRegex);
 
   if (match && match[1]) {
-    const handle = match[1].replace(/[^a-zA-Z0-9_\-\.\%]/g, '');
+    const handle = match[1].replace(/[^a-zA-Z0-9_\-\.\%]/g, '').toLowerCase();
     if (handle.length >= 2) {
       return {
         valid: true,
@@ -82,7 +82,7 @@ export function extractAndNormalizeLinkedIn(input: string): { valid: boolean; no
   const handleRegex = /^(?:in\/)?([a-zA-Z0-9_\-\.\%]{2,100})$/i;
   const handleMatch = cleaned.match(handleRegex);
   if (handleMatch && handleMatch[1]) {
-    const handle = handleMatch[1].replace(/[^a-zA-Z0-9_\-\.\%]/g, '');
+    const handle = handleMatch[1].replace(/[^a-zA-Z0-9_\-\.\%]/g, '').toLowerCase();
     if (handle.length >= 2) {
       return {
         valid: true,
@@ -231,6 +231,19 @@ export class ExplorerController {
           ? extractAndNormalizeLinkedIn(existing.linkedin_profile_url).normalizedUrl || existing.linkedin_profile_url.trim().toLowerCase()
           : null;
         const incomingNorm = parsedIncoming.normalizedUrl;
+
+        const { data: conflictRow } = await supabase
+          .from('explorer_profiles')
+          .select('id, user_id')
+          .eq('linkedin_profile_url', incomingNorm)
+          .maybeSingle();
+        if (conflictRow && conflictRow.user_id !== userId) {
+          res.status(409).json({
+            error: 'This LinkedIn profile is already registered with another Explorer account.',
+          });
+          return;
+        }
+
         nextLinkedinUrl = incomingNorm;
         if (savedNorm !== incomingNorm) {
           nextLinkedinVerified = false;
@@ -295,6 +308,16 @@ export class ExplorerController {
         .single();
 
       if (profileError || !profile) {
+        if (
+          profileError?.code === '23505' &&
+          (String(profileError?.message || '').includes('linkedin') ||
+            String(profileError?.details || '').includes('linkedin'))
+        ) {
+          res.status(409).json({
+            error: 'This LinkedIn profile is already registered with another Explorer account.',
+          });
+          return;
+        }
         console.error('[ExplorerController] Failed to save explorer profile:', profileError);
         res.status(500).json({ error: `Failed to save profile: ${profileError?.message}` });
         return;
@@ -452,6 +475,19 @@ export class ExplorerController {
         const savedNorm = existing?.linkedin_profile_url
           ? extractAndNormalizeLinkedIn(existing.linkedin_profile_url).normalizedUrl || existing.linkedin_profile_url.trim().toLowerCase()
           : null;
+
+        const { data: conflictRow } = await supabase
+          .from('explorer_profiles')
+          .select('id, user_id')
+          .eq('linkedin_profile_url', parsedIncoming.normalizedUrl)
+          .maybeSingle();
+        if (conflictRow && conflictRow.user_id !== userId) {
+          res.status(409).json({
+            error: 'This LinkedIn profile is already registered with another Explorer account.',
+          });
+          return;
+        }
+
         cleanLinkedin = parsedIncoming.normalizedUrl;
         if (savedNorm !== parsedIncoming.normalizedUrl) {
           nextLinkedinVerified = false;
@@ -513,6 +549,16 @@ export class ExplorerController {
         .single();
 
       if (profileErr || !profile) {
+        if (
+          profileErr?.code === '23505' &&
+          (String(profileErr?.message || '').includes('linkedin') ||
+            String(profileErr?.details || '').includes('linkedin'))
+        ) {
+          res.status(409).json({
+            error: 'This LinkedIn profile is already registered with another Explorer account.',
+          });
+          return;
+        }
         console.error('[ExplorerController] Failed to upsert explorer profile in DB:', profileErr);
         res.status(500).json({ error: profileErr?.message || 'Failed to enroll Explorer profile' });
         return;

@@ -149,13 +149,11 @@ async function run() {
     try {
       await runPioneerGradeEvaluationJob();
       assert.strictEqual(historyInserts.length, 0, 'PioneerGradeEvaluationJob must not write grade history before Stage 3');
+      assert.strictEqual(auditInserts.length, 0, 'PioneerGradeEvaluationJob must not insert NEW-to-SCOUT audit queue entries before Stage 3');
       for (const upd of explorerUpdates) {
         assert.strictEqual(upd.u.pioneer_grade, undefined, 'PioneerGradeEvaluationJob must not change pioneer_grade');
         assert.strictEqual(upd.u.fee_min_paise, undefined, 'PioneerGradeEvaluationJob must not change fee_min_paise');
         assert.strictEqual(upd.u.fee_max_paise, undefined, 'PioneerGradeEvaluationJob must not change fee_max_paise');
-      }
-      if (auditInserts.length > 0) {
-        assert.strictEqual(auditInserts[0].metadata?.to_grade, 'SCOUT', 'Admin queue entry only fires for NEW -> SCOUT');
       }
 
       // grade-approve must return 409
@@ -457,12 +455,55 @@ async function run() {
         const sameRole = await HuddleSettingsService.updateRole('u-4', { title: 'Staff PM', company: 'Acme' });
         assert.strictEqual(sameRole.status, 'VERIFIED', 'Unchanged VERIFIED role must stay VERIFIED');
         assert.ok(!savedPatch || savedPatch.role_status === 'VERIFIED', 'Patch must preserve VERIFIED when unchanged');
-        const changedRole = await HuddleSettingsService.updateRole('u-4', { title: 'VP Product', company: 'Acme' });
-        assert.strictEqual(changedRole.status, 'SELF_REPORTED', 'Changed role must reset role_status to SELF_REPORTED');
-        assert.strictEqual(savedPatch?.role_verified_at, null, 'Changed role must reset role_verified_at to null');
-      } finally {
-        (HuddleSettingsService as any).store = origStore;
-      }
+      const changedRole = await HuddleSettingsService.updateRole('u-4', { title: 'VP Product', company: 'Acme' });
+      assert.strictEqual(changedRole.status, 'SELF_REPORTED', 'Changed role must reset role_status to SELF_REPORTED');
+      assert.strictEqual(savedPatch?.role_verified_at, null, 'Changed role must reset role_verified_at to null');
+    } finally {
+      (HuddleSettingsService as any).store = origStore;
+    }
+
+      // 4e: Conflict (409) if another user owns same normalized LinkedIn URL (or 23505 race condition)
+      (supabase as any).from = (table: string) => {
+        if (table === 'domains') {
+          return {
+            select: () => ({
+              eq: () => ({ limit: () => ({ maybeSingle: async () => ({ data: { id: 'dom-1', slug: 'saas', name: 'SaaS' }, error: null }) }) }),
+              in: () => ({ limit: () => ({ maybeSingle: async () => ({ data: { id: 'dom-1', slug: 'saas', name: 'SaaS' }, error: null }) }) }),
+            }),
+          };
+        }
+        if (table === 'explorer_profiles') {
+          return {
+            select: (_cols: string) => ({
+              eq: (_col: string, val: any) => ({
+                maybeSingle: async () =>
+                  val === 'u-other'
+                    ? { data: null, error: null }
+                    : { data: { id: 'exp-owner-1', user_id: 'u-first-owner' }, error: null },
+              }),
+            }),
+            upsert: () => ({
+              select: () => ({
+                single: async () => ({ data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint "uq_explorer_profiles_linkedin_url"' } }),
+              }),
+            }),
+          };
+        }
+        return origFrom.call(supabase, table);
+      };
+      const conflictRes1 = mockRes();
+      await ExplorerController.enrollExplorer(
+        { user: { id: 'u-other' }, body: { domainId: 'dom-1', linkedinUrl: 'https://linkedin.com/in/taken-user' } } as unknown as Request,
+        conflictRes1.res
+      );
+      assert.strictEqual(conflictRes1.out.statusCode, 409, 'enrollExplorer must return 409 on duplicate LinkedIn URL');
+
+      const conflictRes2 = mockRes();
+      await ExplorerController.verifyLinkedIn(
+        { user: { id: 'u-other' }, body: { domainSlug: 'saas', username: 'other', linkedinProfileUrl: 'https://linkedin.com/in/taken-user' } } as unknown as Request,
+        conflictRes2.res
+      );
+      assert.strictEqual(conflictRes2.out.statusCode, 409, 'verifyLinkedIn must return 409 on duplicate LinkedIn URL');
     } finally {
       (supabase as any).from = origFrom;
       (ExplorerService as any).checkAndEnrollFoundingExplorer = origCheckFounding;
