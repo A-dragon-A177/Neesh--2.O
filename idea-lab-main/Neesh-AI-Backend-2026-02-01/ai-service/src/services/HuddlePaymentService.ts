@@ -34,7 +34,7 @@ export interface HuddlePaymentStoreAdapter {
   ): Promise<void>;
   getLatestOrderForHuddle?(huddleId: string): Promise<HuddleOrderRecord | null>;
   listOrdersForHuddle?(huddleId: string): Promise<HuddleOrderRecord[]>;
-  updateOrderStatus?(orderId: string, status: string): Promise<void>;
+  updateOrderStatus?(orderId: string, status: string, payerIdentifier?: string | null): Promise<void>;
   getFounderContact?(founderId: string): Promise<{ email?: string; phone?: string; name?: string }>;
   updateSplitStatus(huddleId: string, splitStatus: string): Promise<void>;
   getExplorerVendorId(explorerId: string): Promise<string | null>;
@@ -149,10 +149,14 @@ const defaultSupabaseStore: HuddlePaymentStoreAdapter = {
     }));
   },
 
-  async updateOrderStatus(orderId: string, status: string) {
+  async updateOrderStatus(orderId: string, status: string, payerIdentifier?: string | null) {
     await supabase
       .from('huddle_orders')
-      .update({ status, updated_at: new Date().toISOString() })
+      .update({
+        status,
+        ...(payerIdentifier ? { payer_identifier: payerIdentifier } : {}),
+        updated_at: new Date().toISOString(),
+      })
       .eq('order_id', orderId);
   },
 
@@ -345,10 +349,11 @@ export class HuddlePaymentService {
   public static async processWebhookOrder(params: {
     orderId: string;
     paymentId: string;
+    payerIdentifier?: string | null;
     sourceIp?: string;
     now?: Date;
   }): Promise<{ status: string; reason?: string; state?: string; splitStatus?: string | null }> {
-    const { orderId, paymentId, sourceIp, now = new Date() } = params;
+    const { orderId, paymentId, payerIdentifier, sourceIp, now = new Date() } = params;
     const paymentKey = `HUDDLE_FOUNDER_PAYMENT:${orderId}`;
 
     // 1. Lookup Huddle by huddle_orders or internal cashfree_order_id binding
@@ -407,7 +412,7 @@ export class HuddlePaymentService {
     }
 
     if (this.store.updateOrderStatus) {
-      await this.store.updateOrderStatus(orderId, 'PAID');
+      await this.store.updateOrderStatus(orderId, 'PAID', payerIdentifier || null);
     }
 
     // 4. Late payment (past pay_by, already CANCELLED, or an old order after new payment) -> Refund automatically
@@ -475,6 +480,7 @@ export class HuddlePaymentService {
         paid_at: nowIso,
         hold_expires_at: holdExpiresAt,
         split_status: 'HELD',
+        ...(payerIdentifier ? { payer_identifier: payerIdentifier } : {}),
         ...(startsImmediately ? { starts_at: nowIso, closes_at: closesAt } : {}),
       },
       { cashfreeOrderId: orderId, cashfreePaymentId: paymentId, holdExpiresAt }

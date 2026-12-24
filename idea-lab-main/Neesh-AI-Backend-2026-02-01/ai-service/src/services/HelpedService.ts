@@ -56,21 +56,27 @@ export interface HelpedUndoResult {
 }
 
 export interface HelpedStoreAdapter {
-  tapHelped(founderUserId: string, interactionId: string): Promise<HelpedTapRpcResponse>;
+  tapHelped(founderUserId: string, interactionId: string, changeNote?: string): Promise<HelpedTapRpcResponse>;
   undoHelped(founderUserId: string, interactionId: string): Promise<HelpedUndoRpcResponse>;
 }
 
+export function normalizeHelpedChangeNote(raw?: string | null): string {
+  return String(raw || '').replace(/[\r\n]+/g, ' ').trim();
+}
+
 const defaultSupabaseStore: HelpedStoreAdapter = {
-  async tapHelped(founderUserId: string, interactionId: string): Promise<HelpedTapRpcResponse> {
+  async tapHelped(founderUserId: string, interactionId: string, changeNote?: string): Promise<HelpedTapRpcResponse> {
+    const cleanNote = normalizeHelpedChangeNote(changeNote);
     const { data, error } = await supabase.rpc('tap_helped', {
       p_founder_user_id: founderUserId,
       p_interaction_id: interactionId,
+      p_change_note: cleanNote,
     });
 
     const res = data as HelpedTapRpcResponse | null;
     if (error || !res || (!res.ok && res.code === 'INTERACTION_NOT_FOUND')) {
       if (isLocalStoreEnabled()) {
-        const localRes = LocalV19Store.tapHelpedLocal(founderUserId, interactionId);
+        const localRes = LocalV19Store.tapHelpedLocal(founderUserId, interactionId, cleanNote);
         if (localRes.code !== 'INTERACTION_NOT_FOUND') {
           return localRes;
         }
@@ -137,13 +143,23 @@ export class HelpedService {
    */
   public static async tap(
     founderUserId: string,
-    interactionId: string
+    interactionId: string,
+    changeNote?: string
   ): Promise<HelpedTapResult> {
     if (!founderUserId || !interactionId) {
       throw new HelpedError(400, 'INVALID_INPUT', 'founderUserId and interactionId are required');
     }
 
-    const res = await this.store.tapHelped(founderUserId, interactionId);
+    const cleanNote = normalizeHelpedChangeNote(changeNote);
+    if (cleanNote.length < 10 || cleanNote.length > 200) {
+      throw new HelpedError(
+        400,
+        'INVALID_CHANGE_NOTE',
+        'Please write a one-line "What I will change" note (10-200 characters).'
+      );
+    }
+
+    const res = await this.store.tapHelped(founderUserId, interactionId, cleanNote);
     if (!res || !res.ok) {
       throw new HelpedError(
         res?.status || 500,

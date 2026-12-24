@@ -86,9 +86,11 @@ export class WebhookController {
     // STEP 2B — HUDDLE ORDER ROUTING (HDL_*)
     if (orderId.startsWith('HDL_')) {
       try {
+        const payerIdentifier = CashfreeService.extractPayerIdentifier(paymentData);
         const result = await HuddlePaymentService.processWebhookOrder({
           orderId,
           paymentId,
+          payerIdentifier,
           sourceIp,
         });
         res.status(200).json(result);

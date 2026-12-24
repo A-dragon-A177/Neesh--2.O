@@ -3,6 +3,7 @@ import '../middleware/supabaseAuth';
 import '../middleware/adminTokenAuth';
 import { HuddleError } from '../services/HuddleService';
 import { HuddleAdminService } from '../services/HuddleAdminService';
+import { FounderTrustService } from '../services/FounderTrustService';
 
 function sendAdminError(err: any, res: Response, context: string): void {
   if (err instanceof HuddleError) {
@@ -66,6 +67,36 @@ export class HuddleAdminController {
       res.status(200).json(flags);
     } catch (err: any) {
       sendAdminError(err, res, 'getFlags');
+    }
+  }
+
+  public static async listFounderTrust(req: Request, res: Response): Promise<void> {
+    try {
+      const statusFilter = typeof req.query.status === 'string' ? req.query.status : undefined;
+      const founders = await FounderTrustService.listFoundersForAdmin(statusFilter);
+      res.status(200).json({ founders });
+    } catch (err: any) {
+      sendAdminError(err, res, 'listFounderTrust');
+    }
+  }
+
+  public static async recordFounderTrustCheck(req: Request, res: Response): Promise<void> {
+    try {
+      const adminId = req.user?.id || req.adminUser?.adminId || 'admin';
+      const row = await FounderTrustService.recordManualCheck(req.params.founderId, adminId, req.body || {});
+      res.status(200).json({ founderTrust: row });
+    } catch (err: any) {
+      sendAdminError(err, res, 'recordFounderTrustCheck');
+    }
+  }
+
+  public static async decideFounderTrust(req: Request, res: Response): Promise<void> {
+    try {
+      const adminId = req.user?.id || req.adminUser?.adminId || 'admin';
+      const row = await FounderTrustService.decideTrustStatus(req.params.founderId, adminId, req.body || {});
+      res.status(200).json({ founderTrust: row });
+    } catch (err: any) {
+      sendAdminError(err, res, 'decideFounderTrust');
     }
   }
 }

@@ -4,11 +4,10 @@
  * 
  * Non-negotiable rules:
  * 1. Pure arithmetic. No ML, no LLM, no OpenAI.
- * 2. WAR truncates to 2 decimal places — NEVER rounds up: FLOOR(raw * 100) / 100.
- * 3. Pioneer Points: FLOOR(WAR * 100) + (N * 10).
- * 4. Founder accounts < 30 days old are weighted 0.3x; >= 30 days weighted 1.0x.
- * 5. Auto-completed unrated interactions (aged > 7 days) count as rating 3.0 with weight 0.5.
- * 6. Spike check: 7-day velocity > 3x historical weekly average triggers spike flag.
+ * 2. Rating = FLOOR(((17.5 + sum) / (5 + count)) * 100) / 100 (truncated to 2 decimals).
+ * 3. Pioneer Points: FLOOR(Rating * 100) + (N * 10).
+ * 4. All trusted founders have equal weight (no age penalty, no synthetic silence rating).
+ * 5. Spike check: 7-day velocity > 3x historical weekly average triggers spike flag.
  */
 
 import { supabase } from '../config/supabase';
@@ -51,59 +50,40 @@ export class PioneerGradeService {
   public static readonly SCOUT_GRADUATION_MIN_WAR = 3.50;
 
   /**
-   * Computes the Weighted Average Rating (WAR) and Pioneer Points.
-   * Exact PRD formula:
-   *   W_i = 1.0 if founder created > 30 days ago, else 0.3
-   *   Unrated auto-complete: R_i = 3.0, W_i = 0.5
-   *   Truncate WAR to 2 decimal places: FLOOR(raw * 100) / 100
-   *   Points = FLOOR(WAR * 100) + (N * 10)
+   * Computes Stage 2 rating with equal founder weighting and no synthetic silence rating:
+   *   Rating = FLOOR(((17.5 + sum) / (5 + count)) * 100) / 100 when count > 0
+   *   Unrated interactions are excluded cleanly.
    */
   public static computeWARAndPoints(
     interactions: InteractionScoringItem[],
-    nowDate: Date = new Date()
+    _nowDate: Date = new Date()
   ): WARComputationResult {
-    let totalWeightedScore = 0;
-    let totalWeight = 0;
+    let totalScore = 0;
     let qualifyingCount = 0;
-
-    const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
 
     for (const item of interactions) {
       if (item.state !== 'RATED' && item.state !== 'COMPLETE') {
         continue;
       }
 
-      qualifyingCount++;
-
-      // Check if unrated auto-completed interaction (Section M.4.5)
-      const isUnratedAutoComplete =
+      if (
         item.is_auto_completed ||
         item.founder_rating === null ||
-        item.founder_rating === undefined;
-
-      if (isUnratedAutoComplete) {
-        // Treated as 3.0 rating with 0.5 weight
-        totalWeightedScore += 3.0 * 0.5;
-        totalWeight += 0.5;
+        item.founder_rating === undefined
+      ) {
         continue;
       }
 
       const rating = Number(item.founder_rating);
-      let weight = 1.0;
-
-      if (item.founder_account_created_at) {
-        const createdAt = new Date(item.founder_account_created_at).getTime();
-        const ageMs = nowDate.getTime() - createdAt;
-        if (ageMs < thirtyDaysMs) {
-          weight = 0.3; // Founder account < 30 days old
-        }
+      if (!Number.isFinite(rating) || rating < 1 || rating > 5) {
+        continue;
       }
 
-      totalWeightedScore += rating * weight;
-      totalWeight += weight;
+      qualifyingCount++;
+      totalScore += rating;
     }
 
-    if (totalWeight === 0 || qualifyingCount === 0) {
+    if (qualifyingCount === 0) {
       return {
         war: 0.0,
         rawWar: 0.0,
@@ -114,16 +94,15 @@ export class PioneerGradeService {
       };
     }
 
-    const rawWar = totalWeightedScore / totalWeight;
-    // Non-negotiable truncation: FLOOR(raw * 100) / 100 (never round up)
+    const rawWar = (17.5 + totalScore) / (5 + qualifyingCount);
     const truncatedWar = Math.floor(rawWar * 100) / 100;
     const pioneerPoints = Math.floor(truncatedWar * 100) + qualifyingCount * 10;
 
     return {
       war: truncatedWar,
       rawWar,
-      totalWeightedScore,
-      totalWeight,
+      totalWeightedScore: totalScore,
+      totalWeight: qualifyingCount,
       qualifyingCount,
       pioneerPoints,
     };

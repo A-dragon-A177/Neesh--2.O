@@ -567,6 +567,25 @@ export class CashfreeService {
   }
 
   /**
+   * Extracts a stable payer identifier from Cashfree webhook payment payload if present
+   * (e.g., UPI VPA `upi.upi_id`). Cards / netbanking / sandbox mock payments often omit
+   * cross-account unique payer identifiers, in which case this returns null.
+   */
+  public static extractPayerIdentifier(paymentPayload: any): string | null {
+    if (!paymentPayload || typeof paymentPayload !== 'object') return null;
+    const pm = paymentPayload.payment_method || paymentPayload;
+    const upiId = pm?.upi?.upi_id || paymentPayload?.upi?.upi_id;
+    if (typeof upiId === 'string' && upiId.trim().includes('@')) {
+      return `upi:${upiId.trim().toLowerCase()}`;
+    }
+    const cardToken = pm?.card?.card_number_hash || pm?.card?.par;
+    if (typeof cardToken === 'string' && cardToken.trim().length > 0) {
+      return `card:${cardToken.trim().toLowerCase()}`;
+    }
+    return null;
+  }
+
+  /**
    * Verifies the Cashfree webhook signature strictly using:
    * base64(HMAC_SHA256(timestamp + rawBody, clientSecret))
    * Rejects body-only and hex signatures.

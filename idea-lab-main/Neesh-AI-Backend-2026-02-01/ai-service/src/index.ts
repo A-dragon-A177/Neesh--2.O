@@ -665,6 +665,14 @@ app.post('/api/admin/roles/:explorerId', requireHuddlesEnabled, requireAdminAuth
 app.get('/api/admin/huddles/flags', requireHuddlesEnabled, requireAdminAuth, requireRole('ADMIN'), (req, res) =>
   HuddleAdminController.getFlags(req, res));
 
+// ── Stage 2: Trusted Founders Admin Endpoints ──────────────────────────
+app.get('/api/admin/founder-trust', requireAdminAuth, requireRole('ADMIN'), (req, res) =>
+  HuddleAdminController.listFounderTrust(req, res));
+app.post('/api/admin/founder-trust/:founderId/checks', requireAdminAuth, requireRole('ADMIN'), (req, res) =>
+  HuddleAdminController.recordFounderTrustCheck(req, res));
+app.post('/api/admin/founder-trust/:founderId/decision', requireAdminAuth, requireRole('ADMIN'), (req, res) =>
+  HuddleAdminController.decideFounderTrust(req, res));
+
 // Notifications stub routes (not yet implemented)
 app.get('/api/projects/:projectId/notifications', (req, res) => {
     res.json({ clusters: [], count: 0, unansweredCount: 0 });

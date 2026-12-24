@@ -122,9 +122,10 @@ export interface ExplorerHuddleSettingsDTO {
   showcaseNotes?: ExplorerShowcaseNoteSummaryDTO[];
 }
 
-export async function tapHelped(interactionId: string) {
+export async function tapHelped(interactionId: string, changeNote: string) {
   return apiClient.post<{ success: boolean; assistsCount: number }>(
-    `/api/interactions/${interactionId}/helped`
+    `/api/interactions/${interactionId}/helped`,
+    { changeNote }
   );
 }
 

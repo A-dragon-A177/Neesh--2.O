@@ -19,6 +19,7 @@ import {
 } from "@/lib/adminApi";
 import { isHuddlesEnabled } from "@/lib/featureFlags";
 import { AdminHuddlesTabs } from "@/components/huddles/AdminHuddlesTabs";
+import { FounderTrustAdminTab } from "@/components/huddles/FounderTrustAdminTab";
 import { HUDDLE_COPY } from "@/components/huddles/copy";
 import { toast } from "sonner";
 import {
@@ -68,6 +69,7 @@ type Tab =
   | "users"
   | "roles"
   | "coupons"
+  | "founder-trust"
   | "grade-reviews"
   | "huddle-disputes"
   | "huddle-roles"
@@ -638,6 +640,9 @@ const AdminDashboard = () => {
             <button className={`tab-btn ${activeTab === "coupons" ? "active" : ""}`} onClick={() => setActiveTab("coupons")}>
               <Ticket className="w-4 h-4" /> Coupon Codes
             </button>
+            <button className={`tab-btn ${activeTab === "founder-trust" ? "active" : ""}`} onClick={() => setActiveTab("founder-trust")}>
+              <UserCheck className="w-4 h-4" /> Founder Trust
+            </button>
             <button className={`tab-btn ${activeTab === "grade-reviews" ? "active" : ""}`} onClick={() => setActiveTab("grade-reviews")}>
               <Award className="w-4 h-4" /> Grade Reviews
               {gradeReviews.length > 0 && (
@@ -1055,6 +1060,11 @@ const AdminDashboard = () => {
                       <div className="col-span-full text-center py-12 text-gray-500">No coupon codes created yet.</div>
                     )}
                   </div>
+                </div>
+              )}
+              {activeTab === "founder-trust" && (
+                <div className="animate-fade-in-up" style={{ animationDelay: '0.3s' }}>
+                  <FounderTrustAdminTab />
                 </div>
               )}
               {isHuddlesEnabled() &&

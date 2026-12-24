@@ -21,7 +21,7 @@ interface MockDb {
   >;
   helpedTaps: Map<
     string,
-    { id: string; interaction_id: string; founder_id: string; explorer_id: string; created_at_ms: number; undone_at_ms: number | null }
+    { id: string; interaction_id: string; founder_id: string; explorer_id: string; change_note: string; created_at_ms: number; undone_at_ms: number | null }
   >;
 }
 
@@ -47,7 +47,11 @@ function createMockDb(): MockDb {
 
 function createTransactionalAdapter(db: MockDb): HelpedStoreAdapter {
   return {
-    async tapHelped(founderUserId: string, interactionId: string) {
+    async tapHelped(founderUserId: string, interactionId: string, changeNote?: string) {
+      const cleanNote = String(changeNote || '').replace(/[\r\n]+/g, ' ').trim();
+      if (cleanNote.length < 10 || cleanNote.length > 200) {
+        return { ok: false, status: 400, code: 'INVALID_CHANGE_NOTE', message: 'What I will change note must be 10-200 chars' };
+      }
       const interaction = db.interactions.get(interactionId);
       if (!interaction) {
         return { ok: false, status: 404, code: 'INTERACTION_NOT_FOUND', message: 'Interaction not found' };
@@ -76,6 +80,7 @@ function createTransactionalAdapter(db: MockDb): HelpedStoreAdapter {
         interaction_id: interactionId,
         founder_id: founderUserId,
         explorer_id: explorer.id,
+        change_note: cleanNote,
         created_at_ms: db.nowMs,
         undone_at_ms: null,
       });
@@ -157,10 +162,12 @@ async function runTests() {
     passed++;
     console.log('[PASS] Feature flag off blocks endpoint with 404');
 
+    const VALID_NOTE = 'Updating hero copy and adding a shorter signup step.';
+
     // 2. Non-owner tap returns 403
     const nonOwnerRes = mockRes();
     await HelpedController.tap(
-      { user: { id: 'founder-other', email: 'other@x.com', role: 'FOUNDER' }, params: { id: 'int-organic' } } as unknown as Request,
+      { user: { id: 'founder-other', email: 'other@x.com', role: 'FOUNDER' }, params: { id: 'int-organic' }, body: { changeNote: VALID_NOTE } } as unknown as Request,
       nonOwnerRes.res
     );
     assert.strictEqual(nonOwnerRes.out.statusCode, 403);
@@ -170,7 +177,7 @@ async function runTests() {
     // 3. Self-tap (same user as Explorer) returns 403
     const selfRes = mockRes();
     await HelpedController.tap(
-      { user: { id: 'founder-1', email: 'f@x.com', role: 'FOUNDER' }, params: { id: 'int-self' } } as unknown as Request,
+      { user: { id: 'founder-1', email: 'f@x.com', role: 'FOUNDER' }, params: { id: 'int-self' }, body: { changeNote: VALID_NOTE } } as unknown as Request,
       selfRes.res
     );
     assert.strictEqual(selfRes.out.statusCode, 403);
@@ -180,7 +187,7 @@ async function runTests() {
     // 4. Non-ORGANIC interaction rejected with 400
     const nonOrganicRes = mockRes();
     await HelpedController.tap(
-      { user: { id: 'founder-1', email: 'f@x.com', role: 'FOUNDER' }, params: { id: 'int-paid' } } as unknown as Request,
+      { user: { id: 'founder-1', email: 'f@x.com', role: 'FOUNDER' }, params: { id: 'int-paid' }, body: { changeNote: VALID_NOTE } } as unknown as Request,
       nonOrganicRes.res
     );
     assert.strictEqual(nonOrganicRes.out.statusCode, 400);
@@ -190,7 +197,7 @@ async function runTests() {
     // 5. Valid tap -> 201, assists_count increments, HELPED notification sent
     const tapRes = mockRes();
     await HelpedController.tap(
-      { user: { id: 'founder-1', email: 'f@x.com', role: 'FOUNDER' }, params: { id: 'int-organic' } } as unknown as Request,
+      { user: { id: 'founder-1', email: 'f@x.com', role: 'FOUNDER' }, params: { id: 'int-organic' }, body: { changeNote: VALID_NOTE } } as unknown as Request,
       tapRes.res
     );
     assert.strictEqual(tapRes.out.statusCode, 201);
@@ -205,7 +212,7 @@ async function runTests() {
     // 6. Duplicate tap -> 409, assists_count unchanged
     const dupRes = mockRes();
     await HelpedController.tap(
-      { user: { id: 'founder-1', email: 'f@x.com', role: 'FOUNDER' }, params: { id: 'int-organic' } } as unknown as Request,
+      { user: { id: 'founder-1', email: 'f@x.com', role: 'FOUNDER' }, params: { id: 'int-organic' }, body: { changeNote: VALID_NOTE } } as unknown as Request,
       dupRes.res
     );
     assert.strictEqual(dupRes.out.statusCode, 409);
@@ -229,7 +236,7 @@ async function runTests() {
     // 8. Second tap after undo is NOT allowed -> 409
     const retapRes = mockRes();
     await HelpedController.tap(
-      { user: { id: 'founder-1', email: 'f@x.com', role: 'FOUNDER' }, params: { id: 'int-organic' } } as unknown as Request,
+      { user: { id: 'founder-1', email: 'f@x.com', role: 'FOUNDER' }, params: { id: 'int-organic' }, body: { changeNote: VALID_NOTE } } as unknown as Request,
       retapRes.res
     );
     assert.strictEqual(retapRes.out.statusCode, 409);
@@ -238,7 +245,7 @@ async function runTests() {
     console.log('[PASS] Second tap after undo rejected with 409');
 
     // 9. Undo after 10 minutes -> 409, assists_count stays incremented
-    await HelpedService.tap('founder-1', 'int-undo-late');
+    await HelpedService.tap('founder-1', 'int-undo-late', VALID_NOTE);
     assert.strictEqual(db.explorers.get('exp-1')!.assists_count, 11);
     db.nowMs += 10 * 60 * 1000 + 1;
     let lateCode = 0;

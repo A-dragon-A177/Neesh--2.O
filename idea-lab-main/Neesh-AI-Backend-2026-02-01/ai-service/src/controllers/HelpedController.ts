@@ -15,7 +15,8 @@ export class HelpedController {
       }
 
       const interactionId = req.params.id;
-      const result = await HelpedService.tap(founderUserId, interactionId);
+      const changeNote = req.body?.changeNote ?? req.body?.change_note ?? '';
+      const result = await HelpedService.tap(founderUserId, interactionId, changeNote);
       res.status(201).json({
         success: true,
         ...result,

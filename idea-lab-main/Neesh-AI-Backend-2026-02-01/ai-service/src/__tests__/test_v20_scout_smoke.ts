@@ -162,11 +162,12 @@ async function runV20ScoutTests() {
     },
   ];
   const warResult = PioneerGradeService.computeWARAndPoints(scoutCompletedInteractions as any);
+  // Stage 2 Item 13: (17.5 + 4 + 5 + 4) / (5 + 3) = 30.5 / 8 = 3.8125 -> 3.81
   assert(
     warResult.qualifyingCount === 3 &&
-      warResult.war >= 4.0 &&
+      warResult.war === 3.81 &&
       warResult.pioneerPoints > 0,
-    'Test 7: SCOUT interactions are rated (1–5) and count towards WAR computation'
+    'Test 7: SCOUT interactions are rated (1–5) and count towards Bayesian WAR computation (3.81)'
   );
 
   // Test 8: Graduation: N >= 3 AND WAR >= 3.50 + linkedinVerified -> auto-promotes to SEED

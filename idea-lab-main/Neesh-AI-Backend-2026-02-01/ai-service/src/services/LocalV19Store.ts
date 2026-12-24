@@ -583,7 +583,7 @@ export class LocalV19Store {
     return Number(store.assistsCounts?.[explorerId] ?? 0);
   }
 
-  public static tapHelpedLocal(founderUserId: string, interactionId: string): {
+  public static tapHelpedLocal(founderUserId: string, interactionId: string, changeNote?: string): {
     ok: boolean;
     status: number;
     code?: string;
@@ -593,6 +593,15 @@ export class LocalV19Store {
     explorerId?: string;
     assistsCount?: number;
   } {
+    const cleanNote = String(changeNote || '').replace(/[\r\n]+/g, ' ').trim();
+    if (cleanNote.length < 10 || cleanNote.length > 200) {
+      return {
+        ok: false,
+        status: 400,
+        code: 'INVALID_CHANGE_NOTE',
+        message: 'Please write a one-line "What I will change" note (10-200 characters).',
+      };
+    }
     const store = readStore();
     const it = store.interactions.find((row) => row.id === interactionId);
     if (!it) {
@@ -616,6 +625,7 @@ export class LocalV19Store {
 
     it.helped_at = new Date().toISOString();
     it.helped_by = founderUserId;
+    (it as any).helped_change_note = cleanNote;
     store.assistsCounts = store.assistsCounts || {};
     const nextCount = Number(store.assistsCounts[it.explorer_id] ?? 0) + 1;
     store.assistsCounts[it.explorer_id] = nextCount;

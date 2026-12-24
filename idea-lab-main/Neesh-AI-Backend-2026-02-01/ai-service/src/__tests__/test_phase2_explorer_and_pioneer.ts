@@ -108,52 +108,45 @@ async function runPhase2Tests() {
   const oldFounderDate = new Date(now.getTime() - 45 * 24 * 60 * 60 * 1000); // 45 days old (>30d -> weight 1.0)
   const newFounderDate = new Date(now.getTime() - 10 * 24 * 60 * 60 * 1000); // 10 days old (<30d -> weight 0.3)
 
-  // 1. All interactions from new founders (W_i = 0.3)
+  // 1. All interactions weighted equally (no 0.3 new-founder weight), using (17.5 + sum)/(5 + count)
   const newFounderInteractions = [
     { state: 'RATED', founder_rating: 4.0, founder_account_created_at: newFounderDate },
     { state: 'RATED', founder_rating: 5.0, founder_account_created_at: newFounderDate },
     { state: 'RATED', founder_rating: 4.0, founder_account_created_at: newFounderDate },
     { state: 'RATED', founder_rating: 4.0, founder_account_created_at: newFounderDate },
   ];
-  // (4*0.3 + 5*0.3 + 4*0.3 + 4*0.3) / (4 * 0.3) = 17 * 0.3 / 1.2 = 5.1 / 1.2 = 4.25
+  // (17.5 + 17) / (5 + 4) = 34.5 / 9 = 3.8333... -> cut to 2 decimals = 3.83
   const resultNewFounders = PioneerGradeService.computeWARAndPoints(newFounderInteractions, now);
   assert(
-    resultNewFounders.war === 4.25 && resultNewFounders.qualifyingCount === 4,
-    'Pioneer Points WAR: all 4 interactions from new founders (W=0.3) -> correct weighted avg (4.25)'
+    resultNewFounders.war === 3.83 && resultNewFounders.qualifyingCount === 4,
+    'Stage 2 rating: all 4 interactions (no 0.3 weight) -> (17.5+17)/(5+4) truncated to 3.83'
   );
   assert(
-    resultNewFounders.pioneerPoints === Math.floor(4.25 * 100) + 4 * 10, // 425 + 40 = 465
-    'Pioneer Points formula: FLOOR(WAR * 100) + (N * 10) = 465'
+    resultNewFounders.pioneerPoints === Math.floor(3.83 * 100) + 4 * 10,
+    'Pioneer Points formula: FLOOR(WAR * 100) + (N * 10) = 423'
   );
 
   // 2. Truncation without round-up test:
-  // Suppose we have ratings giving raw average 3.8066...
-  // 1 established founder rating 3.8 (W=1.0) and 1 new founder rating 3.82 (W=0.3):
-  // (3.8 * 1.0 + 3.82 * 0.3) / 1.3 = (3.8 + 1.146) / 1.3 = 4.946 / 1.3 = 3.804615...
-  // Truncation must produce 3.80, NOT 3.81.
+  // (17.5 + 5 + 5) / (5 + 2) = 27.5 / 7 = 3.928571... -> cut to 3.92, NOT 3.93
   const truncateTestInteractions = [
-    { state: 'RATED', founder_rating: 3.8, founder_account_created_at: oldFounderDate },
-    { state: 'RATED', founder_rating: 3.82, founder_account_created_at: newFounderDate },
+    { state: 'RATED', founder_rating: 5, founder_account_created_at: oldFounderDate },
+    { state: 'RATED', founder_rating: 5, founder_account_created_at: newFounderDate },
   ];
   const truncateResult = PioneerGradeService.computeWARAndPoints(truncateTestInteractions, now);
   assert(
-    truncateResult.war === 3.80,
-    'WAR strictly truncates (FLOOR) to 2 decimal places without round-up: raw ~3.8046 -> 3.80',
-    `Expected 3.80, got ${truncateResult.war} (raw: ${truncateResult.rawWar})`
+    truncateResult.war === 3.92,
+    'Rating strictly truncates (FLOOR) to 2 decimal places without round-up: raw 3.9285... -> 3.92',
+    `Expected 3.92, got ${truncateResult.war} (raw: ${truncateResult.rawWar})`
   );
 
-  // 3. Another truncation test where 3rd digit is >= 5:
-  // (4.0 * 1.0 + 3.71 * 1.0 + 3.71 * 1.0) / 3.0 = 11.42 / 3 = 3.806666...
-  const truncateAboveFive = [
-    { state: 'RATED', founder_rating: 4.0, founder_account_created_at: oldFounderDate },
-    { state: 'RATED', founder_rating: 3.71, founder_account_created_at: oldFounderDate },
-    { state: 'RATED', founder_rating: 3.71, founder_account_created_at: oldFounderDate },
-  ];
-  const truncateAboveFiveResult = PioneerGradeService.computeWARAndPoints(truncateAboveFive, now);
+  // 3. Silence (unrated / auto-completed) is ignored cleanly (no synthetic 3.0 rating):
+  const silenceIgnored = PioneerGradeService.computeWARAndPoints(
+    [{ state: 'COMPLETE', founder_rating: null, is_auto_completed: true }],
+    now
+  );
   assert(
-    truncateAboveFiveResult.war === 3.80,
-    'WAR strict truncation test (raw = 3.80666...): must be 3.80, NOT 3.81',
-    `Expected 3.80, got ${truncateAboveFiveResult.war}`
+    silenceIgnored.qualifyingCount === 0 && silenceIgnored.war === 0,
+    'Silence = 3.0 removed: unrated interaction yields qualifyingCount=0'
   );
 
   // ── SUITE 5: GRADE BOUNDARY CONDITIONS ────────────────────────────────────
@@ -306,16 +299,15 @@ async function runPhase2Tests() {
   // ── SUITE 7: UNRATED AUTO-COMPLETE & SPIKE DETECTION ──────────────────────
   console.log('\n--- Suite 7: Unrated Auto-Complete & Spike Detection ---');
 
-  // Unrated auto-complete: interaction older than 7 days -> treated as rating 3.0 at weight 0.5
+  // Unrated auto-complete (Stage 2 Item 13): no silence=3.0 fallback; only the rated 4.0 counts: (17.5 + 4.0) / 6 = 3.5833 -> 3.58
   const autoCompletedInteractions = [
     { state: 'COMPLETE', is_auto_completed: true, founder_rating: null },
     { state: 'RATED', founder_rating: 4.0, founder_account_created_at: oldFounderDate },
   ];
-  // (3.0 * 0.5 + 4.0 * 1.0) / (0.5 + 1.0) = (1.5 + 4.0) / 1.5 = 5.5 / 1.5 = 3.666... -> 3.66
   const autoResult = PioneerGradeService.computeWARAndPoints(autoCompletedInteractions, now);
   assert(
-    autoResult.war === 3.66 && autoResult.qualifyingCount === 2,
-    'Unrated auto-complete: interaction older than 7 days -> state = COMPLETE, rating = NULL, WAR treats as 3.0 at weight 0.5 (3.66)'
+    autoResult.war === 3.58 && autoResult.qualifyingCount === 1,
+    'Unrated auto-complete: interaction with rating = NULL is excluded (silence=3.0 removed); (17.5+4)/(5+1) = 3.58'
   );
 
   // Spike check: interaction_count_7d = 4, avg_weekly_90d = 1 -> 4 > 3 * 1 -> spike flagged
