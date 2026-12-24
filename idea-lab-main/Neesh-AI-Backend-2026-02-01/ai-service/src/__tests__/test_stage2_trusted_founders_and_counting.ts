@@ -163,9 +163,9 @@ async function run() {
       ],
       huddles: [
         // Completed Huddle F1 -> E2
-        { id: 'h1', explorerId: 'E2', founderId: 'F1', state: 'COMPLETED', isFree: false, payerIdentifier: 'payer@upi', createdAt: '2026-12-15T10:00:00Z' },
+        { id: 'h1', explorerId: 'E2', founderId: 'F1', state: 'COMPLETED', isFree: false, payerHash: 'a'.repeat(64), createdAt: '2026-12-15T10:00:00Z' },
         // Duplicate founder cluster F1b -> E2 (and same payer): must count at most once!
-        { id: 'h1b', explorerId: 'E2', founderId: 'F1b', state: 'COMPLETED', isFree: false, payerIdentifier: 'payer@upi', createdAt: '2026-12-16T10:00:00Z' },
+        { id: 'h1b', explorerId: 'E2', founderId: 'F1b', state: 'COMPLETED', isFree: false, payerHash: 'a'.repeat(64), createdAt: '2026-12-16T10:00:00Z' },
         // Non-COMPLETED Huddle -> never counts
         { id: 'h2', explorerId: 'E2', founderId: 'F1', state: 'DISPUTED', isFree: true, createdAt: '2026-12-17T10:00:00Z' },
       ],
@@ -278,26 +278,33 @@ async function run() {
       { explorerId: 'E-RATE', userId: 'u-rate' },
       { explorerId: 'E-S1', userId: 'u-s1' },
       { explorerId: 'E-S2', userId: 'u-s2' },
+      { explorerId: 'E-S3', userId: 'u-s3' },
     ];
     const taps: any[] = [];
+    const seedInteractions: any[] = [];
     for (let i = 0; i < 8; i++) {
-      taps.push({ id: `rt-a-${i}`, founderId: `RF-${i}`, explorerId: 'E-S1', changeNote: 'Trust seed tap A.', createdAt: '2026-12-01T10:00:00+05:30' });
-      taps.push({ id: `rt-b-${i}`, founderId: `RF-${i}`, explorerId: 'E-S2', changeNote: 'Trust seed tap B.', createdAt: '2026-12-01T10:00:00+05:30' });
-      taps.push({
-        id: `rt-c-${i}`,
-        interactionId: i === 0 ? 'rev-0' : i === 2 ? 'rev-2' : undefined,
-        founderId: `RF-${i}`,
-        explorerId: 'E-RATE',
-        changeNote: 'Trust seed tap C.',
-        createdAt: '2026-12-10T12:00:00+05:30',
-      });
+      seedInteractions.push(
+        { id: `si-a-${i}`, explorerId: 'E-S1', founderId: `RF-${i}`, content: `Trust seed review A ${i}`, rating: 5, createdAt: `2026-11-${String(10 + i).padStart(2, '0')}T09:00:00+05:30` },
+        { id: `si-b-${i}`, explorerId: 'E-S2', founderId: `RF-${i}`, content: `Trust seed review B ${i}`, rating: 5, createdAt: `2026-11-${String(10 + i).padStart(2, '0')}T09:00:00+05:30` },
+        { id: `si-c-${i}`, explorerId: 'E-S3', founderId: `RF-${i}`, content: `Trust seed review C ${i}`, rating: 5, createdAt: `2026-11-${String(10 + i).padStart(2, '0')}T09:00:00+05:30` }
+      );
+      taps.push(
+        { id: `rt-a-${i}`, interactionId: `si-a-${i}`, founderId: `RF-${i}`, explorerId: 'E-S1', changeNote: 'Trust seed tap A.', createdAt: `2026-11-${String(10 + i).padStart(2, '0')}T10:00:00+05:30` },
+        { id: `rt-b-${i}`, interactionId: `si-b-${i}`, founderId: `RF-${i}`, explorerId: 'E-S2', changeNote: 'Trust seed tap B.', createdAt: `2026-11-${String(10 + i).padStart(2, '0')}T10:00:00+05:30` },
+        { id: `rt-c-seed-${i}`, interactionId: `si-c-${i}`, founderId: `RF-${i}`, explorerId: 'E-S3', changeNote: 'Trust seed tap C3.', createdAt: `2026-11-${String(10 + i).padStart(2, '0')}T10:00:00+05:30` }
+      );
     }
+    taps.push(
+      { id: 'rt-rate-0', interactionId: 'rev-0', founderId: 'RF-0', explorerId: 'E-RATE', changeNote: 'Helped mark on rev-0.', createdAt: '2026-12-10T12:00:00+05:30' },
+      { id: 'rt-rate-2', interactionId: 'rev-2', founderId: 'RF-2', explorerId: 'E-RATE', changeNote: 'Helped mark on rev-2.', createdAt: '2026-12-10T12:05:00+05:30' }
+    );
 
     // Same day reviews on 2026-12-10: RF-0=5 (unique text 1), RF-1=5 (IDENTICAL text ignoring case/spaces/punct -> ignored!),
     // RF-2..RF-5=5 (4 more unique texts -> hits 5/day limit), RF-6=1 (6th review on same day -> ignored by 5/day cap!),
     // RF-7 Huddle review=4 on 2026-12-12 -> latest rating across Sparks + Huddles!
     // Total counted latest ratings: 5 (from RF-0,2,3,4,5) + 4 (from RF-7 Huddle) => count=6, sum=29 => (17.5+29)/(5+6)=46.5/11=4.2272 -> 4.22!
     const interactions = [
+      ...seedInteractions,
       { id: 'rev-0', explorerId: 'E-RATE', founderId: 'RF-0', content: 'Fix onboarding funnel steps right now!', rating: 5, createdAt: '2026-12-10T09:00:00+05:30' },
       { id: 'rev-dup', explorerId: 'E-RATE', founderId: 'RF-1', content: '  fix  ONBOARDING funnel steps right now ', rating: 5, createdAt: '2026-12-10T09:10:00+05:30' },
       { id: 'rev-2', explorerId: 'E-RATE', founderId: 'RF-2', content: 'Unique feedback review text number two', rating: 5, createdAt: '2026-12-10T09:20:00+05:30' },

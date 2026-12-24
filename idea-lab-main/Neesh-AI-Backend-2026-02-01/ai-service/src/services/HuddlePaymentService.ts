@@ -3,6 +3,7 @@ import { isHuddlesEnabled } from '../config/featureFlags';
 import { HUDDLE_HOLD_DAYS } from '../constants/huddlePricing';
 import { PLATFORM_SYSTEM_ID } from '../constants/pricing';
 import { assertPaidHuddlesAllowedInEnvironment, CashfreeService } from './CashfreeService';
+import { IdentityHashService } from './IdentityHashService';
 import { founderFee, founderTotal, gstOn } from './HuddleMoney';
 import { HuddleActor, HuddleError, HuddleRow, HuddleService } from './HuddleService';
 import { CreateLedgerEntryInput, LedgerService } from './LedgerService';
@@ -34,7 +35,14 @@ export interface HuddlePaymentStoreAdapter {
   ): Promise<void>;
   getLatestOrderForHuddle?(huddleId: string): Promise<HuddleOrderRecord | null>;
   listOrdersForHuddle?(huddleId: string): Promise<HuddleOrderRecord[]>;
-  updateOrderStatus?(orderId: string, status: string, payerIdentifier?: string | null): Promise<void>;
+  updateOrderStatus?(orderId: string, status: string): Promise<void>;
+  recordPayerHash?(input: {
+    huddleId: string;
+    orderId: string;
+    founderId: string;
+    explorerId: string;
+    payerHash: string;
+  }): Promise<void>;
   getFounderContact?(founderId: string): Promise<{ email?: string; phone?: string; name?: string }>;
   updateSplitStatus(huddleId: string, splitStatus: string): Promise<void>;
   getExplorerVendorId(explorerId: string): Promise<string | null>;
@@ -149,15 +157,30 @@ const defaultSupabaseStore: HuddlePaymentStoreAdapter = {
     }));
   },
 
-  async updateOrderStatus(orderId: string, status: string, payerIdentifier?: string | null) {
+  async updateOrderStatus(orderId: string, status: string) {
     await supabase
       .from('huddle_orders')
       .update({
         status,
-        ...(payerIdentifier ? { payer_identifier: payerIdentifier } : {}),
         updated_at: new Date().toISOString(),
       })
       .eq('order_id', orderId);
+  },
+
+  async recordPayerHash(input) {
+    const { error } = await supabase.from('huddle_payer_hashes').upsert(
+      {
+        huddle_id: input.huddleId,
+        order_id: input.orderId,
+        founder_id: input.founderId,
+        explorer_id: input.explorerId,
+        payer_hash: input.payerHash,
+      },
+      { onConflict: 'huddle_id' }
+    );
+    if (error) {
+      throw new HuddleError(500, 'DB_ERROR', `Failed to store payer hash: ${error.message}`);
+    }
   },
 
   async getFounderContact(founderId: string) {
@@ -412,7 +435,31 @@ export class HuddlePaymentService {
     }
 
     if (this.store.updateOrderStatus) {
-      await this.store.updateOrderStatus(orderId, 'PAID', payerIdentifier || null);
+      await this.store.updateOrderStatus(orderId, 'PAID');
+    }
+
+    // B6 & B7: Extract payer identifier from webhook payload or GET /pg/orders/{order_id}/payments,
+    // convert to keyed HMAC hash, and store ONLY in backend-only huddle_payer_hashes.
+    let rawPayerCandidate = payerIdentifier || null;
+    if (!rawPayerCandidate) {
+      try {
+        const payments = await CashfreeService.getOrderPayments(orderId);
+        rawPayerCandidate = CashfreeService.extractPayerIdentifier(payments);
+      } catch {
+        // getOrderPayments failure must not block verified order confirmation
+      }
+    }
+    if (rawPayerCandidate && this.store.recordPayerHash) {
+      const payerHash = IdentityHashService.isSha256Hex(rawPayerCandidate)
+        ? rawPayerCandidate.trim().toLowerCase()
+        : IdentityHashService.hashPayer(rawPayerCandidate);
+      await this.store.recordPayerHash({
+        huddleId: huddle.id,
+        orderId,
+        founderId: huddle.founder_id,
+        explorerId: huddle.explorer_id,
+        payerHash,
+      });
     }
 
     // 4. Late payment (past pay_by, already CANCELLED, or an old order after new payment) -> Refund automatically
@@ -480,7 +527,6 @@ export class HuddlePaymentService {
         paid_at: nowIso,
         hold_expires_at: holdExpiresAt,
         split_status: 'HELD',
-        ...(payerIdentifier ? { payer_identifier: payerIdentifier } : {}),
         ...(startsImmediately ? { starts_at: nowIso, closes_at: closesAt } : {}),
       },
       { cashfreeOrderId: orderId, cashfreePaymentId: paymentId, holdExpiresAt }

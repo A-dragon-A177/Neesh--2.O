@@ -273,6 +273,12 @@ export async function getAdminHuddleFlags() {
 }
 
 // --- Stage 2: Founder Trust Approval ---
+export interface DuplicateAccountWarningDTO {
+  code: 'SHARED_PHONE' | 'SHARED_LINKEDIN';
+  message: string;
+  matchingUserIds: string[];
+}
+
 export interface AdminFounderTrustDTO {
   founder_id: string;
   email: string | null;
@@ -286,11 +292,14 @@ export interface AdminFounderTrustDTO {
   check_method: 'MANUAL' | 'SMS_OTP' | 'LINKEDIN_OAUTH' | 'HYBRID';
   phone_check_note: string | null;
   linkedin_check_note: string | null;
+  verified_linkedin_url: string | null;
+  hasVerifiedPhoneHash: boolean;
   status: 'PENDING' | 'APPROVED' | 'REVOKED';
   approved_by: string | null;
   approved_at: string | null;
   reason: string | null;
   isCurrentlyTrusted: boolean;
+  duplicateWarnings?: DuplicateAccountWarningDTO[];
 }
 
 export async function getAdminFounderTrust(status?: string) {
@@ -309,18 +318,24 @@ export async function recordFounderTrustChecks(
     linkedinUrl?: string;
   }
 ) {
-  return adminFetch<{ founderTrust: AdminFounderTrustDTO }>(`/api/admin/founder-trust/${founderId}/checks`, {
-    method: 'POST',
-    body: JSON.stringify(payload),
-  });
+  return adminFetch<{ founderTrust: AdminFounderTrustDTO; warnings: DuplicateAccountWarningDTO[] }>(
+    `/api/admin/founder-trust/${founderId}/checks`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }
+  );
 }
 
 export async function decideFounderTrust(
   founderId: string,
   payload: { status: 'PENDING' | 'APPROVED' | 'REVOKED'; reason?: string }
 ) {
-  return adminFetch<{ founderTrust: AdminFounderTrustDTO }>(`/api/admin/founder-trust/${founderId}/decision`, {
-    method: 'POST',
-    body: JSON.stringify(payload),
-  });
+  return adminFetch<{ founderTrust: AdminFounderTrustDTO; warnings?: DuplicateAccountWarningDTO[] }>(
+    `/api/admin/founder-trust/${founderId}/decision`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }
+  );
 }

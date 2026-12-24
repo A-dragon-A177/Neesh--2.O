@@ -67,6 +67,7 @@ export function assertPaidHuddlesAllowedInEnvironment(): void {
 export class CashfreeService {
   private static httpFetch: typeof fetch = fetch;
   private static mockOrderStatuses = new Map<string, CashfreeOrderStatusResult>();
+  private static mockOrderPayments = new Map<string, any[]>();
   private static mockReleasedHuddles = new Set<string>();
   private static mockRefundedHuddles = new Set<string>();
 
@@ -82,8 +83,13 @@ export class CashfreeService {
     this.mockOrderStatuses.set(orderId, status);
   }
 
+  public static setMockOrderPayments(orderId: string, payments: any[]): void {
+    this.mockOrderPayments.set(orderId, payments);
+  }
+
   public static clearMockState(): void {
     this.mockOrderStatuses.clear();
+    this.mockOrderPayments.clear();
     this.mockReleasedHuddles.clear();
     this.mockRefundedHuddles.clear();
   }
@@ -566,21 +572,66 @@ export class CashfreeService {
     };
   }
 
+  private static isMaskedIdentifier(raw: string): boolean {
+    const trimmed = raw.trim();
+    if (!trimmed) return true;
+    return /x{3,}|\*{3,}/i.test(trimmed);
+  }
+
   /**
-   * Extracts a stable payer identifier from Cashfree webhook payment payload if present
-   * (e.g., UPI VPA `upi.upi_id`). Cards / netbanking / sandbox mock payments often omit
-   * cross-account unique payer identifiers, in which case this returns null.
+   * Fetches payment attempts for an order via GET /pg/orders/{order_id}/payments (B7).
+   */
+  public static async getOrderPayments(orderId: string): Promise<any[]> {
+    const creds = this.resolveHuddleCredentials();
+    if (creds.mock) {
+      return this.mockOrderPayments.get(orderId) || [];
+    }
+
+    const url = `${creds.baseUrl}/orders/${encodeURIComponent(orderId)}/payments`;
+    const response = await this.httpFetch(url, {
+      method: 'GET',
+      headers: {
+        'x-client-id': creds.appId,
+        'x-client-secret': creds.secretKey,
+        'x-api-version': '2026-01-01',
+      },
+    });
+
+    if (!response.ok) {
+      const errText = await response.text();
+      throw new HuddleError(502, 'CASHFREE_PAYMENTS_FETCH_FAILED', `Cashfree getOrderPayments failed (${response.status}): ${errText}`);
+    }
+
+    const data: any = await response.json();
+    return Array.isArray(data) ? data : [];
+  }
+
+  /**
+   * Extracts a usable, unmasked payer identifier candidate from Cashfree payment payload
+   * (e.g., UPI VPA `upi.upi_id` or card PAR/hash). Ignores masked values such as XXXXXXX6024.
+   * Callers must hash the returned candidate via IdentityHashService.hashPayer() before storage.
    */
   public static extractPayerIdentifier(paymentPayload: any): string | null {
     if (!paymentPayload || typeof paymentPayload !== 'object') return null;
+    if (Array.isArray(paymentPayload)) {
+      const preferred =
+        paymentPayload.find((p) => String(p?.payment_status || '').toUpperCase() === 'SUCCESS') || paymentPayload[0];
+      return preferred ? this.extractPayerIdentifier(preferred) : null;
+    }
     const pm = paymentPayload.payment_method || paymentPayload;
     const upiId = pm?.upi?.upi_id || paymentPayload?.upi?.upi_id;
-    if (typeof upiId === 'string' && upiId.trim().includes('@')) {
-      return `upi:${upiId.trim().toLowerCase()}`;
+    if (typeof upiId === 'string') {
+      const trimmed = upiId.trim().toLowerCase();
+      if (trimmed.includes('@') && !this.isMaskedIdentifier(trimmed)) {
+        return `upi:${trimmed}`;
+      }
     }
     const cardToken = pm?.card?.card_number_hash || pm?.card?.par;
-    if (typeof cardToken === 'string' && cardToken.trim().length > 0) {
-      return `card:${cardToken.trim().toLowerCase()}`;
+    if (typeof cardToken === 'string') {
+      const trimmed = cardToken.trim().toLowerCase();
+      if (trimmed.length > 0 && !this.isMaskedIdentifier(trimmed)) {
+        return `card:${trimmed}`;
+      }
     }
     return null;
   }

@@ -41,7 +41,7 @@ export const FounderTrustAdminTab: React.FC = () => {
               phoneIdentifier: '',
               linkedinChecked: Boolean(f.linkedin_checked_at),
               linkedinNote: f.linkedin_check_note || '',
-              linkedinUrl: '',
+              linkedinUrl: f.verified_linkedin_url || '',
               reason: f.reason || '',
             };
           }
@@ -83,7 +83,7 @@ export const FounderTrustAdminTab: React.FC = () => {
     if (!d) return;
     setBusyId(founderId);
     try {
-      await recordFounderTrustChecks(founderId, {
+      const res = await recordFounderTrustChecks(founderId, {
         phoneChecked: d.phoneChecked,
         phoneNote: d.phoneNote,
         phoneIdentifier: d.phoneIdentifier || undefined,
@@ -91,7 +91,11 @@ export const FounderTrustAdminTab: React.FC = () => {
         linkedinNote: d.linkedinNote,
         linkedinUrl: d.linkedinUrl || undefined,
       });
-      toast.success('Manual verification checks recorded.');
+      if (res.warnings && res.warnings.length > 0) {
+        toast.warning(res.warnings.map((w) => w.message).join(' '));
+      } else {
+        toast.success('Manual verification checks recorded.');
+      }
       await loadFounders();
     } catch (err: any) {
       toast.error(err?.message || 'Failed to save checks');
@@ -243,9 +247,14 @@ export const FounderTrustAdminTab: React.FC = () => {
                   />
                   <input
                     type="text"
+                    required={d.phoneChecked}
                     value={d.phoneIdentifier}
                     onChange={(e) => updateDraft(f.founder_id, { phoneIdentifier: e.target.value })}
-                    placeholder="Phone # for duplicate detection (hashed on server)"
+                    placeholder={
+                      f.hasVerifiedPhoneHash
+                        ? 'Enter new phone # to update (current phone hash saved)'
+                        : 'Required: Phone number (10+ digits, HMAC-hashed on server)'
+                    }
                     className="w-full px-2.5 py-1.5 rounded bg-slate-900 border border-slate-700 text-white"
                   />
                 </div>
@@ -268,13 +277,25 @@ export const FounderTrustAdminTab: React.FC = () => {
                   />
                   <input
                     type="text"
+                    required={d.linkedinChecked}
                     value={d.linkedinUrl}
                     onChange={(e) => updateDraft(f.founder_id, { linkedinUrl: e.target.value })}
-                    placeholder="LinkedIn profile URL (duplicate founder detection)"
+                    placeholder="Required: https://www.linkedin.com/in/username"
                     className="w-full px-2.5 py-1.5 rounded bg-slate-900 border border-slate-700 text-white"
                   />
                 </div>
               </div>
+
+              {f.duplicateWarnings && f.duplicateWarnings.length > 0 && (
+                <div className="p-3 rounded border border-amber-500/50 bg-amber-950/40 text-amber-200 space-y-1">
+                  <div className="font-bold">Shared Account Warning</div>
+                  {f.duplicateWarnings.map((w, idx) => (
+                    <div key={`${w.code}-${idx}`}>
+                      {w.message} (Account IDs: {w.matchingUserIds.map((id) => id.slice(0, 8)).join(', ')})
+                    </div>
+                  ))}
+                </div>
+              )}
 
               <div className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
                 <button

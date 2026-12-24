@@ -83,8 +83,8 @@ export class HuddleAdminController {
   public static async recordFounderTrustCheck(req: Request, res: Response): Promise<void> {
     try {
       const adminId = req.user?.id || req.adminUser?.adminId || 'admin';
-      const row = await FounderTrustService.recordManualCheck(req.params.founderId, adminId, req.body || {});
-      res.status(200).json({ founderTrust: row });
+      const result = await FounderTrustService.recordManualCheck(req.params.founderId, adminId, req.body || {});
+      res.status(200).json(result);
     } catch (err: any) {
       sendAdminError(err, res, 'recordFounderTrustCheck');
     }
@@ -93,8 +93,8 @@ export class HuddleAdminController {
   public static async decideFounderTrust(req: Request, res: Response): Promise<void> {
     try {
       const adminId = req.user?.id || req.adminUser?.adminId || 'admin';
-      const row = await FounderTrustService.decideTrustStatus(req.params.founderId, adminId, req.body || {});
-      res.status(200).json({ founderTrust: row });
+      const result = await FounderTrustService.decideTrustStatus(req.params.founderId, adminId, req.body || {});
+      res.status(200).json(result);
     } catch (err: any) {
       sendAdminError(err, res, 'decideFounderTrust');
     }

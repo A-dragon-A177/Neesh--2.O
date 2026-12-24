@@ -35,7 +35,7 @@ export interface CountingHuddleInput {
   founderId: string;
   state: string;
   isFree: boolean;
-  payerIdentifier?: string | null;
+  payerHash?: string | null;
   reviewRating?: number | null;
   reviewText?: string | null;
   createdAt: string | Date;
@@ -74,6 +74,7 @@ export interface GradeCountingEvaluation {
 
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
+const DEFAULT_PAGE_SIZE = 1000;
 
 export function toIstDayKey(dateInput: string | Date): string {
   const d = new Date(new Date(dateInput).getTime() + IST_OFFSET_MS);
@@ -94,6 +95,26 @@ function addDaysToIstDayKey(dayKey: string, days: number): string {
 
 export function normalizeReviewText(text: string): string {
   return (text || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+}
+
+export async function fetchAllPages<T>(
+  fetchPage: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: any }>,
+  label: string,
+  pageSize: number = DEFAULT_PAGE_SIZE
+): Promise<T[]> {
+  const all: T[] = [];
+  let offset = 0;
+  for (;;) {
+    const { data, error } = await fetchPage(offset, offset + pageSize - 1);
+    if (error) {
+      throw new Error(`Failed loading ${label} page at offset ${offset}: ${error.message || JSON.stringify(error)}`);
+    }
+    const batch = data || [];
+    all.push(...batch);
+    if (batch.length < pageSize) break;
+    offset += pageSize;
+  }
+  return all;
 }
 
 class UnionFind {
@@ -123,7 +144,7 @@ class UnionFind {
 export class GradeCountingService {
   /**
    * Computes trusted founders, Signature counts, Huddle counts, and v3 Rating
-   * from raw inputs following every rule in Stage 2 (Items 9-14).
+   * from raw inputs following every rule in Stage 2 (Items 9-14 & B1-B5).
    */
   public static evaluateAll(input: {
     now?: Date;
@@ -141,7 +162,7 @@ export class GradeCountingService {
       explorerById.set(e.explorerId, e);
     }
 
-    // 1. Cluster user/founder accounts sharing phone, LinkedIn, or payer identifier (Item 11)
+    // 1. Cluster user/founder accounts sharing phone, LinkedIn, or payer hash (Item 11)
     const uf = new UnionFind();
     const byPhone = new Map<string, string>();
     const byLinkedin = new Map<string, string>();
@@ -171,10 +192,16 @@ export class GradeCountingService {
       linkShared(byLinkedin, e.linkedinProfileUrl, e.userId);
     }
     for (const h of input.huddles) {
-      if (h.payerIdentifier) {
-        linkShared(byPayer, h.payerIdentifier, h.founderId);
+      if (h.payerHash) {
+        linkShared(byPayer, h.payerHash, h.founderId);
       }
     }
+
+    const isSameCluster = (founderId: string, explorerId: string): boolean => {
+      const exp = explorerById.get(explorerId);
+      if (!exp) return false;
+      return uf.find(founderId) === uf.find(exp.userId);
+    };
 
     // Group active helped taps (undoneAt === null)
     const activeTaps = input.taps
@@ -182,9 +209,51 @@ export class GradeCountingService {
       .slice()
       .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
 
-    // Aggregate per cluster: distinct Explorers helped & check trusted conditions (Item 9)
+    // 2. Validate Spark reviews FIRST (B2: copied-text & 5-a-day rules determine which reviews qualify)
+    const interactionsByExplorer = new Map<string, CountingInteractionInput[]>();
+    for (const it of input.interactions) {
+      const list = interactionsByExplorer.get(it.explorerId) || [];
+      list.push(it);
+      interactionsByExplorer.set(it.explorerId, list);
+    }
+
+    const validSparkReviewsByExplorer = new Map<string, CountingInteractionInput[]>();
+    const validReviewIds = new Set<string>();
+    const hasAnyInteractionsInInput = input.interactions.length > 0;
+
+    for (const [explorerId, list] of interactionsByExplorer.entries()) {
+      const sorted = list.slice().sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+      const seenTexts = new Set<string>();
+      const dailyReviewCount = new Map<string, number>();
+      const validList: CountingInteractionInput[] = [];
+
+      for (const it of sorted) {
+        const normText = normalizeReviewText(it.content);
+        if (normText.length > 0 && seenTexts.has(normText)) {
+          continue; // Identical text never counts (Item 14 / B2)
+        }
+        const dayKey = toIstDayKey(it.createdAt);
+        const dayUsed = dailyReviewCount.get(dayKey) || 0;
+        if (dayUsed >= GRADE_ANTI_CHEAT_RULES.explorerMaxReviewsPerDay) {
+          continue; // Max 5 reviews per day (Item 14 / B2)
+        }
+        if (normText.length > 0) seenTexts.add(normText);
+        dailyReviewCount.set(dayKey, dayUsed + 1);
+        validList.push(it);
+        validReviewIds.add(it.id);
+      }
+
+      validSparkReviewsByExplorer.set(explorerId, validList);
+    }
+
+    // 3. Aggregate per cluster: distinct Explorers helped & check trusted conditions (Item 9 + B1)
+    // B1: Own-cluster Explorers NEVER count toward the founder's "3 different Explorers".
     const explorersHelpedPerCluster = new Map<string, Set<string>>();
     for (const t of activeTaps) {
+      if (isSameCluster(t.founderId, t.explorerId)) continue;
+      if (hasAnyInteractionsInInput && (!t.interactionId || !validReviewIds.has(String(t.interactionId)))) {
+        continue;
+      }
       const fCluster = uf.find(t.founderId);
       let set = explorersHelpedPerCluster.get(fCluster);
       if (!set) {
@@ -197,7 +266,6 @@ export class GradeCountingService {
     const trustedFounders = new Set<string>();
     const trustedClusters = new Set<string>();
 
-    // Track cluster-level trust: a cluster has a revoked member? Then revoked! Else if any member account is approved + checked + age>=14 + sparks>=1 and cluster helped >= 3 distinct explorers
     const clusterRevoked = new Set<string>();
     for (const f of input.founders) {
       if (f.status === 'REVOKED') {
@@ -224,8 +292,8 @@ export class GradeCountingService {
       }
     }
 
-    // 2. Detect reciprocal signature pairs (Item 11: "Pairs who signed each other do not count")
-    const signedEdges = new Set<string>(); // `${signerCluster}->${explorerCluster}`
+    // 4. Detect reciprocal signature pairs (Item 11: "Pairs who signed each other do not count")
+    const signedEdges = new Set<string>();
     for (const t of activeTaps) {
       const exp = explorerById.get(t.explorerId);
       if (!exp) continue;
@@ -241,7 +309,6 @@ export class GradeCountingService {
       return signedEdges.has(`${signerCluster}->${targetCluster}`) && signedEdges.has(`${targetCluster}->${signerCluster}`);
     };
 
-    // Prepare results map
     const byExplorer = new Map<string, ExplorerCountResult>();
     const ensureExplorerResult = (explorerId: string): ExplorerCountResult => {
       let r = byExplorer.get(explorerId);
@@ -269,14 +336,17 @@ export class GradeCountingService {
       ensureExplorerResult(e.explorerId);
     }
 
-    // 3. Public taps + Counted Signatures (Items 9, 10, 11)
-    const seenPair = new Set<string>(); // `${fCluster}:${explorerId}`
-    const founderAcceptedTimes = new Map<string, number[]>(); // fCluster -> sorted epoch ms
+    // 5. Public taps + Counted Signatures (Items 9, 10, 11 + B1, B2)
+    const seenPair = new Set<string>();
+    const founderAcceptedTimes = new Map<string, number[]>();
     const explorerEligibleTaps = new Map<string, CountingHelpedTapInput[]>();
 
     for (const t of activeTaps) {
       const res = ensureExplorerResult(t.explorerId);
       res.publicTapsCount += 1;
+
+      // B1: Own-cluster founder+Explorer never counts
+      if (isSameCluster(t.founderId, t.explorerId)) continue;
 
       const fCluster = uf.find(t.founderId);
       if (!trustedClusters.has(fCluster)) continue;
@@ -284,16 +354,19 @@ export class GradeCountingService {
       const exp = explorerById.get(t.explorerId);
       if (isMutualPair(fCluster, exp?.userId)) continue;
 
-      // Require valid 10-200 char note when changeNote is present or enforce on new taps
+      // B2: Signature counts only if its review passes copied-text & 5-a-day rules
+      if (hasAnyInteractionsInInput && (!t.interactionId || !validReviewIds.has(String(t.interactionId)))) {
+        continue;
+      }
+
       if (t.changeNote !== undefined && t.changeNote !== null) {
         const cleaned = t.changeNote.trim();
         if (cleaned.length < 10 || cleaned.length > 200) continue;
       }
 
       const pairKey = `${fCluster}:${t.explorerId}`;
-      if (seenPair.has(pairKey)) continue; // Each trusted founder counts once per Explorer
+      if (seenPair.has(pairKey)) continue;
 
-      // Founder rolling 30-day cap (max 10 per founder in any 30 days)
       const tapMs = new Date(t.createdAt).getTime();
       if (tapMs > now.getTime()) continue;
       const history = founderAcceptedTimes.get(fCluster) || [];
@@ -312,7 +385,7 @@ export class GradeCountingService {
       explorerEligibleTaps.set(t.explorerId, list);
     }
 
-    // Spillover: max 3 per Explorer per IST day; extras spill to subsequent days <= todayIst
+    // Spillover: max 3 per Explorer per IST day
     for (const [explorerId, tapsList] of explorerEligibleTaps.entries()) {
       const daySlots = new Map<string, number>();
       let counted = 0;
@@ -329,55 +402,56 @@ export class GradeCountingService {
       ensureExplorerResult(explorerId).countedSignatures = counted;
     }
 
-    // 4. Huddles counting (Item 12: COMPLETED only, one per trusted founder, paid needs distinct payer)
+    // 6. Huddles counting (Item 12 + B1, B5)
+    // B1: Own-cluster never counts.
+    // B5: Total stays 1 per founder, AND a paid Huddle still counts as paid even after an earlier free Huddle with the same founder.
     const completedHuddles = input.huddles
       .filter((h) => h.state === 'COMPLETED')
       .slice()
       .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
 
-    const seenHuddlePair = new Set<string>();
+    const seenHuddleAny = new Set<string>();
+    const seenHuddlePaid = new Set<string>();
     const seenPaidPayerPerExplorer = new Map<string, Set<string>>();
 
     for (const h of completedHuddles) {
+      if (isSameCluster(h.founderId, h.explorerId)) continue;
+
       const fCluster = uf.find(h.founderId);
       if (!trustedClusters.has(fCluster)) continue;
 
       const pairKey = `${fCluster}:${h.explorerId}`;
-      if (seenHuddlePair.has(pairKey)) continue;
+      const res = ensureExplorerResult(h.explorerId);
 
-      if (!h.isFree && h.payerIdentifier) {
-        const normPayer = h.payerIdentifier.trim().toLowerCase();
-        let payerSet = seenPaidPayerPerExplorer.get(h.explorerId);
-        if (!payerSet) {
-          payerSet = new Set();
-          seenPaidPayerPerExplorer.set(h.explorerId, payerSet);
-        }
-        if (payerSet.has(normPayer)) continue;
-        payerSet.add(normPayer);
+      if (!seenHuddleAny.has(pairKey)) {
+        seenHuddleAny.add(pairKey);
+        res.countedHuddles += 1;
       }
 
-      seenHuddlePair.add(pairKey);
-      const res = ensureExplorerResult(h.explorerId);
-      res.countedHuddles += 1;
-      if (!h.isFree) {
+      if (!h.isFree && !seenHuddlePaid.has(pairKey)) {
+        if (h.payerHash) {
+          const normPayer = h.payerHash.trim().toLowerCase();
+          let payerSet = seenPaidPayerPerExplorer.get(h.explorerId);
+          if (!payerSet) {
+            payerSet = new Set();
+            seenPaidPayerPerExplorer.set(h.explorerId, payerSet);
+          }
+          if (payerSet.has(normPayer)) continue;
+          payerSet.add(normPayer);
+        }
+        seenHuddlePaid.add(pairKey);
         res.countedPaidHuddles += 1;
       }
     }
 
-    // 5. Review anti-spam & 20% Helped gate + Rating calculation (Items 13 & 14)
+    // 7. Rating + 20% Helped gate across all Explorers (Items 13 & 14 + B1)
     const helpedInteractionIds = new Set(
       activeTaps.filter((t) => t.interactionId).map((t) => String(t.interactionId))
     );
 
-    const interactionsByExplorer = new Map<string, CountingInteractionInput[]>();
-    for (const it of input.interactions) {
-      const list = interactionsByExplorer.get(it.explorerId) || [];
-      list.push(it);
-      interactionsByExplorer.set(it.explorerId, list);
-    }
-
     const completedHuddlesByExplorer = new Map<string, CountingHuddleInput[]>();
     for (const h of completedHuddles) {
+      if (isSameCluster(h.founderId, h.explorerId)) continue;
       const list = completedHuddlesByExplorer.get(h.explorerId) || [];
       list.push(h);
       completedHuddlesByExplorer.set(h.explorerId, list);
@@ -385,7 +459,7 @@ export class GradeCountingService {
 
     const allExplorerIds = new Set<string>([
       ...byExplorer.keys(),
-      ...interactionsByExplorer.keys(),
+      ...validSparkReviewsByExplorer.keys(),
       ...completedHuddlesByExplorer.keys(),
     ]);
 
@@ -393,32 +467,9 @@ export class GradeCountingService {
 
     for (const explorerId of allExplorerIds) {
       const res = ensureExplorerResult(explorerId);
-      const expInteractions = (interactionsByExplorer.get(explorerId) || [])
-        .slice()
-        .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
-
-      // Item 14a: Filter Spark reviews by unique normalized text and max 5 reviews per IST day
-      const seenTexts = new Set<string>();
-      const dailyReviewCount = new Map<string, number>();
-      const validSparkReviews: CountingInteractionInput[] = [];
-
-      for (const it of expInteractions) {
-        const normText = normalizeReviewText(it.content);
-        if (normText.length > 0) {
-          if (seenTexts.has(normText)) continue; // Identical text never counts
-        }
-        const dayKey = toIstDayKey(it.createdAt);
-        const dayUsed = dailyReviewCount.get(dayKey) || 0;
-        if (dayUsed >= GRADE_ANTI_CHEAT_RULES.explorerMaxReviewsPerDay) {
-          continue; // Max 5 reviews per day
-        }
-        if (normText.length > 0) seenTexts.add(normText);
-        dailyReviewCount.set(dayKey, dayUsed + 1);
-        validSparkReviews.push(it);
-      }
+      const validSparkReviews = validSparkReviewsByExplorer.get(explorerId) || [];
       res.recentReviewsCount = validSparkReviews.length;
 
-      // Item 14b: At least 20% of the last 40 reviews aged >= 7 days must be marked Helped
       const agedReviews = validSparkReviews
         .filter((it) => now.getTime() - new Date(it.createdAt).getTime() >= sevenDaysMs)
         .slice(-GRADE_ANTI_CHEAT_RULES.recentReviewsHelpedSampleSize);
@@ -427,11 +478,10 @@ export class GradeCountingService {
       res.recent7dOldHelpedCount = helpedAgedCount;
       res.helpedRatioPassed = agedReviews.length === 0 || helpedAgedCount * 5 >= agedReviews.length;
 
-      // Item 13: Combine rated Spark reviews + rated COMPLETED Huddles from trusted founders
-      // Latest rating per trusted founder cluster, newest 30 overall, (17.5 + sum) / (5 + count) cut to 2 decimals
       const combinedRated: Array<{ fCluster: string; rating: number; ts: number }> = [];
       for (const it of validSparkReviews) {
-        if (it.rating === null || it.rating === undefined) continue; // Remove silence=3.0
+        if (it.rating === null || it.rating === undefined) continue;
+        if (isSameCluster(it.founderId, explorerId)) continue; // B1
         const rNum = Number(it.rating);
         if (!Number.isFinite(rNum) || rNum < 1 || rNum > 5) continue;
         const fCluster = uf.find(it.founderId);
@@ -440,6 +490,7 @@ export class GradeCountingService {
       }
       for (const h of completedHuddlesByExplorer.get(explorerId) || []) {
         if (h.reviewRating === null || h.reviewRating === undefined) continue;
+        if (isSameCluster(h.founderId, explorerId)) continue; // B1
         const rNum = Number(h.reviewRating);
         if (!Number.isFinite(rNum) || rNum < 1 || rNum > 5) continue;
         const fCluster = uf.find(h.founderId);
@@ -447,7 +498,6 @@ export class GradeCountingService {
         combinedRated.push({ fCluster, rating: rNum, ts: new Date(h.completedAt || h.createdAt).getTime() });
       }
 
-      // Keep latest rating from each trusted founder cluster
       const latestByCluster = new Map<string, { rating: number; ts: number }>();
       for (const entry of combinedRated) {
         const prev = latestByCluster.get(entry.fCluster);
@@ -462,7 +512,9 @@ export class GradeCountingService {
 
       const sum = newest30.reduce((acc, item) => acc + item.rating, 0);
       const count = newest30.length;
-      const raw = (GRADE_ANTI_CHEAT_RULES.ratingPriorNumerator + sum) / (GRADE_ANTI_CHEAT_RULES.ratingPriorDenominator + count);
+      const raw =
+        (GRADE_ANTI_CHEAT_RULES.ratingPriorNumerator + sum) /
+        (GRADE_ANTI_CHEAT_RULES.ratingPriorDenominator + count);
       const cut = Math.floor(raw * 100) / 100;
 
       res.ratingCount = count;
@@ -474,59 +526,132 @@ export class GradeCountingService {
   }
 
   /**
-   * Loads all relevant tables from Supabase and executes Stage 2 evaluation at `now`.
+   * B3 & B4: Loads all relevant tables from Supabase in ordered pages (1,000 rows/page)
+   * and aborts loudly if any database query or founder auth lookup fails.
    */
-  public static async loadAndEvaluateFromDb(now: Date = new Date()): Promise<GradeCountingEvaluation> {
-    const [
-      { data: trustRows },
-      { data: sparksRows },
-      { data: explorerRows },
-      { data: tapRows },
-      { data: huddleRows },
-      { data: interactionRows },
-    ] = await Promise.all([
-      supabase.from('founder_trust').select('*'),
-      supabase.from('sparks').select('id, founder_id'),
-      supabase.from('explorer_profiles').select('id, user_id, linkedin_profile_url'),
-      supabase.from('helped_taps').select('id, interaction_id, founder_id, explorer_id, change_note, created_at, undone_at'),
-      supabase
-        .from('direct_requests')
-        .select('id, explorer_id, founder_id, state, is_free, payer_identifier, review_rating, created_at, resolved_at, note_submitted_at')
-        .eq('kind', 'HUDDLE'),
-      supabase.from('interactions').select('id, explorer_id, founder_id, content, founder_rating, created_at'),
-    ]);
+  public static async loadAndEvaluateFromDb(
+    now: Date = new Date(),
+    options?: { pageSize?: number }
+  ): Promise<GradeCountingEvaluation> {
+    const pageSize = options?.pageSize || DEFAULT_PAGE_SIZE;
+
+    const [trustRows, sparksRows, explorerRows, tapRows, huddleRows, payerHashRows, interactionRows] =
+      await Promise.all([
+        fetchAllPages<any>(
+          (from, to) =>
+            supabase.from('founder_trust').select('*').order('founder_id', { ascending: true }).range(from, to),
+          'founder_trust',
+          pageSize
+        ),
+        fetchAllPages<any>(
+          (from, to) =>
+            supabase
+              .from('sparks')
+              .select('id, founder_id')
+              .order('created_at', { ascending: true })
+              .order('id', { ascending: true })
+              .range(from, to),
+          'sparks',
+          pageSize
+        ),
+        fetchAllPages<any>(
+          (from, to) =>
+            supabase
+              .from('explorer_profiles')
+              .select('id, user_id, linkedin_profile_url')
+              .order('created_at', { ascending: true })
+              .order('id', { ascending: true })
+              .range(from, to),
+          'explorer_profiles',
+          pageSize
+        ),
+        fetchAllPages<any>(
+          (from, to) =>
+            supabase
+              .from('helped_taps')
+              .select('id, interaction_id, founder_id, explorer_id, change_note, created_at, undone_at')
+              .order('created_at', { ascending: true })
+              .order('id', { ascending: true })
+              .range(from, to),
+          'helped_taps',
+          pageSize
+        ),
+        fetchAllPages<any>(
+          (from, to) =>
+            supabase
+              .from('direct_requests')
+              .select('id, explorer_id, founder_id, state, is_free, review_rating, created_at, resolved_at, note_submitted_at')
+              .eq('kind', 'HUDDLE')
+              .order('created_at', { ascending: true })
+              .order('id', { ascending: true })
+              .range(from, to),
+          'direct_requests(HUDDLE)',
+          pageSize
+        ),
+        fetchAllPages<any>(
+          (from, to) =>
+            supabase
+              .from('huddle_payer_hashes')
+              .select('huddle_id, payer_hash')
+              .order('created_at', { ascending: true })
+              .order('id', { ascending: true })
+              .range(from, to),
+          'huddle_payer_hashes',
+          pageSize
+        ),
+        fetchAllPages<any>(
+          (from, to) =>
+            supabase
+              .from('interactions')
+              .select('id, explorer_id, founder_id, content, founder_rating, created_at')
+              .order('created_at', { ascending: true })
+              .order('id', { ascending: true })
+              .range(from, to),
+          'interactions',
+          pageSize
+        ),
+      ]);
+
+    const payerHashByHuddle = new Map<string, string>();
+    for (const ph of payerHashRows) {
+      payerHashByHuddle.set(ph.huddle_id, ph.payer_hash);
+    }
 
     const sparksCountByFounder = new Map<string, number>();
     const founderIds = new Set<string>();
-    for (const s of (sparksRows || []) as any[]) {
+    for (const s of sparksRows) {
       founderIds.add(s.founder_id);
       sparksCountByFounder.set(s.founder_id, (sparksCountByFounder.get(s.founder_id) || 0) + 1);
     }
-    for (const tr of (trustRows || []) as any[]) founderIds.add(tr.founder_id);
-    for (const t of (tapRows || []) as any[]) founderIds.add(t.founder_id);
+    for (const tr of trustRows) founderIds.add(tr.founder_id);
+    for (const t of tapRows) founderIds.add(t.founder_id);
 
     const trustByFounder = new Map<string, any>();
-    for (const tr of (trustRows || []) as any[]) trustByFounder.set(tr.founder_id, tr);
+    for (const tr of trustRows) trustByFounder.set(tr.founder_id, tr);
 
     const accountCreatedMap = new Map<string, string>();
-    await Promise.all(
-      Array.from(founderIds).map(async (fid) => {
-        try {
-          const { data } = await supabase.auth.admin.getUserById(fid);
-          if (data?.user?.created_at) {
-            accountCreatedMap.set(fid, data.user.created_at);
+    const founderList = Array.from(founderIds);
+    const BATCH = 25;
+    for (let i = 0; i < founderList.length; i += BATCH) {
+      const slice = founderList.slice(i, i + BATCH);
+      await Promise.all(
+        slice.map(async (fid) => {
+          const { data, error } = await supabase.auth.admin.getUserById(fid);
+          if (error || !data?.user?.created_at) {
+            throw new Error(
+              `Founder auth lookup failed for ${fid}: ${error?.message || 'missing auth user/created_at'}`
+            );
           }
-        } catch {
-          // ignore
-        }
-      })
-    );
+          accountCreatedMap.set(fid, data.user.created_at);
+        })
+      );
+    }
 
-    const founders: CountingFounderInput[] = Array.from(founderIds).map((fid) => {
+    const founders: CountingFounderInput[] = founderList.map((fid) => {
       const tr = trustByFounder.get(fid);
       return {
         founderId: fid,
-        accountCreatedAt: accountCreatedMap.get(fid) || now.toISOString(),
+        accountCreatedAt: accountCreatedMap.get(fid)!,
         sparksCount: sparksCountByFounder.get(fid) || 0,
         phoneVerifiedAt: tr?.phone_verified_at || null,
         linkedinCheckedAt: tr?.linkedin_checked_at || null,
@@ -539,12 +664,12 @@ export class GradeCountingService {
     return this.evaluateAll({
       now,
       founders,
-      explorers: (explorerRows || []).map((e: any) => ({
+      explorers: explorerRows.map((e: any) => ({
         explorerId: e.id,
         userId: e.user_id,
         linkedinProfileUrl: e.linkedin_profile_url,
       })),
-      taps: (tapRows || []).map((t: any) => ({
+      taps: tapRows.map((t: any) => ({
         id: t.id,
         interactionId: t.interaction_id,
         founderId: t.founder_id,
@@ -553,18 +678,18 @@ export class GradeCountingService {
         createdAt: t.created_at,
         undoneAt: t.undone_at,
       })),
-      huddles: (huddleRows || []).map((h: any) => ({
+      huddles: huddleRows.map((h: any) => ({
         id: h.id,
         explorerId: h.explorer_id,
         founderId: h.founder_id,
         state: h.state,
         isFree: Boolean(h.is_free),
-        payerIdentifier: h.payer_identifier || null,
+        payerHash: payerHashByHuddle.get(h.id) || null,
         reviewRating: h.review_rating,
         createdAt: h.created_at,
         completedAt: h.resolved_at || h.note_submitted_at || h.created_at,
       })),
-      interactions: (interactionRows || []).map((i: any) => ({
+      interactions: interactionRows.map((i: any) => ({
         id: i.id,
         explorerId: i.explorer_id,
         founderId: i.founder_id,

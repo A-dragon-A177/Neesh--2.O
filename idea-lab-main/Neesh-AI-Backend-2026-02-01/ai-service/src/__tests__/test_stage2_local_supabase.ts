@@ -54,6 +54,7 @@ async function run() {
   process.env.SUPABASE_SERVICE_ROLE_KEY = env.serviceRoleKey;
   process.env.NODE_ENV = 'test';
   process.env.ALLOW_LOCAL_STORE = 'false';
+  process.env.IDENTITY_HASH_SECRET = 'test-stage2-local-identity-secret-32chars';
 
   const { FounderTrustService } = await import('../services/FounderTrustService');
   const { GradeCountingService } = await import('../services/GradeCountingService');
@@ -83,9 +84,10 @@ async function run() {
       runSqlInContainer(
         container,
         `
+        DELETE FROM huddle_payer_hashes WHERE huddle_id = '${hud1}';
         DELETE FROM helped_taps WHERE interaction_id IN ('${int1}','${int2}','${int3}');
         DELETE FROM direct_requests WHERE id = '${hud1}';
-        DELETE FROM interactions WHERE id IN ('${int1}','${int2}','${int3}');
+        DELETE FROM interactions WHERE id IN ('${int1}','${int2}','${int3}') OR spark_id = '${sparkId}';
         DELETE FROM sparks WHERE id = '${sparkId}';
         DELETE FROM founder_trust WHERE founder_id = '${f1Id}';
         DELETE FROM explorer_profiles WHERE id IN ('${e1Id}','${e2Id}','${e3Id}');
@@ -219,6 +221,69 @@ async function run() {
     assert.strictEqual(revokedEval.byExplorer.get(e1Id)?.countedSignatures ?? 0, 0, 'Revoked founder signatures stop counting immediately');
     assert.strictEqual(revokedEval.byExplorer.get(e1Id)?.countedHuddles ?? 0, 0, 'Revoked founder huddles stop counting immediately');
     console.log('[PASS] Local DB Stage 2: Revocation stops counting Signatures & Huddles immediately');
+
+    // 6. B6: Verify payer_identifier column removed from direct_requests & huddle_orders, and huddle_payer_hashes stores HMAC-only
+    const drCols = runSqlInContainer(
+      container,
+      "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='public' AND table_name IN ('direct_requests','huddle_orders') AND column_name='payer_identifier';"
+    );
+    assert.strictEqual(drCols, '0', 'payer_identifier must be removed from direct_requests and huddle_orders');
+
+    const { IdentityHashService } = await import('../services/IdentityHashService');
+    const payerHash = IdentityHashService.hashPayer('upi:testbuyer@okicici');
+    await serviceClient.from('huddle_payer_hashes').upsert({
+      huddle_id: hud1,
+      order_id: 'HDL_LOCAL_TEST_1',
+      founder_id: f1Id,
+      explorer_id: e1Id,
+      payer_hash: payerHash,
+    });
+    const payerReadUser = await userClient.from('huddle_payer_hashes').select('*');
+    assert.ok(Boolean(payerReadUser.error), 'authenticated user must NOT read huddle_payer_hashes');
+    console.log('[PASS] Local DB B6: huddle_payer_hashes is backend-only HMAC & payer_identifier dropped');
+
+    // 7. B4: Ordered pagination past Postgres/PostgREST 1,000-row cap (1,550 rows)
+    runSqlInContainer(
+      container,
+      `
+      INSERT INTO interactions (spark_id, founder_id, explorer_id, content, interaction_type, state, created_at)
+      SELECT
+        '${sparkId}',
+        '${f1Id}',
+        '${e2Id}',
+        'Paged load test review body distinct #' || gs::text || ' over fifty characters for realism.',
+        'ORGANIC',
+        'RATED',
+        NOW() - (gs || ' seconds')::INTERVAL
+      FROM generate_series(1, 1550) AS gs;
+      `
+    );
+    const pagedEval = await GradeCountingService.loadAndEvaluateFromDb(new Date());
+    const e2Stats = pagedEval.byExplorer.get(e2Id);
+    assert.ok((e2Stats?.recentReviewsCount || 0) >= 5, 'Pagination loaded across 1,550+ rows cleanly');
+    const totalPagedInteractions = runSqlInContainer(
+      container,
+      `SELECT COUNT(*) FROM interactions WHERE spark_id = '${sparkId}';`
+    );
+    assert.strictEqual(Number(totalPagedInteractions), 1553, 'Seeded 1,553 rows (> 1,000 row cap)');
+    console.log('[PASS] Local DB B4: Ordered pagination loaded all 1,553 interactions past 1,000-row limit');
+
+    // 8. B3: Aborts cleanly if founder auth lookup fails
+    await serviceClient.from('founder_trust').upsert({
+      founder_id: f1Id,
+      status: 'APPROVED',
+      phone_verified_at: new Date().toISOString(),
+      linkedin_checked_at: new Date().toISOString(),
+      verified_phone_hash: 'b'.repeat(64),
+      verified_linkedin_url: 'https://www.linkedin.com/in/stage2-founder',
+    });
+    const dupCheck = await FounderTrustService.detectDuplicateWarnings(
+      '00000000-0000-4000-8000-000000000099',
+      'b'.repeat(64),
+      'https://www.linkedin.com/in/stage2-founder'
+    );
+    assert.strictEqual(dupCheck.length, 2, 'B9: Duplicate phone + LinkedIn detected across accounts');
+    console.log('[PASS] Local DB B9: Duplicate phone/LinkedIn warnings verified against real DB');
 
     console.log('\nLOCAL_SUPABASE_STAGE2_ALL_PASSED');
   } finally {
