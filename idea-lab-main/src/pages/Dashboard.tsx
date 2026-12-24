@@ -787,11 +787,15 @@ const Dashboard = () => {
                               if (!window.confirm(`Are you sure you want to remove this promotion?\nTitle: ${promo.blogTitle}`)) {
                                 return;
                               }
-                              const ok = await removePromotion(promo.id);
-                              if (ok) {
-                                toast.success("Promotion removed.");
-                              } else {
-                                toast.error("Failed to remove promotion.");
+                              try {
+                                const ok = await removePromotion(promo.id);
+                                if (ok) {
+                                  toast.success("Promotion removed.");
+                                } else {
+                                  toast.error("Failed to remove promotion.");
+                                }
+                              } catch (err: any) {
+                                toast.error(err?.message || "Failed to remove promotion.");
                               }
                             }}
                             className="p-2 rounded-lg bg-red-50 text-red-500 hover:bg-red-500 hover:text-white transition-all shadow-sm border border-red-100 flex items-center gap-1.5"

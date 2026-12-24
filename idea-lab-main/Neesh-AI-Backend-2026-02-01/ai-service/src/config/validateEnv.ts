@@ -5,7 +5,7 @@
  * rather than letting the application start and crash later with cryptic errors.
  */
 
-import { assertCashfreeStartupConfig } from './featureFlags';
+import { assertCashfreeStartupConfig, assertHuddleIdentityStartupConfig } from './featureFlags';
 
 const REQUIRED_VARS = [
     'SUPABASE_URL',
@@ -61,8 +61,9 @@ export function validateEnvironment(): void {
 
     try {
         assertCashfreeStartupConfig();
+        assertHuddleIdentityStartupConfig();
     } catch (err: any) {
-        console.error(err?.message || 'FATAL: Invalid Cashfree mock configuration in production.');
+        console.error(err?.message || 'FATAL: Invalid Huddles startup configuration.');
         process.exit(1);
     }
 

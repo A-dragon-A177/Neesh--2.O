@@ -29,9 +29,15 @@ function getSessionSeed(): number {
   return seed;
 }
 
+const MAX_ATTEMPTS = 3;
+const REQUEST_TIMEOUT_MS = 12000;
+const RETRY_DELAY_MS = 2500;
+
 export const usePitches = () => {
   const [pitches, setPitches] = useState<PitchFeedItem[]>([]);
   const [loading, setLoading] = useState(false);
+  const [isWakingServer, setIsWakingServer] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(true);
   const LIMIT = 20;
 
@@ -40,6 +46,9 @@ export const usePitches = () => {
   const fetchPitches = useCallback(async (reset = false) => {
     if (loading) return;
     setLoading(true);
+    setError(null);
+    setIsWakingServer(false);
+
     try {
       const currentPitches = reset ? [] : pitches;
       const excludeIds = currentPitches.map((p) => p.projectId).join(",");
@@ -49,16 +58,33 @@ export const usePitches = () => {
         url += `&exclude=${excludeIds}`;
       }
 
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 5000);
+      let data: PitchFeedItem[] | null = null;
+      let lastErr: unknown = null;
 
-      const response = await apiClient.get<PitchFeedItem[]>(url, {
-        skipAuth: true,
-        signal: controller.signal,
-      });
-      clearTimeout(timeoutId);
+      for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+        if (attempt > 1) {
+          setIsWakingServer(true);
+          await new Promise((r) => setTimeout(r, RETRY_DELAY_MS));
+        }
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+        try {
+          const response = await apiClient.get<PitchFeedItem[]>(url, {
+            skipAuth: true,
+            signal: controller.signal,
+          });
+          clearTimeout(timeoutId);
+          data = Array.isArray(response) ? response : [];
+          break;
+        } catch (err) {
+          clearTimeout(timeoutId);
+          lastErr = err;
+        }
+      }
 
-      const data = Array.isArray(response) ? response : [];
+      if (data === null) {
+        throw lastErr instanceof Error ? lastErr : new Error("Server did not respond in time.");
+      }
 
       if (reset) {
         const newSeed = Math.floor(Math.random() * 2147483647);
@@ -69,10 +95,12 @@ export const usePitches = () => {
         setPitches((prev) => [...prev, ...data]);
       }
       setHasMore(data.length === LIMIT);
-    } catch (err) {
+    } catch (err: any) {
       console.error("[usePitches] Error fetching pitch feed:", err);
+      setError(err?.message || "Unable to reach server. Please try again.");
       setHasMore(false);
     } finally {
+      setIsWakingServer(false);
       setLoading(false);
     }
   }, [loading, pitches]);
@@ -80,5 +108,5 @@ export const usePitches = () => {
   const loadMore = () => fetchPitches(false);
   const refresh = () => fetchPitches(true);
 
-  return { pitches, loading, hasMore, loadMore, refresh };
+  return { pitches, loading, isWakingServer, error, hasMore, loadMore, refresh };
 };

@@ -563,61 +563,7 @@ const ProjectOverview = ({
           return;
         }
       } catch (err) {
-        console.warn("[SpotlightAnalytics] Backend fetch failed, falling back to direct Supabase query:", err);
-      }
-
-      // Direct Supabase fallback calculation
-      try {
-        const { data: p } = await supabase
-          .from("projects" as any)
-          .select("pitch_view_count")
-          .eq("id", projectId)
-          .maybeSingle();
-        const rawPitchViews = p?.pitch_view_count ? Number(p.pitch_view_count) : 0;
-
-        const { data: members } = await supabase
-          .from("audience_members" as any)
-          .select("id, interested_at, feedback_text, feedback_submitted_at")
-          .eq("project_id", projectId);
-
-        const memberList = members || [];
-        const interestClicks = memberList.filter((m: any) => Boolean(m.interested_at)).length;
-        const feedbackSubmissions = memberList.filter((m: any) =>
-          Boolean((m.feedback_text && m.feedback_text.trim()) || m.feedback_submitted_at)
-        ).length;
-
-        const memberIds = memberList.map((m: any) => m.id);
-        let audQCount = 0;
-        if (memberIds.length > 0) {
-          const { count } = await supabase
-            .from("audience_questions" as any)
-            .select("*", { count: "exact", head: true })
-            .in("audience_id", memberIds);
-          audQCount = count || 0;
-        }
-
-        const { data: clusters } = await supabase
-          .from("question_clusters" as any)
-          .select("total_ask_count")
-          .eq("project_id", projectId);
-        const clusterQCount = (clusters || []).reduce(
-          (sum: number, c: any) => sum + (c.total_ask_count || 1),
-          0
-        );
-
-        const chatbotInteractions = Math.max(audQCount, clusterQCount);
-        const spotlightOpens = Math.max(rawPitchViews, Math.max(memberList.length, chatbotInteractions));
-        const pitchViews = Math.max(rawPitchViews, spotlightOpens);
-
-        setSpotlightAnalytics({
-          pitchViews,
-          spotlightOpens,
-          chatbotInteractions,
-          interestClicks,
-          feedbackSubmissions,
-        });
-      } catch (supaErr) {
-        console.error("[SpotlightAnalytics] Supabase fallback query error:", supaErr);
+        console.error("[SpotlightAnalytics] Backend analytics fetch failed:", err);
       }
     };
 

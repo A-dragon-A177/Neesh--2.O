@@ -314,7 +314,7 @@ async function run() {
     });
 
     // A6: Browser user cannot mutate grades, ratings, reviews, counts, payment states
-    await check('A6: Browser cannot mutate pioneer_grade, pioneer_grade_history, interaction ratings/reviews, or ledger_entries', async () => {
+    await check('A6/C5/C6: Browser cannot mutate pioneer_grade, pioneer_grade_history, interaction ratings/reviews, ledger_entries, projects.pitch_view_count, and has no TRUNCATE/REFERENCES/TRIGGER grants', async () => {
       const expUpd = await strangerClient
         .from('explorer_profiles')
         .update({ pioneer_grade: 'PRO', assists_count: 500 })
@@ -332,6 +332,32 @@ async function run() {
 
       const intUpd = await founderClient.from('interactions').update({ founder_rating: 5 }).eq('id', interactionId);
       assert.ok(intUpd.error, 'Browser must not update interaction ratings/reviews directly');
+
+      // C5: Founder must NOT change pitch_view_count on their own project from browser
+      const pvcUpd = await founderClient.from('projects').update({ pitch_view_count: 777 }).eq('id', projectId);
+      assert.ok(pvcUpd.error, 'C5: Founder must not change projects.pitch_view_count from browser');
+      const { data: pCheck } = await svc.from('projects').select('pitch_view_count').eq('id', projectId).single();
+      assert.strictEqual(pCheck?.pitch_view_count, 0, 'pitch_view_count must remain unchanged');
+
+      // C6: Revoke TRUNCATE, REFERENCES, TRIGGER from anon and authenticated on ALL public tables
+      const ddlPrivs = psql(
+        container,
+        `
+        SELECT c.relname
+        FROM pg_class c
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'public' AND c.relkind = 'r'
+          AND (
+            has_table_privilege('anon', c.oid, 'TRUNCATE')
+            OR has_table_privilege('anon', c.oid, 'REFERENCES')
+            OR has_table_privilege('anon', c.oid, 'TRIGGER')
+            OR has_table_privilege('authenticated', c.oid, 'TRUNCATE')
+            OR has_table_privilege('authenticated', c.oid, 'REFERENCES')
+            OR has_table_privilege('authenticated', c.oid, 'TRIGGER')
+          );
+      `
+      );
+      assert.strictEqual(ddlPrivs, '', `C6: Tables still granting TRUNCATE/REFERENCES/TRIGGER: ${ddlPrivs}`);
     });
 
     // A7: supabase/.branches/ ignored in .gitignore

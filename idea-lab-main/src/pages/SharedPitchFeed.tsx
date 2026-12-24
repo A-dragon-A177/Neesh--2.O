@@ -349,13 +349,11 @@ const PitchCard = ({
 
   useEffect(() => {
     if (isActive) {
-      apiClient.post(`/api/public/projects/${card.projectId}/record-pitch-view`, {}, { skipAuth: true }).catch(() => {
-        supabase.from("projects" as any).select("pitch_view_count").eq("id", card.projectId).maybeSingle().then(({ data }) => {
-          if (data) {
-            supabase.from("projects" as any).update({ pitch_view_count: (Number(data.pitch_view_count) || 0) + 1 }).eq("id", card.projectId).then(() => {});
-          }
-        }).catch(() => {});
-      });
+      const viewKey = `viewed_pitch_${card.projectId}`;
+      if (!sessionStorage.getItem(viewKey)) {
+        sessionStorage.setItem(viewKey, "true");
+        apiClient.post(`/api/public/projects/${card.projectId}/record-pitch-view`, {}, { skipAuth: true }).catch(() => {});
+      }
     }
   }, [isActive, card.projectId]);
 
@@ -614,7 +612,7 @@ const PitchCard = ({
    ═══════════════════════════════════════════════════════════════ */
 
 const SharedPitchFeed = ({ projectId }: SharedPitchFeedProps) => {
-  const { pitches, loading: pitchesLoading, hasMore, loadMore, refresh } = usePitches();
+  const { pitches, loading: pitchesLoading, isWakingServer, error: pitchesError, hasMore, loadMore, refresh } = usePitches();
 
   const [sharedProject, setSharedProject] = useState<SharedProject | null>(null);
   const [sharedBlogCover, setSharedBlogCover] = useState<string | null>(null);
@@ -755,7 +753,9 @@ const SharedPitchFeed = ({ projectId }: SharedPitchFeedProps) => {
           </div>
           <div className="space-y-2">
             <Loader2 className="w-7 h-7 text-[#6366f1] animate-spin mx-auto" />
-            <p className="text-foreground/75 text-sm font-semibold tracking-wide">Loading pitches...</p>
+            <p className="text-foreground/75 text-sm font-semibold tracking-wide">
+              {isWakingServer ? "Waking up server, retrying..." : "Loading pitches..."}
+            </p>
           </div>
         </div>
       </div>
@@ -763,7 +763,7 @@ const SharedPitchFeed = ({ projectId }: SharedPitchFeedProps) => {
   }
 
   // Error boundary state
-  if (errorMsg) {
+  if (errorMsg || (pitchesError && feedCards.length === 0)) {
     return (
       <div className="fixed inset-0 spatial-bg flex items-center justify-center spatial-ui px-6">
         <div className="text-center space-y-6 max-w-md w-full p-8 rounded-3xl bg-white/70 backdrop-blur-xl border border-white/40 shadow-xl">
@@ -772,17 +772,18 @@ const SharedPitchFeed = ({ projectId }: SharedPitchFeedProps) => {
           </div>
           <div className="space-y-2">
             <h3 className="text-foreground text-xl font-bold">Unable to Load Pitch Feed</h3>
-            <p className="text-muted-foreground text-sm leading-relaxed">{errorMsg}</p>
+            <p className="text-muted-foreground text-sm leading-relaxed">{errorMsg || pitchesError}</p>
           </div>
           <button
             onClick={() => {
               setErrorMsg(null);
               setProjectLoading(true);
               hasFetchedRef.current = false;
+              refresh();
             }}
             className="w-full bg-gradient-to-r from-[#09daed] to-[#6366f1] text-white px-5 py-3.5 rounded-2xl font-semibold hover:opacity-90 transition-opacity text-sm shadow-lg shadow-[#6366f1]/25"
           >
-            Retry Connection
+            Try again
           </button>
         </div>
       </div>

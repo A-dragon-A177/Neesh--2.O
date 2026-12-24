@@ -28,6 +28,17 @@ export function isDeferredHoldConfirmed(): boolean {
   return process.env.CASHFREE_DEFERRED_HOLD_CONFIRMED === 'true';
 }
 
+export function assertHuddleIdentityStartupConfig(): void {
+  if (isHuddlesEnabled()) {
+    const raw = (process.env.IDENTITY_HASH_SECRET || '').trim();
+    if (!raw || raw.length < 16 || /^your-|placeholder|generate-/i.test(raw)) {
+      throw new Error(
+        'FATAL: IDENTITY_HASH_SECRET (>= 16 chars) is required at startup when HUDDLES_ENABLED=true.'
+      );
+    }
+  }
+}
+
 /**
  * Rule 2: The server must refuse to start if CASHFREE_MOCK=true in production.
  */

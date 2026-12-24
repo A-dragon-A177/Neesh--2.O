@@ -438,30 +438,6 @@ export class HuddlePaymentService {
       await this.store.updateOrderStatus(orderId, 'PAID');
     }
 
-    // B6 & B7: Extract payer identifier from webhook payload or GET /pg/orders/{order_id}/payments,
-    // convert to keyed HMAC hash, and store ONLY in backend-only huddle_payer_hashes.
-    let rawPayerCandidate = payerIdentifier || null;
-    if (!rawPayerCandidate) {
-      try {
-        const payments = await CashfreeService.getOrderPayments(orderId);
-        rawPayerCandidate = CashfreeService.extractPayerIdentifier(payments);
-      } catch {
-        // getOrderPayments failure must not block verified order confirmation
-      }
-    }
-    if (rawPayerCandidate && this.store.recordPayerHash) {
-      const payerHash = IdentityHashService.isSha256Hex(rawPayerCandidate)
-        ? rawPayerCandidate.trim().toLowerCase()
-        : IdentityHashService.hashPayer(rawPayerCandidate);
-      await this.store.recordPayerHash({
-        huddleId: huddle.id,
-        orderId,
-        founderId: huddle.founder_id,
-        explorerId: huddle.explorer_id,
-        payerHash,
-      });
-    }
-
     // 4. Late payment (past pay_by, already CANCELLED, or an old order after new payment) -> Refund automatically
     const isLate =
       Boolean(huddle.pay_by && now > new Date(huddle.pay_by)) ||
@@ -501,6 +477,10 @@ export class HuddlePaymentService {
           data: { huddleId: huddle.id, reason: 'Late payment automatically refunded' },
         }).catch(() => {});
       }
+
+      // C1: Record payer hash only AFTER late refund is saved; never fail refund on hash/DB error
+      await this.recordPayerHashSafely(huddle, orderId, payerIdentifier, sourceIp);
+
       return { status: 'refunded', reason: 'late_payment', state: 'REFUNDED', splitStatus: 'REFUNDED' };
     }
 
@@ -581,7 +561,88 @@ export class HuddlePaymentService {
       }
     }
 
+    // C1: Record payer hash only AFTER payment confirmation & ledger entries succeed
+    await this.recordPayerHashSafely(huddle, orderId, payerIdentifier, sourceIp);
+
     return { status: 'success', state: targetState, splitStatus: 'HELD' };
+  }
+
+  /**
+   * C1: Safe non-blocking payer hash persistence; logs security_audit_log without raw payer ID on failure.
+   */
+  private static async recordPayerHashSafely(
+    huddle: HuddleRow,
+    orderId: string,
+    payerIdentifier?: string | null,
+    sourceIp?: string
+  ): Promise<void> {
+    if (!this.store.recordPayerHash) return;
+    try {
+      let rawPayerCandidate = payerIdentifier || null;
+      if (!rawPayerCandidate) {
+        const payments = await CashfreeService.getOrderPayments(orderId);
+        rawPayerCandidate = CashfreeService.extractPayerIdentifier(payments);
+      }
+      if (!rawPayerCandidate) return;
+
+      const payerHash = IdentityHashService.isSha256Hex(rawPayerCandidate)
+        ? rawPayerCandidate.trim().toLowerCase()
+        : IdentityHashService.hashPayer(rawPayerCandidate);
+
+      await this.store.recordPayerHash({
+        huddleId: huddle.id,
+        orderId,
+        founderId: huddle.founder_id,
+        explorerId: huddle.explorer_id,
+        payerHash,
+      });
+    } catch (err: any) {
+      try {
+        await this.store.logSecurityAudit({
+          eventType: 'huddle_payer_hash_record_failed',
+          sourceIp,
+          orderIdAttempted: orderId,
+          reason: String(err?.message || 'Payer hash recording failed').slice(0, 200),
+          metadata: { huddleId: huddle.id },
+        });
+      } catch {
+        // Never allow audit logging failure to fail confirmed payment/refund webhook
+      }
+    }
+  }
+
+  /**
+   * C1: Idempotent retry helper for recording a Huddle's hashed payer identifier.
+   */
+  public static async retryRecordPayerHash(params: {
+    huddleId: string;
+    orderId: string;
+    founderId: string;
+    explorerId: string;
+    payerIdentifier?: string | null;
+  }): Promise<{ saved: boolean }> {
+    if (!this.store.recordPayerHash) {
+      return { saved: false };
+    }
+    let rawCandidate = params.payerIdentifier || null;
+    if (!rawCandidate) {
+      const payments = await CashfreeService.getOrderPayments(params.orderId);
+      rawCandidate = CashfreeService.extractPayerIdentifier(payments);
+    }
+    if (!rawCandidate) {
+      return { saved: false };
+    }
+    const payerHash = IdentityHashService.isSha256Hex(rawCandidate)
+      ? rawCandidate.trim().toLowerCase()
+      : IdentityHashService.hashPayer(rawCandidate);
+    await this.store.recordPayerHash({
+      huddleId: params.huddleId,
+      orderId: params.orderId,
+      founderId: params.founderId,
+      explorerId: params.explorerId,
+      payerHash,
+    });
+    return { saved: true };
   }
 
   /**

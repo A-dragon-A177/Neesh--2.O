@@ -104,23 +104,11 @@ const PitchCard = ({ pitch, isActive, onBlogOpen }: PitchCardProps) => {
         });
       }
       if (!pitch.isSparkSpotlight) {
-        apiClient.post(`/api/public/projects/${pitch.projectId}/record-pitch-view`, {}, { skipAuth: true }).catch(() => {
-          supabase
-            .from("projects" as any)
-            .select("pitch_view_count")
-            .eq("id", pitch.projectId)
-            .maybeSingle()
-            .then(({ data }) => {
-              if (data) {
-                supabase
-                  .from("projects" as any)
-                  .update({ pitch_view_count: (Number((data as any).pitch_view_count) || 0) + 1 })
-                  .eq("id", pitch.projectId)
-                  .then(() => {});
-              }
-            })
-            .catch(() => {});
-        });
+        const viewKey = `viewed_pitch_${pitch.projectId}`;
+        if (!sessionStorage.getItem(viewKey)) {
+          sessionStorage.setItem(viewKey, "true");
+          apiClient.post(`/api/public/projects/${pitch.projectId}/record-pitch-view`, {}, { skipAuth: true }).catch(() => {});
+        }
       }
     } else {
       video.pause();
@@ -596,7 +584,7 @@ const BlogPanel = ({
 // ─── Main Spotlight Reels Page ───────────────────────────────────────────────
 
 const PitchFeed = () => {
-  const { pitches, loading, hasMore, loadMore, refresh } = usePitches();
+  const { pitches, loading, isWakingServer, error, hasMore, loadMore, refresh } = usePitches();
 
   const [currentIndex, setCurrentIndex] = useState(0);
   const [activeSpotlightPitch, setActiveSpotlightPitch] = useState<PitchFeedItem | null>(null);
@@ -694,7 +682,36 @@ const PitchFeed = () => {
             <Clapperboard className="w-8 h-8 text-[#0E7C86]" />
           </div>
           <Loader2 className="w-8 h-8 text-[#0E7C86] animate-spin mx-auto" />
-          <p className="text-slate-600 text-sm font-semibold">Loading Spotlight elevator pitches...</p>
+          <p className="text-slate-600 text-sm font-semibold">
+            {isWakingServer ? "Waking up server, retrying..." : "Loading Spotlight elevator pitches..."}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!loading && error && pitches.length === 0) {
+    return (
+      <div className="fixed inset-0 bg-white flex items-center justify-center">
+        <div
+          className="fixed inset-0 opacity-[0.14] pointer-events-none"
+          style={{
+            backgroundImage: `linear-gradient(#85CED1 1px, transparent 1px), linear-gradient(90deg, #85CED1 1px, transparent 1px)`,
+            backgroundSize: "60px 60px",
+          }}
+        />
+        <div className="relative z-10 text-center space-y-4 max-w-sm px-6">
+          <div className="w-16 h-16 rounded-sm bg-amber-100 border border-amber-300 flex items-center justify-center mx-auto">
+            <Clapperboard className="w-8 h-8 text-amber-700" />
+          </div>
+          <h2 className="text-xl font-extrabold text-slate-950">Server Still Waking Up</h2>
+          <p className="text-slate-600 text-sm font-medium">{error}</p>
+          <Button
+            onClick={() => refresh()}
+            className="inline-flex items-center gap-2 bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 px-6 py-3 rounded-sm font-extrabold transition-colors"
+          >
+            Try again
+          </Button>
         </div>
       </div>
     );
