@@ -8,6 +8,9 @@ import { supabase } from '../config/supabase';
 import { DomainGatingService } from '../services/DomainGatingService';
 import { ExplorerService, LinkedInRole } from '../services/ExplorerService';
 import { PioneerGradeService } from '../services/PioneerGradeService';
+import { Stage3GradeEvaluationService } from '../services/Stage3GradeEvaluationService';
+import { DailyQuestionService } from '../services/DailyQuestionService';
+import { StreakService } from '../services/StreakService';
 import { CHARGABLE_GRADES, canCharge } from '../constants/gradeRules';
 import { findCanonicalDomain } from './DomainController';
 
@@ -869,67 +872,30 @@ export class ExplorerController {
 
   /**
    * GET /api/admin/grade-reviews
-   * Returns all Explorer profiles that qualify for the next Pioneer grade.
-   * Uses PioneerGradeService.evaluateAdvancement to compute eligibility.
-   * Paginated: ?limit=50&offset=0
+   * Returns pending Stage 3 promotion & demotion queue entries with numbers and 5 sample Signatures.
    */
-  public static async listGradeReviewCandidates(req: Request, res: Response): Promise<void> {
+  public static async listGradeReviewCandidates(_req: Request, res: Response): Promise<void> {
     try {
-      const limit = Math.min(parseInt((req.query.limit as string) || '50', 10), 200);
-      const offset = parseInt((req.query.offset as string) || '0', 10);
-
-      // Fetch profiles that could plausibly qualify — pre-filter in DB to avoid scanning all rows
-      const { data: profiles, error } = await supabase
-        .from('explorer_profiles')
-        .select('id, username, display_name, pioneer_grade, pioneer_points, verified_interaction_count, avg_founder_rating, linkedin_verified, linkedin_verified_at, linkedin_tenure_months, domain_id, domains(name)')
-        .or(
-          'and(pioneer_grade.eq.NEW,verified_interaction_count.gte.5,avg_founder_rating.gte.3.8),' +
-          'and(pioneer_grade.eq.SCOUT,verified_interaction_count.gte.16,avg_founder_rating.gte.4.1),' +
-          'and(pioneer_grade.eq.SEED,verified_interaction_count.gte.36,avg_founder_rating.gte.4.15),' +
-          'and(pioneer_grade.eq.RISING,verified_interaction_count.gte.65,avg_founder_rating.gte.4.25)'
-        )
-        .order('avg_founder_rating', { ascending: false })
-        .range(offset, offset + limit - 1);
-
-      if (error) {
-        res.status(500).json({ error: 'Failed to fetch grade review candidates' });
-        return;
-      }
-
-      const candidates: any[] = [];
-      const now = new Date();
-
-      for (const p of (profiles || [])) {
-        const result = PioneerGradeService.evaluateAdvancement({
-          currentGrade: p.pioneer_grade,
-          war: Math.floor((parseFloat(p.avg_founder_rating) || 0) * 100) / 100,
-          n: p.verified_interaction_count || 0,
-          linkedinVerified: p.linkedin_verified || false,
-          linkedinVerifiedAt: p.linkedin_verified_at || null,
-          linkedinTenureMonths: p.linkedin_tenure_months || 0,
-          nowDate: now,
-        });
-
-        if (result.qualifies) {
-          candidates.push({
-            id: p.id,
-            username: p.username,
-            display_name: p.display_name || p.username,
-            current_grade: result.currentGrade,
-            next_grade: result.targetGrade,
-            verified_interaction_count: p.verified_interaction_count || 0,
-            avg_founder_rating: parseFloat(p.avg_founder_rating) || 0,
-            pioneer_points: p.pioneer_points || 0,
-            domain_name: (p.domains as any)?.name || 'Unknown',
-            qualifies: result.qualifies,
-            requires_admin: result.requiresAdmin,
-            war: result.war,
-            spike_flagged: result.spikeFlagged,
-          });
-        }
-      }
-
-      res.status(200).json(candidates);
+      const queue = await Stage3GradeEvaluationService.listPendingQueue();
+      const mapped = queue.map((q: any) => ({
+        id: q.id,
+        explorer_id: q.explorer_id,
+        username: q.explorer_profiles?.username || 'explorer',
+        display_name: q.explorer_profiles?.display_name || q.explorer_profiles?.username || 'Explorer',
+        review_type: q.review_type,
+        current_grade: q.current_grade,
+        next_grade: q.target_grade,
+        target_grade: q.target_grade,
+        verified_interaction_count: q.metrics_snapshot?.countedSignatures ?? 0,
+        counted_huddles: q.metrics_snapshot?.countedHuddles ?? 0,
+        avg_founder_rating: q.metrics_snapshot?.rating ?? 0,
+        streak: q.metrics_snapshot?.maxStreakInLast30Days ?? 0,
+        domain_name: q.explorer_profiles?.domains?.name || 'General',
+        metrics_snapshot: q.metrics_snapshot || {},
+        sample_signatures: Array.isArray(q.sample_signatures) ? q.sample_signatures : [],
+        created_at: q.created_at,
+      }));
+      res.status(200).json(mapped);
     } catch (err: any) {
       console.error('[ExplorerController] listGradeReviewCandidates error:', err);
       res.status(500).json({ error: err.message || 'Internal server error' });
@@ -938,43 +904,124 @@ export class ExplorerController {
 
   /**
    * POST /api/admin/grade-approve/:id
-   * Admin approves a grade advancement for the given Explorer.
-   * Re-verifies eligibility server-side before updating.
+   * Admin approves a queued grade promotion, senior lane promotion, or day-14 demotion.
    */
-  public static async approveGradeAdvancement(_req: Request, res: Response): Promise<void> {
-    res.status(409).json({ error: 'Grade rules v3 not ready' });
+  public static async approveGradeAdvancement(req: Request, res: Response): Promise<void> {
+    try {
+      const { id } = req.params;
+      if (!id) {
+        res.status(400).json({ error: 'Queue or Explorer ID is required' });
+        return;
+      }
+      const adminId = req.user?.id || req.adminUser?.adminId || 'admin';
+      const { reason } = req.body || {};
+      const result = await Stage3GradeEvaluationService.decideQueueItem(id, 'APPROVE', adminId, reason);
+      res.status(200).json(result);
+    } catch (err: any) {
+      const msg = err?.message || 'Failed approving grade review';
+      const status = msg.includes('not found') ? 404 : 400;
+      res.status(status).json({ error: msg });
+    }
   }
 
   /**
    * POST /api/admin/grade-reject/:id
-   * Admin rejects a grade advancement. Logs the reason but does not modify the profile.
-   * Body: { reason?: string }
+   * Admin rejects a queued grade review item.
    */
   public static async rejectGradeAdvancement(req: Request, res: Response): Promise<void> {
     try {
       const { id } = req.params;
       const { reason } = req.body || {};
       if (!id) {
-        res.status(400).json({ error: 'Explorer ID is required' });
+        res.status(400).json({ error: 'Queue or Explorer ID is required' });
         return;
       }
-
-      const { data: profile } = await supabase
-        .from('explorer_profiles')
-        .select('id, username, pioneer_grade')
-        .eq('id', id)
-        .maybeSingle();
-
-      if (!profile) {
-        res.status(404).json({ error: 'Explorer profile not found' });
-        return;
-      }
-
-      console.log(`[GradeReview] Admin rejected ${profile.username} (grade: ${profile.pioneer_grade}). Reason: ${reason || 'None provided'}`);
-      res.status(200).json({ success: true, explorerId: id, username: profile.username });
+      const adminId = req.user?.id || req.adminUser?.adminId || 'admin';
+      const result = await Stage3GradeEvaluationService.decideQueueItem(id, 'REJECT', adminId, reason);
+      res.status(200).json(result);
     } catch (err: any) {
-      console.error('[ExplorerController] rejectGradeAdvancement error:', err);
-      res.status(500).json({ error: err.message || 'Internal server error' });
+      const msg = err?.message || 'Internal server error';
+      res.status(msg.includes('not found') ? 404 : 500).json({ error: msg });
+    }
+  }
+
+  public static async getDailyQuestion(req: Request, res: Response): Promise<void> {
+    try {
+      const userId = req.user?.id;
+      if (!userId) { res.status(401).json({ error: 'Unauthorized' }); return; }
+      const { data: ep } = await supabase.from('explorer_profiles').select('id').eq('user_id', userId).maybeSingle();
+      if (!ep) { res.status(404).json({ error: 'Explorer profile not found' }); return; }
+      const result = await DailyQuestionService.getTodayQuestion(ep.id);
+      res.status(200).json(result);
+    } catch (err: any) {
+      res.status(500).json({ error: err.message || 'Failed loading daily question' });
+    }
+  }
+
+  public static async answerDailyQuestion(req: Request, res: Response): Promise<void> {
+    try {
+      const userId = req.user?.id;
+      if (!userId) { res.status(401).json({ error: 'Unauthorized' }); return; }
+      const { data: ep } = await supabase.from('explorer_profiles').select('id').eq('user_id', userId).maybeSingle();
+      if (!ep) { res.status(404).json({ error: 'Explorer profile not found' }); return; }
+      const { questionId, answer } = req.body || {};
+      const saved = await DailyQuestionService.submitAnswer(ep.id, questionId, answer);
+      res.status(201).json({ answer: saved });
+    } catch (err: any) {
+      const msg = err.message || 'Failed saving daily question answer';
+      const status = msg.includes('already answered') ? 409 : msg.includes('20 characters') ? 400 : 400;
+      res.status(status).json({ error: msg });
+    }
+  }
+
+  public static async getStreakSummary(req: Request, res: Response): Promise<void> {
+    try {
+      const userId = req.user?.id;
+      if (!userId) { res.status(401).json({ error: 'Unauthorized' }); return; }
+      const { data: ep } = await supabase.from('explorer_profiles').select('id').eq('user_id', userId).maybeSingle();
+      if (!ep) { res.status(404).json({ error: 'Explorer profile not found' }); return; }
+      const summary = await StreakService.getExplorerStreakSummary(ep.id);
+      res.status(200).json(summary);
+    } catch (err: any) {
+      res.status(500).json({ error: err.message || 'Failed loading streak' });
+    }
+  }
+
+  public static async createHolidayPause(req: Request, res: Response): Promise<void> {
+    try {
+      const userId = req.user?.id;
+      if (!userId) { res.status(401).json({ error: 'Unauthorized' }); return; }
+      const { data: ep } = await supabase.from('explorer_profiles').select('id').eq('user_id', userId).maybeSingle();
+      if (!ep) { res.status(404).json({ error: 'Explorer profile not found' }); return; }
+      const { startDay, endDay } = req.body || {};
+      const pause = await StreakService.createHolidayPause(ep.id, startDay, endDay);
+      res.status(201).json({ pause });
+    } catch (err: any) {
+      res.status(400).json({ error: err.message || 'Invalid holiday pause request' });
+    }
+  }
+
+  public static async reportRatingThreat(req: Request, res: Response): Promise<void> {
+    try {
+      const userId = req.user?.id;
+      if (!userId) { res.status(401).json({ error: 'Unauthorized' }); return; }
+      const { data: ep } = await supabase.from('explorer_profiles').select('id').eq('user_id', userId).maybeSingle();
+      if (!ep) { res.status(404).json({ error: 'Explorer profile not found' }); return; }
+      const sourceType = String(req.params.sourceType || '').toUpperCase();
+      if (sourceType !== 'INTERACTION' && sourceType !== 'HUDDLE') {
+        res.status(400).json({ error: 'sourceType must be INTERACTION or HUDDLE' });
+        return;
+      }
+      const report = await Stage3GradeEvaluationService.reportThreat({
+        explorerId: ep.id,
+        sourceType,
+        sourceId: req.params.sourceId,
+        reason: req.body?.reason || '',
+      });
+      res.status(201).json({ report });
+    } catch (err: any) {
+      const msg = err.message || 'Failed reporting threat';
+      res.status(msg.includes('already exists') ? 409 : 400).json({ error: msg });
     }
   }
 }

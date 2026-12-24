@@ -130,8 +130,8 @@ export class SparkController {
       const rawCreateTags = feedback_tags || feedbackTags;
       const cleanCreateTags = Array.isArray(rawCreateTags)
         ? Array.from(
-            new Set(rawCreateTags.map((t: any) => String(t).trim()).filter((t: string) => t.length > 0 && t.length <= 36))
-          ).slice(0, 8)
+          new Set(rawCreateTags.map((t: any) => String(t).trim()).filter((t: string) => t.length > 0 && t.length <= 36))
+        ).slice(0, 8)
         : [];
       const sparkFeedbackTags = cleanCreateTags.length > 0 ? cleanCreateTags : [...DEFAULT_FEEDBACK_TAGS];
 
@@ -228,6 +228,17 @@ export class SparkController {
         return;
       }
 
+      const authHeader = String(req.headers.authorization || '');
+      let viewerUserId: string | null = req.user?.id || null;
+      if (!viewerUserId && authHeader.startsWith('Bearer ')) {
+        try {
+          const { data: uData } = await supabase.auth.getUser(authHeader.slice(7).trim());
+          viewerUserId = uData?.user?.id || null;
+        } catch {
+          viewerUserId = null;
+        }
+      }
+
       let { data: spark, error } = await supabase
         .from('sparks')
         .select(`
@@ -270,13 +281,14 @@ export class SparkController {
                   endsAt: localData.activeSprint.ends_at,
                 }
                 : null,
-              interactions: localData.interactions.map((it) => {
+            interactions: localData.interactions.map((it) => {
                 const seed = LocalHuddleStore.getExplorerSeed(it.explorer_id);
+                const canSeeRating = Boolean(viewerUserId && viewerUserId === ls.founder_id);
                 return {
                   id: it.id,
                   status: it.status,
-                  rating: it.founder_rating,
-                  founder_rating: it.founder_rating,
+                  rating: canSeeRating ? it.founder_rating : null,
+                  founder_rating: canSeeRating ? it.founder_rating : null,
                   founder_response: it.founder_response || null,
                   content: it.content,
                   created_at: it.created_at,
@@ -368,13 +380,14 @@ export class SparkController {
       const localSparkInfo = isLocalStoreEnabled()
         ? LocalV19Store.getSparkById(currentSpark.id)
         : { spark: null, spotlight: null, activeSprint: null, interactions: [] as any[] };
+      const canSeeRatings = Boolean(viewerUserId && viewerUserId === currentSpark.founder_id);
       const dbInteractions: any[] = (interactions || []).map((it: any) => {
         const ep = it.explorer_profiles as any;
         return {
           id: it.id,
           status: it.status,
-          rating: it.founder_rating,
-          founder_rating: it.founder_rating,
+          rating: canSeeRatings ? it.founder_rating : null,
+          founder_rating: canSeeRatings ? it.founder_rating : null,
           founder_response: null as string | null,
           content: it.content,
           created_at: it.created_at,
@@ -406,8 +419,8 @@ export class SparkController {
           dbInteractions.push({
             id: lit.id,
             status: lit.status,
-            rating: lit.founder_rating,
-            founder_rating: lit.founder_rating,
+            rating: canSeeRatings ? lit.founder_rating : null,
+            founder_rating: canSeeRatings ? lit.founder_rating : null,
             founder_response: lit.founder_response || null,
             content: lit.content,
             created_at: lit.created_at,

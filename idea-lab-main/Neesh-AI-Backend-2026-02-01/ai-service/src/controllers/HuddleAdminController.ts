@@ -4,6 +4,8 @@ import '../middleware/adminTokenAuth';
 import { HuddleError } from '../services/HuddleService';
 import { HuddleAdminService } from '../services/HuddleAdminService';
 import { FounderTrustService } from '../services/FounderTrustService';
+import { Stage3GradeEvaluationService } from '../services/Stage3GradeEvaluationService';
+import { supabase } from '../config/supabase';
 
 function sendAdminError(err: any, res: Response, context: string): void {
   if (err instanceof HuddleError) {
@@ -97,6 +99,60 @@ export class HuddleAdminController {
       res.status(200).json(result);
     } catch (err: any) {
       sendAdminError(err, res, 'decideFounderTrust');
+    }
+  }
+
+  public static async grantSeniorLane(req: Request, res: Response): Promise<void> {
+    try {
+      const adminId = req.user?.id || req.adminUser?.adminId || 'admin';
+      const { role, company, linkedinCheckedAt, workEmailCheckedAt } = req.body || {};
+      const granted = await Stage3GradeEvaluationService.grantSeniorLane({
+        explorerId: req.params.explorerId,
+        role,
+        company,
+        linkedinCheckedAt,
+        workEmailCheckedAt,
+        adminUserId: adminId,
+      });
+      res.status(201).json({ seniorLane: granted });
+    } catch (err: any) {
+      const msg = err.message || 'Failed granting senior lane';
+      const status = msg.includes('SENIOR_LANE_LIMIT_REACHED') ? 409 : 400;
+      res.status(status).json({ error: msg });
+    }
+  }
+
+  public static async listPendingThreats(_req: Request, res: Response): Promise<void> {
+    try {
+      const { data, error } = await supabase
+        .from('rating_threat_reports')
+        .select('*')
+        .eq('status', 'PENDING')
+        .order('created_at', { ascending: true });
+      if (error) throw new Error(error.message);
+      res.status(200).json({ threats: data || [] });
+    } catch (err: any) {
+      sendAdminError(err, res, 'listPendingThreats');
+    }
+  }
+
+  public static async decideThreat(req: Request, res: Response): Promise<void> {
+    try {
+      const adminId = req.user?.id || req.adminUser?.adminId || 'admin';
+      const decision = String(req.body?.decision || '').toUpperCase();
+      if (decision !== 'UPHELD' && decision !== 'DISMISSED') {
+        res.status(400).json({ error: 'decision must be UPHELD or DISMISSED' });
+        return;
+      }
+      const updated = await Stage3GradeEvaluationService.decideThreat(
+        req.params.reportId,
+        decision,
+        adminId,
+        req.body?.note
+      );
+      res.status(200).json({ report: updated });
+    } catch (err: any) {
+      res.status(400).json({ error: err.message || 'Failed deciding threat report' });
     }
   }
 }

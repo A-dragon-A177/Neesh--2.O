@@ -15,6 +15,7 @@
 
 import { supabase } from '../config/supabase';
 import { canCharge } from '../constants/gradeRules';
+import { StreakService } from './StreakService';
 import { NotificationService } from './NotificationService';
 import { DirectRequestService } from './DirectRequestService';
 import { LedgerService } from './LedgerService';
@@ -150,11 +151,12 @@ export class InteractionService {
       throw new Error(`Failed to submit interaction: ${insertError?.message}`);
     }
 
-    // 6. Record interaction_events audit row
+    // 6. Record interaction_events audit row & Explorer activity day (Item 15)
     await supabase.from('interaction_events').insert({
       interaction_id: interaction.id,
       event_type: 'SUBMITTED',
     });
+    await StreakService.recordServerAction(explorerId, 'REVIEW');
 
     // 6b. V20: Escrow hold for paid interactions (skipped completely if fee_paise is 0 / SCOUT)
     if (effectiveFeePaise > 0n) {
@@ -242,25 +244,35 @@ export class InteractionService {
       throw new Error(`Failed to update interaction response: ${updateError.message}`);
     }
 
-    // Record event
+    // Record event & Explorer activity day on founder reply (Item 15)
     await supabase.from('interaction_events').insert({
       interaction_id: interactionId,
       event_type: 'RESPONDED',
     });
+    await StreakService.recordServerAction(interaction.explorer_id, 'FOUNDER_REPLY');
 
     return updated;
   }
 
   /**
    * Founder rates an interaction with 1-5 integer stars. Idempotent.
+   * Ratings <= 2 require a written reason (>= 10 characters).
    */
   public static async rateInteraction(
     interactionId: string,
     founderId: string,
-    rating: number
+    rating: number,
+    reason?: string
   ) {
     if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
       throw new Error(`Rating must be an integer between 1 and 5 (got: ${rating})`);
+    }
+    const cleanReason = typeof reason === 'string' ? reason.trim() : '';
+    if (rating <= 2 && cleanReason.length < 10) {
+      throw new Error('A reason of at least 10 characters is required for 1 or 2 star ratings');
+    }
+    if (cleanReason.length > 500) {
+      throw new Error('Rating reason must be at most 500 characters');
     }
 
     const { data: interaction, error } = await supabase
@@ -288,6 +300,7 @@ export class InteractionService {
       .from('interactions')
       .update({
         founder_rating: rating,
+        rating_reason: cleanReason || null,
         state: 'RATED',
         completed_at: nowIso,
       })

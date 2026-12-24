@@ -41,6 +41,7 @@ export interface ExplorerOfferContext {
   paid_huddles_enabled: boolean;
   free_huddles_enabled: boolean;
   fixed_price_only: boolean;
+  paid_blocked?: boolean;
   email?: string;
 }
 
@@ -201,8 +202,21 @@ const defaultSupabaseStore: HuddleOfferStoreAdapter = {
       email = undefined;
     }
 
+    let paidBlocked = false;
+    try {
+      const { data: gs } = await supabase
+        .from('explorer_grade_state')
+        .select('paid_blocked')
+        .eq('explorer_id', explorerId)
+        .maybeSingle();
+      paidBlocked = Boolean(gs?.paid_blocked);
+    } catch {
+      paidBlocked = false;
+    }
+
     return {
       ...(data as any),
+      paid_blocked: paidBlocked,
       email,
     } as ExplorerOfferContext;
   },
@@ -736,6 +750,14 @@ export class HuddleOfferService {
     }
 
     // Steps 5, 6, 7: Length, Price/Floor, and Start time validation
+    if (pricePaise > 0n && explorer.paid_blocked) {
+      throw new HuddleError(
+        403,
+        'DEMOTION_WARNING_PAID_BLOCKED',
+        'New paid Huddle offers are temporarily blocked while this Explorer is under a rating warning'
+      );
+    }
+
     const { startsAt, warnings } = this.validateTerms({
       explorer,
       prices,
@@ -857,6 +879,14 @@ export class HuddleOfferService {
     const pricePaise = parseIntegerPaise(input?.pricePaise, 'pricePaise');
     const durationMinutes = Number(input?.durationMinutes);
 
+    if (pricePaise > 0n && explorer.paid_blocked) {
+      throw new HuddleError(
+        403,
+        'DEMOTION_WARNING_PAID_BLOCKED',
+        'Paid Huddle counters are blocked while this Explorer is under a rating warning'
+      );
+    }
+
     const [prices, availability] = await Promise.all([
       this.store.getExplorerPrices(explorer.id),
       this.store.getExplorerAvailability(explorer.id),
@@ -940,6 +970,16 @@ export class HuddleOfferService {
 
     const pricePaise = BigInt(latest.price_paise);
     const isFree = pricePaise === 0n;
+    if (!isFree) {
+      const expCtx = await this.store.getExplorerContext(huddle.explorer_id).catch(() => null);
+      if (expCtx?.paid_blocked) {
+        throw new HuddleError(
+          403,
+          'DEMOTION_WARNING_PAID_BLOCKED',
+          'Accepting paid Huddles is temporarily blocked while under a rating warning'
+        );
+      }
+    }
     const fFee = founderFee(pricePaise);
     const gFee = gstOn(fFee);
     const eComm = explorerCommission(pricePaise);
@@ -1075,8 +1115,13 @@ export class HuddleOfferService {
       this.store.countMessagesForHuddle(huddleId),
     ]);
 
+    const safeHuddle =
+      role === 'EXPLORER'
+        ? { ...huddle, review_rating: null, review_text: null }
+        : huddle;
+
     return {
-      huddle,
+      huddle: safeHuddle,
       role,
       offers,
       messagesCount,
@@ -1091,6 +1136,10 @@ export class HuddleOfferService {
     if (!isHuddlesEnabled()) {
       throw new HuddleError(404, 'NOT_FOUND', 'Huddles feature is disabled');
     }
-    return this.store.listHuddlesForUser(callerUserId, asRole, tab);
+    const rows = await this.store.listHuddlesForUser(callerUserId, asRole, tab);
+    if (asRole === 'explorer') {
+      return rows.map((r) => ({ ...r, review_rating: null, review_text: null }));
+    }
+    return rows;
   }
 }

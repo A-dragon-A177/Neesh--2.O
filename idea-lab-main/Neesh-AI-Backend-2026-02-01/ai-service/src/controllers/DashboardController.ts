@@ -196,7 +196,7 @@ export class DashboardController {
         id: i.id,
         state: i.state,
         sparkDomain: (i.spotlights as any)?.domain || 'SaaS',
-        founderRating: i.founder_rating,
+        founderRating: null,
         fee_paise: '50000',
       }));
 
@@ -215,7 +215,7 @@ export class DashboardController {
           id: li.id,
           state: li.state,
           sparkDomain: 'Spark Review',
-          founderRating: li.founder_rating,
+          founderRating: null,
           fee_paise: '0',
         });
       }

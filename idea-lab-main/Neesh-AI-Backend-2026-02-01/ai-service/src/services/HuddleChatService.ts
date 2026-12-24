@@ -7,6 +7,7 @@ import {
 import { HuddleError, HuddleRow, HuddleService } from './HuddleService';
 import { LocalHuddleStore, isSchemaCacheMissingError } from './LocalHuddleStore';
 import { NotificationService } from './NotificationService';
+import { StreakService } from './StreakService';
 
 export interface HuddleMessageRow {
   id: string;
@@ -190,10 +191,18 @@ export class HuddleChatService {
     const noteUnlocked =
       founderMsgCount >= NOTE_UNLOCK_MIN_MESSAGES && explorerMsgCount >= NOTE_UNLOCK_MIN_MESSAGES;
 
+    const participant = await HuddleService.getForParticipant(huddleId, senderUserId).catch(() => null);
+    if (participant?.role === 'EXPLORER' && participant.huddle?.explorer_id) {
+      await StreakService.recordServerAction(
+        participant.huddle.explorer_id,
+        'HUDDLE_MESSAGE',
+        now
+      );
+    }
+
     if (!wasUnlocked && noteUnlocked) {
-      const huddle = await HuddleService.getForParticipant(huddleId, senderUserId).catch(() => null);
-      const expEmail = huddle?.huddle
-        ? (await HuddleService.resolveParticipantEmails(huddle.huddle)).explorerEmail
+      const expEmail = participant?.huddle
+        ? (await HuddleService.resolveParticipantEmails(participant.huddle)).explorerEmail
         : undefined;
       if (expEmail) {
         NotificationService.send({

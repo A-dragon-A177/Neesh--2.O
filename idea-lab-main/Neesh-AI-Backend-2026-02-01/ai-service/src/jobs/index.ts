@@ -50,8 +50,8 @@ export const V19_JOB_DEFINITIONS: readonly JobDefinition[] = [
   },
   {
     name: 'PioneerGradeEvaluationJob',
-    schedule: '0 */2 * * *', // every 2 hours (REAL in Phase 2)
-    description: 'Re-evaluates WAR and advancement/demotion thresholds for Explorer grades',
+    schedule: '0 2 * * *', // daily at 02:00 (Stage 3 GradeCountingService + Streak + Demotion evaluation)
+    description: 'Evaluates Explorer counts, ratings, streaks, promotion queue, and demotion warnings daily',
   },
   {
     name: 'SitemapGenerationJob',

@@ -75,7 +75,10 @@ export interface HuddleCompletionStoreAdapter {
   countPinnedConsentedNotes(explorerId: string, excludeHuddleId?: string): Promise<number>;
   saveReview(params: {
     huddleId: string;
+    explorerId?: string;
+    founderId?: string;
     rating: number;
+    reason?: string | null;
     text: string | null;
   }): Promise<HuddleRow>;
 }
@@ -392,7 +395,7 @@ const defaultSupabaseStore: HuddleCompletionStoreAdapter = {
     return (data || []).filter((r: any) => r.huddle_id !== excludeHuddleId).length;
   },
 
-  async saveReview({ huddleId, rating, text }) {
+  async saveReview({ huddleId, explorerId, founderId, rating, reason, text }) {
     const { data, error } = await supabase
       .from('direct_requests')
       .update({
@@ -404,6 +407,18 @@ const defaultSupabaseStore: HuddleCompletionStoreAdapter = {
       .select('*')
       .single();
     if (error || !data) throw new HuddleError(500, 'DB_ERROR', error?.message || 'Review update failed');
+
+    await supabase.from('huddle_ratings').upsert(
+      {
+        huddle_id: huddleId,
+        explorer_id: explorerId || data.explorer_id,
+        founder_id: founderId || data.founder_id,
+        rating,
+        rating_reason: reason || null,
+        review_text: text || null,
+      },
+      { onConflict: 'huddle_id' }
+    );
     return data as HuddleRow;
   },
 };
@@ -642,7 +657,7 @@ export class HuddleCompletionService {
   public static async submitReview(
     huddleId: string,
     callerUserId: string,
-    input: { rating?: number; text?: string }
+    input: { rating?: number; text?: string; reason?: string }
   ): Promise<HuddleRow> {
     if (!isHuddlesEnabled()) {
       throw new HuddleError(404, 'NOT_FOUND', 'Huddles feature is disabled');
@@ -669,9 +684,24 @@ export class HuddleCompletionService {
       throw new HuddleError(400, 'INVALID_REVIEW_TEXT', 'review text must be <= 140 characters');
     }
 
+    const cleanReason =
+      typeof input?.reason === 'string' && input.reason.trim()
+        ? input.reason.trim()
+        : text || '';
+    if (rating <= 2 && cleanReason.length < 10) {
+      throw new HuddleError(
+        400,
+        'REASON_REQUIRED',
+        'A reason of at least 10 characters is required for 1 or 2 star ratings'
+      );
+    }
+
     const updated = await this.store.saveReview({
       huddleId,
+      explorerId: huddle.explorer_id,
+      founderId: huddle.founder_id,
       rating,
+      reason: cleanReason || null,
       text: text || null,
     });
     ExplorerCardCache.invalidate(huddle.explorer_id);

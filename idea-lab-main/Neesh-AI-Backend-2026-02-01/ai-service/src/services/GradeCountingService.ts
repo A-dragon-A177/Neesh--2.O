@@ -153,7 +153,9 @@ export class GradeCountingService {
     taps: CountingHelpedTapInput[];
     huddles: CountingHuddleInput[];
     interactions: CountingInteractionInput[];
+    excludedRatingKeys?: Set<string>;
   }): GradeCountingEvaluation {
+    const excludedRatingKeys = input.excludedRatingKeys || new Set<string>();
     const now = input.now || new Date();
     const todayIst = toIstDayKey(now);
 
@@ -481,6 +483,7 @@ export class GradeCountingService {
       const combinedRated: Array<{ fCluster: string; rating: number; ts: number }> = [];
       for (const it of validSparkReviews) {
         if (it.rating === null || it.rating === undefined) continue;
+        if (excludedRatingKeys.has(`INTERACTION:${it.id}`)) continue;
         if (isSameCluster(it.founderId, explorerId)) continue; // B1
         const rNum = Number(it.rating);
         if (!Number.isFinite(rNum) || rNum < 1 || rNum > 5) continue;
@@ -490,6 +493,7 @@ export class GradeCountingService {
       }
       for (const h of completedHuddlesByExplorer.get(explorerId) || []) {
         if (h.reviewRating === null || h.reviewRating === undefined) continue;
+        if (excludedRatingKeys.has(`HUDDLE:${h.id}`)) continue;
         if (isSameCluster(h.founderId, explorerId)) continue; // B1
         const rNum = Number(h.reviewRating);
         if (!Number.isFinite(rNum) || rNum < 1 || rNum > 5) continue;
@@ -535,8 +539,17 @@ export class GradeCountingService {
   ): Promise<GradeCountingEvaluation> {
     const pageSize = options?.pageSize || DEFAULT_PAGE_SIZE;
 
-    const [trustRows, sparksRows, explorerRows, tapRows, huddleRows, payerHashRows, interactionRows] =
-      await Promise.all([
+    const [
+      trustRows,
+      sparksRows,
+      explorerRows,
+      tapRows,
+      huddleRows,
+      payerHashRows,
+      interactionRows,
+      huddleRatingRows,
+      threatRows,
+    ] = await Promise.all([
         fetchAllPages<any>(
           (from, to) =>
             supabase.from('founder_trust').select('*').order('founder_id', { ascending: true }).range(from, to),
@@ -610,7 +623,38 @@ export class GradeCountingService {
           'interactions',
           pageSize
         ),
+        fetchAllPages<any>(
+          (from, to) =>
+            supabase
+              .from('huddle_ratings')
+              .select('huddle_id, rating, created_at')
+              .order('created_at', { ascending: true })
+              .order('huddle_id', { ascending: true })
+              .range(from, to),
+          'huddle_ratings',
+          pageSize
+        ),
+        fetchAllPages<any>(
+          (from, to) =>
+            supabase
+              .from('rating_threat_reports')
+              .select('source_type, source_id, status')
+              .in('status', ['PENDING', 'UPHELD'])
+              .order('created_at', { ascending: true })
+              .order('id', { ascending: true })
+              .range(from, to),
+          'rating_threat_reports',
+          pageSize
+        ),
       ]);
+
+    const huddleRatingMap = new Map<string, number>();
+    for (const hr of huddleRatingRows) {
+      huddleRatingMap.set(hr.huddle_id, Number(hr.rating));
+    }
+    const excludedRatingKeys = new Set<string>(
+      threatRows.map((t: any) => `${t.source_type}:${t.source_id}`)
+    );
 
     const payerHashByHuddle = new Map<string, string>();
     for (const ph of payerHashRows) {
@@ -685,7 +729,7 @@ export class GradeCountingService {
         state: h.state,
         isFree: Boolean(h.is_free),
         payerHash: payerHashByHuddle.get(h.id) || null,
-        reviewRating: h.review_rating,
+        reviewRating: huddleRatingMap.has(h.id) ? huddleRatingMap.get(h.id)! : h.review_rating,
         createdAt: h.created_at,
         completedAt: h.resolved_at || h.note_submitted_at || h.created_at,
       })),
@@ -697,6 +741,7 @@ export class GradeCountingService {
         rating: i.founder_rating,
         createdAt: i.created_at,
       })),
+      excludedRatingKeys,
     });
   }
 }

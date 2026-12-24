@@ -236,6 +236,13 @@ app.get('/api/public/explorer-profiles', publicRateLimiter, (req, res) => Explor
 app.get('/api/explorer/marketplace', publicRateLimiter, (req, res) => ExplorerController.getMarketplace(req, res));
 app.post('/api/explorer/senior-fast-track/choice', requireRole('EXPLORER', 'ADMIN'), (req, res) => ExplorerController.chooseFastTrack(req, res));
 
+// ── Stage 3: Streak, Holiday Pause, Daily Question, Threat Reports ────
+app.get('/api/explorer/daily-question', requireRole('EXPLORER', 'ADMIN'), (req, res) => ExplorerController.getDailyQuestion(req, res));
+app.post('/api/explorer/daily-question/answer', requireRole('EXPLORER', 'ADMIN'), (req, res) => ExplorerController.answerDailyQuestion(req, res));
+app.get('/api/explorer/streak', requireRole('EXPLORER', 'ADMIN'), (req, res) => ExplorerController.getStreakSummary(req, res));
+app.post('/api/explorer/holiday-pause', requireRole('EXPLORER', 'ADMIN'), (req, res) => ExplorerController.createHolidayPause(req, res));
+app.post('/api/explorer/ratings/:sourceType/:sourceId/report-threat', requireRole('EXPLORER', 'ADMIN'), (req, res) => ExplorerController.reportRatingThreat(req, res));
+
 // ── Huddles v2.1 Explorer Settings (T4) ──────────────────────────────
 app.get('/api/explorer/huddle-settings', requireHuddlesEnabled, requireRole('EXPLORER', 'ADMIN'), (req, res) => HuddleSettingsController.getSettings(req, res));
 app.put('/api/explorer/huddle-settings', requireHuddlesEnabled, requireRole('EXPLORER', 'ADMIN'), (req, res) => HuddleSettingsController.updateSettings(req, res));
@@ -682,6 +689,14 @@ app.post('/api/admin/founder-trust/:founderId/checks', requireAdminAuth, require
   HuddleAdminController.recordFounderTrustCheck(req, res));
 app.post('/api/admin/founder-trust/:founderId/decision', requireAdminAuth, requireRole('ADMIN'), (req, res) =>
   HuddleAdminController.decideFounderTrust(req, res));
+
+// ── Stage 3: Senior Lane & Threat Decisions (Admin Only) ──────────────
+app.post('/api/admin/senior-lane/:explorerId', requireAdminAuth, requireRole('ADMIN'), (req, res) =>
+  HuddleAdminController.grantSeniorLane(req, res));
+app.get('/api/admin/threats', requireAdminAuth, requireRole('ADMIN'), (req, res) =>
+  HuddleAdminController.listPendingThreats(req, res));
+app.post('/api/admin/threats/:reportId/decide', requireAdminAuth, requireRole('ADMIN'), (req, res) =>
+  HuddleAdminController.decideThreat(req, res));
 
 // Notifications stub routes (not yet implemented)
 app.get('/api/projects/:projectId/notifications', (req, res) => {

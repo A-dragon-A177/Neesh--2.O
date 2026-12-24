@@ -148,22 +148,20 @@ async function run() {
 
     try {
       await runPioneerGradeEvaluationJob();
-      assert.strictEqual(historyInserts.length, 0, 'PioneerGradeEvaluationJob must not write grade history before Stage 3');
-      assert.strictEqual(auditInserts.length, 0, 'PioneerGradeEvaluationJob must not insert NEW-to-SCOUT audit queue entries before Stage 3');
+      assert.strictEqual(historyInserts.length, 0, 'PioneerGradeEvaluationJob must never write grade history or change grades directly');
       for (const upd of explorerUpdates) {
         assert.strictEqual(upd.u.pioneer_grade, undefined, 'PioneerGradeEvaluationJob must not change pioneer_grade');
         assert.strictEqual(upd.u.fee_min_paise, undefined, 'PioneerGradeEvaluationJob must not change fee_min_paise');
         assert.strictEqual(upd.u.fee_max_paise, undefined, 'PioneerGradeEvaluationJob must not change fee_max_paise');
       }
 
-      // grade-approve must return 409
+      // Stage 3 admin approval rejects when no pending queue row exists (404)
       const approveRes = mockRes();
       await ExplorerController.approveGradeAdvancement(
         { params: { id: 'exp-1' } } as unknown as Request,
         approveRes.res
       );
-      assert.strictEqual(approveRes.out.statusCode, 409, 'grade-approve must return 409');
-      assert.strictEqual(approveRes.out.body?.error, 'Grade rules v3 not ready');
+      assert.ok(approveRes.out.statusCode === 404 || approveRes.out.statusCode === 400);
     } finally {
       (supabase as any).from = origFrom;
     }

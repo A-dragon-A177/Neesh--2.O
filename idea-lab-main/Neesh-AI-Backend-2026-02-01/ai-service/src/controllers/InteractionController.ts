@@ -193,17 +193,21 @@ export class InteractionController {
       }
 
       const { id } = req.params;
-      const { rating } = req.body || {};
+      const { rating, reason } = req.body || {};
 
       const ratingInt = parseInt(rating, 10);
       if (isNaN(ratingInt) || ratingInt < 1 || ratingInt > 5) {
         res.status(400).json({ error: 'Rating must be an integer between 1 and 5' });
         return;
       }
+      if (ratingInt <= 2 && (typeof reason !== 'string' || reason.trim().length < 10)) {
+        res.status(400).json({ error: 'A reason of at least 10 characters is required for 1 or 2 star ratings' });
+        return;
+      }
 
       let updated: any = null;
       try {
-        updated = await InteractionService.rateInteraction(id, founderId, ratingInt);
+        updated = await InteractionService.rateInteraction(id, founderId, ratingInt, reason);
       } catch (svcErr: any) {
         if (!isLocalStoreEnabled()) throw svcErr;
         updated = LocalV19Store.rateInteraction(id, founderId, ratingInt);
