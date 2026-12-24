@@ -58,3 +58,7 @@ test-*.mjs
 # Local runtime store (dev/test only)
 .v19-local-store.json
 **/.v19-local-store.json
+
+# Supabase local branch state
+supabase/.branches/
+**/supabase/.branches/

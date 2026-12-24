@@ -427,6 +427,13 @@ app.get('/api/public/pitches', async (req, res) => {
     try {
         const limit = parseInt(req.query.limit as string) || 30;
         const offset = parseInt(req.query.offset as string) || 0;
+        const excludeRaw = typeof req.query.exclude === 'string' ? req.query.exclude : '';
+        const excludeIds = new Set(
+            excludeRaw
+                .split(',')
+                .map((s) => s.trim())
+                .filter(Boolean)
+        );
 
         const [promotionsRes, blogsRes, projectsRes, usersRes, dbSparksRes] = await Promise.all([
             supabase.from('blog_promotions').select('*').eq('status', 'ACTIVE').order('created_at', { ascending: false }),
@@ -458,7 +465,7 @@ app.get('/api/public/pitches', async (req, res) => {
         const userMap = new Map<string, any>(users.map((u: any) => [u.id, u]));
 
         const items: any[] = [];
-        const seenIds = new Set<string>();
+        const seenIds = new Set<string>(excludeIds);
 
         // 1. Prioritized active promoted elevator pitches (including Spotlights without video)
         for (const promo of promotions) {
@@ -478,6 +485,7 @@ app.get('/api/public/pitches', async (req, res) => {
                 elevatorPitchThumbnail: project.elevator_pitch_thumbnail || null,
                 elevatorPitchDuration: project.elevator_pitch_duration || null,
                 coverImageUrl: blog.cover_image_url || null,
+                authorId: author?.id || null,
                 authorName: author?.name || 'Founder',
                 authorProfileImageUrl: author?.profile_image_url || null,
                 domain: project.industry || 'Spotlight',
@@ -498,6 +506,7 @@ app.get('/api/public/pitches', async (req, res) => {
                 elevatorPitchThumbnail: null,
                 elevatorPitchDuration: 45,
                 coverImageUrl: null,
+                authorId: null,
                 authorName: s.state === 'SPOTLIGHT' ? 'Spotlight Founder' : 'Spark Founder',
                 authorProfileImageUrl: null,
                 domain: (s.domains as any)?.name || 'Startup',
@@ -535,6 +544,7 @@ app.get('/api/public/pitches', async (req, res) => {
                 elevatorPitchThumbnail: project.elevator_pitch_thumbnail || null,
                 elevatorPitchDuration: project.elevator_pitch_duration || null,
                 coverImageUrl: blog?.cover_image_url || null,
+                authorId: author?.id || null,
                 authorName: author?.name || 'Founder',
                 authorProfileImageUrl: author?.profile_image_url || null,
                 domain: project.industry || 'Spotlight',
