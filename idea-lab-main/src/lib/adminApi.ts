@@ -341,6 +341,22 @@ export async function getAdminHuddleFlags() {
   return adminFetch<AdminFraudFlagsDTO>('/api/admin/huddles/flags');
 }
 
+export interface AdminRefundFailureDTO {
+  id: string;
+  huddle_id: string;
+  actor: string;
+  reason: string | null;
+  status: 'PENDING' | 'SUCCEEDED' | 'FAILED';
+  attempts: number;
+  last_error: string | null;
+  next_retry_at: string;
+  updated_at: string;
+}
+
+export async function getAdminRefundFailures() {
+  return adminFetch<{ failures: AdminRefundFailureDTO[] }>('/api/admin/refund-failures');
+}
+
 // --- Stage 2: Founder Trust Approval ---
 export interface DuplicateAccountWarningDTO {
   code: 'SHARED_PHONE' | 'SHARED_LINKEDIN';

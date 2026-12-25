@@ -8,6 +8,7 @@ import { founderFee, founderTotal, gstOn } from './HuddleMoney';
 import { HuddleActor, HuddleError, HuddleRow, HuddleService } from './HuddleService';
 import { CreateLedgerEntryInput, LedgerService } from './LedgerService';
 import { NotificationService } from './NotificationService';
+import { HuddleRefundRetryService } from './HuddleRefundRetryService';
 
 function parsePaise(raw: unknown): bigint {
   const s = String(raw ?? '0').trim();
@@ -273,6 +274,24 @@ export class HuddlePaymentService {
     if (role !== 'FOUNDER') {
       throw new HuddleError(403, 'ONLY_FOUNDER_CAN_PAY', 'Only the founder can pay for this Huddle');
     }
+
+    // F5: Enforce bans on BOTH founder and Explorer before reusing OR creating any payment order
+    if (this.store === defaultSupabaseStore) {
+      const { AbuseCaseService } = await import('./AbuseCaseService');
+      await AbuseCaseService.assertNotBanned(huddle.founder_id);
+      const { data: exp } = await supabase
+        .from('explorer_profiles')
+        .select('user_id, is_banned, pioneer_grade')
+        .eq('id', huddle.explorer_id)
+        .maybeSingle();
+      if (exp?.is_banned || exp?.pioneer_grade === 'SUSPENDED' || exp?.pioneer_grade === 'DELETED') {
+        throw new HuddleError(403, 'USER_BANNED', 'This Explorer is banned from Huddles');
+      }
+      if (exp?.user_id) {
+        await AbuseCaseService.assertNotBanned(exp.user_id);
+      }
+    }
+
     if (huddle.is_free) {
       throw new HuddleError(400, 'HUDDLE_IS_FREE', 'Free Huddles do not require payment');
     }
@@ -438,8 +457,31 @@ export class HuddlePaymentService {
       await this.store.updateOrderStatus(orderId, 'PAID');
     }
 
-    // 4. Late payment (past pay_by, already CANCELLED, or an old order after new payment) -> Refund automatically
+    // 4. Late payment, ban-closed Huddle, or banned participant -> Refund automatically (F5)
+    let participantBanned = false;
+    if (this.store === defaultSupabaseStore) {
+      try {
+        const { AbuseCaseService } = await import('./AbuseCaseService');
+        await AbuseCaseService.assertNotBanned(huddle.founder_id);
+        const { data: exp } = await supabase
+          .from('explorer_profiles')
+          .select('user_id, is_banned, pioneer_grade')
+          .eq('id', huddle.explorer_id)
+          .maybeSingle();
+        if (exp?.is_banned || exp?.pioneer_grade === 'SUSPENDED' || exp?.pioneer_grade === 'DELETED') {
+          participantBanned = true;
+        } else if (exp?.user_id) {
+          await AbuseCaseService.assertNotBanned(exp.user_id);
+        }
+      } catch (banErr) {
+        if (banErr instanceof HuddleError && banErr.code === 'USER_BANNED') {
+          participantBanned = true;
+        }
+      }
+    }
+
     const isLate =
+      participantBanned ||
       Boolean(huddle.pay_by && now > new Date(huddle.pay_by)) ||
       huddle.state === 'CANCELLED' ||
       Boolean(huddle.paid_at);
@@ -694,7 +736,20 @@ export class HuddlePaymentService {
       orderIdOverride = paid?.orderId;
     }
 
-    const res = await CashfreeService.refundHuddle(huddle, { reason, orderIdOverride });
+    let res: Awaited<ReturnType<typeof CashfreeService.refundHuddle>>;
+    try {
+      res = await CashfreeService.refundHuddle(huddle, { reason, orderIdOverride });
+    } catch (err: any) {
+      if (this.store === defaultSupabaseStore) {
+        await HuddleRefundRetryService.recordFailure(
+          huddleId,
+          err?.message || 'Cashfree refund error',
+          actor,
+          reason
+        );
+      }
+      throw err;
+    }
 
     if (res.splitStatus === 'REFUNDED') {
       if (huddle.split_status !== 'REFUNDED') {
@@ -733,6 +788,10 @@ export class HuddlePaymentService {
           status: 'COMPLETED',
           metadata: { reason: reason || 'FULL_REFUND', refund_id: res.refundId },
         });
+      }
+
+      if (this.store === defaultSupabaseStore) {
+        await HuddleRefundRetryService.markSucceeded(huddle.id);
       }
     }
 

@@ -716,6 +716,8 @@ app.get('/api/admin/payout-reviews', requireAdminAuth, requireRole('ADMIN'), (re
   AbuseCaseController.listPayoutReviews(req, res));
 app.post('/api/admin/payout-reviews/:explorerId/decide', requireAdminAuth, requireRole('ADMIN'), (req, res) =>
   AbuseCaseController.decidePayoutReview(req, res));
+app.get('/api/admin/refund-failures', requireAdminAuth, requireRole('ADMIN'), (req, res) =>
+  AbuseCaseController.listRefundFailures(req, res));
 app.get('/api/cases', (req, res) => AbuseCaseController.listMyCases(req, res));
 app.get('/api/cases/:id', (req, res) => AbuseCaseController.getMyCase(req, res));
 app.post('/api/cases/:id/appeal', (req, res) => AbuseCaseController.fileAppeal(req, res));

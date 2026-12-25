@@ -3,6 +3,7 @@ import '../middleware/supabaseAuth';
 import '../middleware/adminTokenAuth';
 import { HuddleError } from '../services/HuddleService';
 import { AbuseCaseService } from '../services/AbuseCaseService';
+import { HuddleRefundRetryService } from '../services/HuddleRefundRetryService';
 
 function sendError(err: any, res: Response, context: string): void {
   if (err instanceof HuddleError) {
@@ -150,6 +151,15 @@ export class AbuseCaseController {
       res.status(200).json(result);
     } catch (err: any) {
       sendError(err, res, 'decidePayoutReview');
+    }
+  }
+
+  public static async listRefundFailures(_req: Request, res: Response): Promise<void> {
+    try {
+      const failures = await HuddleRefundRetryService.listRefundFailures();
+      res.status(200).json({ failures });
+    } catch (err: any) {
+      sendError(err, res, 'listRefundFailures');
     }
   }
 }

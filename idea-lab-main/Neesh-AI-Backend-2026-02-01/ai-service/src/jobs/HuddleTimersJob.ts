@@ -9,6 +9,7 @@ import {
 import { CashfreeService } from '../services/CashfreeService';
 import { HuddleCompletionService } from '../services/HuddleCompletionService';
 import { HuddlePaymentService } from '../services/HuddlePaymentService';
+import { HuddleRefundRetryService } from '../services/HuddleRefundRetryService';
 import { HuddleRow, HuddleService } from '../services/HuddleService';
 import { NotificationService } from '../services/NotificationService';
 
@@ -297,6 +298,9 @@ export async function reconcileMissedHuddleOrders(
     } catch (err) {
       console.warn(`[HuddleReconcile] Order ${item.orderId} check error:`, err);
     }
+  }
+  if (store === defaultSupabaseStore) {
+    reconciled += await HuddleRefundRetryService.runRetryJob(now);
   }
   return reconciled;
 }

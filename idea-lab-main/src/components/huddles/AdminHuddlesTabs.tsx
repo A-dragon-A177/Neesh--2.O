@@ -15,10 +15,12 @@ import {
   getAdminHuddleDisputes,
   getAdminHuddleFlags,
   getAdminPendingRoles,
+  getAdminRefundFailures,
   resolveAdminHuddleDispute,
   type AdminDisputedHuddleDTO,
   type AdminFraudFlagsDTO,
   type AdminPendingRoleDTO,
+  type AdminRefundFailureDTO,
 } from '@/lib/adminApi';
 import { isHuddlesEnabled } from '@/lib/featureFlags';
 import { HUDDLE_COPY } from './copy';
@@ -32,6 +34,7 @@ export const AdminHuddlesTabs: React.FC<AdminHuddlesTabsProps> = ({ activeSubTab
   const [disputes, setDisputes] = useState<AdminDisputedHuddleDTO[]>([]);
   const [pendingRoles, setPendingRoles] = useState<AdminPendingRoleDTO[]>([]);
   const [flags, setFlags] = useState<AdminFraudFlagsDTO | null>(null);
+  const [refundFailures, setRefundFailures] = useState<AdminRefundFailureDTO[]>([]);
   const [loading, setLoading] = useState(false);
 
   const [reasonsById, setReasonsById] = useState<Record<string, string>>({});
@@ -48,8 +51,12 @@ export const AdminHuddlesTabs: React.FC<AdminHuddlesTabsProps> = ({ activeSubTab
         const res = await getAdminPendingRoles();
         setPendingRoles(res.pending || []);
       } else if (activeSubTab === 'huddle-flags') {
-        const res = await getAdminHuddleFlags();
+        const [res, rf] = await Promise.all([
+          getAdminHuddleFlags(),
+          getAdminRefundFailures().catch(() => ({ failures: [] })),
+        ]);
         setFlags(res);
+        setRefundFailures(rf.failures || []);
       }
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Failed to load Huddles admin data');
@@ -360,6 +367,22 @@ export const AdminHuddlesTabs: React.FC<AdminHuddlesTabsProps> = ({ activeSubTab
             <p className="text-slate-400">None detected.</p>
           )}
         </div>
+      </div>
+
+      <div className="p-4 rounded-lg border border-rose-500/40 bg-slate-900/70 space-y-2 text-xs">
+        <div className="font-bold text-rose-300 flex items-center gap-1.5">
+          <AlertTriangle className="w-4 h-4" /> Failed Refund Retries ({refundFailures.length})
+        </div>
+        {refundFailures.length ? (
+          refundFailures.map((rf) => (
+            <div key={rf.id} className="p-2 rounded bg-slate-950/60 border border-slate-800 flex flex-wrap justify-between gap-2">
+              <span>Huddle {rf.huddle_id.slice(0, 8)} · Attempts: {rf.attempts} · {rf.status}</span>
+              <span className="text-rose-200">{rf.last_error || 'Retry scheduled'}</span>
+            </div>
+          ))
+        ) : (
+          <p className="text-slate-400">No failed refund retries.</p>
+        )}
       </div>
     </div>
   );

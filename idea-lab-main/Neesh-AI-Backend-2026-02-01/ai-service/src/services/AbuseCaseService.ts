@@ -115,7 +115,9 @@ export class AbuseCaseService {
     }
   }
 
-  public static async recordBanIdentifierHashes(userId: string, caseId: string): Promise<void> {
+  public static async collectBanHashPairs(
+    userId: string
+  ): Promise<Array<{ idType: 'PHONE' | 'LINKEDIN' | 'UPI' | 'VENDOR'; idHash: string }>> {
     const candidatePairs: Array<{ idType: 'PHONE' | 'LINKEDIN' | 'UPI' | 'VENDOR'; idHash: string }> = [];
 
     const { data: ep } = await supabase
@@ -139,7 +141,7 @@ export class AbuseCaseService {
         .maybeSingle();
 
       if (privErr) {
-        console.error('[AbuseCaseService] recordBanIdentifierHashes explorer_private query error:', privErr);
+        console.error('[AbuseCaseService] collectBanHashPairs explorer_private query error:', privErr);
       }
       if (priv?.phone) {
         candidatePairs.push({ idType: 'PHONE', idHash: IdentityHashService.hashPhone(String(priv.phone)) });
@@ -177,19 +179,22 @@ export class AbuseCaseService {
     }
 
     const seen = new Set<string>();
-    const rows = candidatePairs
-      .filter((p) => {
-        const key = `${p.idType}:${p.idHash}`;
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      })
-      .map((p) => ({
-        source_user_id: userId,
-        abuse_case_id: caseId,
-        id_type: p.idType,
-        id_hash: p.idHash,
-      }));
+    return candidatePairs.filter((p) => {
+      const key = `${p.idType}:${p.idHash}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }
+
+  public static async recordBanIdentifierHashes(userId: string, caseId: string): Promise<void> {
+    const pairs = await AbuseCaseService.collectBanHashPairs(userId);
+    const rows = pairs.map((p) => ({
+      source_user_id: userId,
+      abuse_case_id: caseId,
+      id_type: p.idType,
+      id_hash: p.idHash,
+    }));
 
     if (rows.length > 0) {
       const { error } = await supabase
@@ -274,22 +279,13 @@ export class AbuseCaseService {
       .maybeSingle();
 
     let priorMaxStep = 0;
-    if (ep?.id) {
-      const { data: gs } = await supabase
-        .from('explorer_grade_state')
-        .select('max_abuse_step')
-        .eq('explorer_id', ep.id)
-        .maybeSingle();
-      priorMaxStep = Number(gs?.max_abuse_step || 0);
-    } else {
-      const { data: prevCases } = await supabase
-        .from('abuse_cases')
-        .select('step')
-        .eq('user_id', params.userId)
-        .in('status', ['APPLIED', 'APPEALED', 'UPHELD']);
-      for (const c of prevCases || []) {
-        priorMaxStep = Math.max(priorMaxStep, Number(c.step || 0));
-      }
+    const { data: prevCases } = await supabase
+      .from('abuse_cases')
+      .select('step')
+      .eq('user_id', params.userId)
+      .in('status', ['APPLIED', 'APPEALED', 'UPHELD']);
+    for (const c of prevCases || []) {
+      priorMaxStep = Math.max(priorMaxStep, Number(c.step || 0));
     }
 
     const step = AbuseCaseService.resolveStep({
@@ -329,11 +325,23 @@ export class AbuseCaseService {
 
   public static async decideCase(caseId: string, adminId: string, note?: string) {
     const nowIso = new Date().toISOString();
+    const { data: preCase } = await supabase
+      .from('abuse_cases')
+      .select('user_id, step')
+      .eq('id', caseId)
+      .maybeSingle();
+
+    const banHashes =
+      preCase?.user_id && Number(preCase.step) === 3
+        ? await AbuseCaseService.collectBanHashPairs(preCase.user_id)
+        : [];
+
     const { data, error } = await supabase.rpc('apply_abuse_case_tx', {
       p_case_id: caseId,
       p_admin_id: adminId || 'admin',
       p_note: note || null,
       p_now: nowIso,
+      p_ban_hashes: banHashes,
     });
 
     if (error) {
@@ -351,7 +359,6 @@ export class AbuseCaseService {
     const step = Number((data as any)?.step || caseRow?.step || 1);
 
     if (caseRow?.user_id && step === 3) {
-      await AbuseCaseService.recordBanIdentifierHashes(caseRow.user_id, caseId);
       const refundIds: string[] = Array.isArray((data as any)?.refundableHuddleIds)
         ? (data as any).refundableHuddleIds
         : [];
@@ -359,7 +366,38 @@ export class AbuseCaseService {
         try {
           await HuddlePaymentService.refundSafely(hid, 'SYSTEM', 'USER_BANNED_REFUND');
         } catch (err) {
-          console.error(`[AbuseCaseService] Failed refund for banned user Huddle ${hid}:`, err);
+          // Recorded in pending_refunds by HuddlePaymentService.refundSafely for retry job & admin alert
+          console.error(`[AbuseCaseService] Deferred retry queued for banned user Huddle ${hid}:`, err);
+        }
+      }
+
+      const closedAgreed: Array<{ huddleId: string; otherUserId?: string }> = Array.isArray(
+        (data as any)?.closedAgreedHuddles
+      )
+        ? (data as any).closedAgreedHuddles
+        : [];
+      for (const item of closedAgreed) {
+        if (!item?.otherUserId) continue;
+        let recipientEmail: string | null = null;
+        const { data: uRow } = await supabase
+          .from('users')
+          .select('email')
+          .eq('id', item.otherUserId)
+          .maybeSingle();
+        if (uRow?.email) {
+          recipientEmail = uRow.email;
+        } else {
+          const { data: aData } = await supabase.auth.admin
+            .getUserById(item.otherUserId)
+            .catch(() => ({ data: null as any }));
+          recipientEmail = aData?.user?.email || null;
+        }
+        if (recipientEmail) {
+          NotificationService.send({
+            type: 'HUDDLE_CANCELLED',
+            recipientEmail,
+            data: { huddleId: item.huddleId, reason: 'Other participant account was banned' },
+          }).catch(() => {});
         }
       }
     }
