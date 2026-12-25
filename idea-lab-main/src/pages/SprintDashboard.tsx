@@ -58,6 +58,10 @@ export const SprintDashboard: React.FC = () => {
   const [activeResponseId, setActiveResponseId] = useState<string | null>(null);
   const [responseText, setResponseText] = useState<string>('');
   const [submittingResponse, setSubmittingResponse] = useState<boolean>(false);
+  const [rateError, setRateError] = useState<string | null>(null);
+  const [lowRatingTarget, setLowRatingTarget] = useState<{ interactionId: string; rating: number } | null>(null);
+  const [lowRatingReason, setLowRatingReason] = useState<string>('');
+  const [submittingLowRating, setSubmittingLowRating] = useState<boolean>(false);
 
   useEffect(() => {
     fetchSessionData();
@@ -127,9 +131,25 @@ export const SprintDashboard: React.FC = () => {
     }
   };
 
-  const handleRate = async (interactionId: string, rating: number) => {
+  const handleRate = async (interactionId: string, rating: number, reason?: string) => {
+    setRateError(null);
+    if (rating <= 2 && !reason) {
+      setLowRatingTarget({ interactionId, rating });
+      setLowRatingReason('');
+      return;
+    }
+    if (rating <= 2 && reason && reason.trim().length < 10) {
+      setRateError('A reason of at least 10 characters is required for 1 or 2 star ratings.');
+      return;
+    }
+    setSubmittingLowRating(true);
     try {
-      await apiClient.post(`/api/interactions/${interactionId}/rate`, { rating });
+      await apiClient.post(`/api/interactions/${interactionId}/rate`, {
+        rating,
+        ...(reason ? { reason: reason.trim() } : {}),
+      });
+      setLowRatingTarget(null);
+      setLowRatingReason('');
       setInteractions((prev) =>
         prev.map((i) =>
           i.id === interactionId
@@ -137,8 +157,12 @@ export const SprintDashboard: React.FC = () => {
             : i
         )
       );
-    } catch (err) {
+    } catch (err: any) {
+      const msg = err?.message || 'Failed to save rating';
+      setRateError(msg);
       console.error('Failed to rate interaction:', err);
+    } finally {
+      setSubmittingLowRating(false);
     }
   };
 
@@ -347,6 +371,47 @@ export const SprintDashboard: React.FC = () => {
                     >
                       + Respond to Pioneer
                     </button>
+                  )}
+
+                  {rateError && (
+                    <div className="mt-2 p-2 rounded-sm bg-red-50 border border-red-200 text-xs text-red-700">
+                      {rateError}
+                    </div>
+                  )}
+
+                  {lowRatingTarget?.interactionId === interaction.id && (
+                    <div className="mt-2 p-2.5 rounded-sm bg-amber-50 border border-amber-200 space-y-2">
+                      <p className="text-xs font-bold text-amber-900">
+                        Reason required for {lowRatingTarget.rating} star{lowRatingTarget.rating === 1 ? '' : 's'} (min 10 chars)
+                      </p>
+                      <textarea
+                        rows={2}
+                        value={lowRatingReason}
+                        onChange={(e) => setLowRatingReason(e.target.value)}
+                        placeholder="Explain what needs improvement (min 10 chars)..."
+                        className="w-full bg-white border border-amber-300 rounded-sm p-2 text-xs text-slate-900"
+                      />
+                      <div className="flex justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setLowRatingTarget(null);
+                            setLowRatingReason('');
+                          }}
+                          className="px-2.5 py-1 text-xs text-slate-600"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          disabled={submittingLowRating || lowRatingReason.trim().length < 10}
+                          onClick={() => handleRate(interaction.id, lowRatingTarget.rating, lowRatingReason)}
+                          className="px-2.5 py-1 rounded-sm bg-[#85CED1] text-slate-950 font-bold text-xs disabled:opacity-50"
+                        >
+                          Submit Rating
+                        </button>
+                      </div>
+                    </div>
                   )}
 
                   <div className="pt-2 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600">

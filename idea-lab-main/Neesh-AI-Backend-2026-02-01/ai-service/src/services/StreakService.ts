@@ -66,10 +66,15 @@ export class StreakService {
     startDay: string;
     endDay: string;
     existingPausesInYear: number;
+    now?: Date;
   }): { weekdaysCount: number; year: number } {
-    const { startDay, endDay, existingPausesInYear } = params;
+    const { startDay, endDay, existingPausesInYear, now = new Date() } = params;
     if (!DAY_REGEX.test(startDay) || !DAY_REGEX.test(endDay)) {
       throw new Error('Holiday pause dates must use YYYY-MM-DD');
+    }
+    const todayIst = this.toIstDayKey(now);
+    if (startDay < todayIst) {
+      throw new Error('Holiday pause must start today or later (India time)');
     }
     if (endDay < startDay) {
       throw new Error('Holiday pause endDay cannot be before startDay');

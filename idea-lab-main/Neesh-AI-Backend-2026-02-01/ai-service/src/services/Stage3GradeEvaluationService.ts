@@ -7,7 +7,13 @@ import {
   isProGradeEnabled,
   isSeniorLaneEnabled,
 } from '../constants/gradeRules';
-import { ExplorerCountResult, GradeCountingService, fetchAllPages } from './GradeCountingService';
+import {
+  CountingHelpedTapInput,
+  EvaluatedRatingEntry,
+  ExplorerCountResult,
+  GradeCountingService,
+  fetchAllPages,
+} from './GradeCountingService';
 import { NotificationService } from './NotificationService';
 import { HolidayPauseRecord, StreakEvaluationResult, StreakService } from './StreakService';
 
@@ -26,6 +32,8 @@ const PREV_GRADE: Partial<Record<ExplorerGrade, ExplorerGrade>> = {
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const REJECT_COOLDOWN_DAYS = 14;
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface SampleSignatureRef {
   tapId: string;
@@ -61,6 +69,8 @@ export interface ExplorerGradeStateRow {
   day7_warned_at: string | null;
   day14_queued_at: string | null;
   paid_blocked: boolean;
+  email_retry_needed?: boolean;
+  last_email_error?: string | null;
   last_demoted_at: string | null;
   demoted_from_grade: string | null;
   warning_recovered_at: string | null;
@@ -75,21 +85,30 @@ export interface GradeReviewQueueRow {
   status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED';
   metrics_snapshot: Record<string, any>;
   sample_signatures: SampleSignatureRef[];
+  decided_at?: string | null;
 }
 
 export interface Stage3EvaluationSnapshot {
   explorers: ExplorerProfileForStage3[];
   counting: Map<string, ExplorerCountResult>;
-  trustedRatingsByExplorer: Map<string, Array<{ founderId: string; rating: number; createdAt: Date }>>;
+  trustedRatingsByExplorer: Map<string, Array<{ fCluster?: string; founderId: string; rating: number; createdAt: Date }>>;
   sampleSignaturesByExplorer: Map<string, SampleSignatureRef[]>;
   streakByExplorer: Map<string, StreakEvaluationResult>;
   seniorLaneByExplorer: Map<string, SeniorLaneRow>;
   approvedFoundersCount: number;
   gradeStates: Map<string, ExplorerGradeStateRow>;
   pendingQueue: GradeReviewQueueRow[];
-  sendEmail: (type: string, to: string, now: Date, payload?: Record<string, any>) => Promise<void>;
+  rejectedHistory?: GradeReviewQueueRow[];
+  pendingThreatExplorerIds?: Set<string>;
+  sendEmail: (
+    type: string,
+    to: string,
+    now: Date,
+    payload?: Record<string, any>
+  ) => Promise<boolean | { success: boolean } | void>;
   persistState?: (state: ExplorerGradeStateRow) => Promise<void>;
   enqueueRow?: (row: GradeReviewQueueRow) => Promise<void>;
+  cancelQueueRow?: (queueId: string, reason: string) => Promise<void>;
   dismissPendingDemotionQueue?: (explorerId: string) => Promise<void>;
 }
 
@@ -103,7 +122,149 @@ function pickUpTo5Random<T>(items: T[]): T[] {
   return copy.slice(0, 5);
 }
 
+function didSendSucceed(res: boolean | { success: boolean } | void): boolean {
+  if (typeof res === 'boolean') return res;
+  if (res && typeof res === 'object' && 'success' in res) return Boolean(res.success);
+  return true;
+}
+
+function deduplicateRatingsForDemotion(
+  raw: Array<{ fCluster?: string; founderId: string; rating: number; createdAt: Date }>
+): Array<{ fCluster: string; founderId: string; rating: number; createdAt: Date }> {
+  const latestByCluster = new Map<string, { fCluster: string; founderId: string; rating: number; createdAt: Date }>();
+  for (const r of raw) {
+    const cluster = r.fCluster || r.founderId;
+    const prev = latestByCluster.get(cluster);
+    if (!prev || r.createdAt.getTime() >= prev.createdAt.getTime()) {
+      latestByCluster.set(cluster, {
+        fCluster: cluster,
+        founderId: r.founderId,
+        rating: r.rating,
+        createdAt: r.createdAt,
+      });
+    }
+  }
+  return Array.from(latestByCluster.values())
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+    .slice(0, GRADE_ANTI_CHEAT_RULES.ratingWindowSize);
+}
+
+export class GradeApprovalError extends Error {
+  public readonly statusCode: number;
+  public readonly code: string;
+  constructor(statusCode: number, code: string, message: string) {
+    super(message);
+    this.statusCode = statusCode;
+    this.code = code;
+  }
+}
+
 export class Stage3GradeEvaluationService {
+  /**
+   * Evaluates what promotion (normal, senior lane, or win-back) an Explorer currently qualifies for.
+   */
+  public static computeEligiblePromotion(params: {
+    exp: ExplorerProfileForStage3;
+    counts: ExplorerCountResult;
+    ratingsNewest30: Array<{ fCluster: string; founderId: string; rating: number; createdAt: Date }>;
+    streak: StreakEvaluationResult;
+    sl?: SeniorLaneRow;
+    state: ExplorerGradeStateRow;
+    approvedFoundersCount: number;
+    hasPendingThreat: boolean;
+    now: Date;
+  }): { reviewType: 'PROMOTION' | 'SENIOR_LANE_PROMOTION'; targetGrade: ExplorerGrade; isWinBack: boolean } | null {
+    const {
+      exp,
+      counts,
+      ratingsNewest30,
+      streak,
+      sl,
+      state,
+      approvedFoundersCount,
+      hasPendingThreat,
+      now,
+    } = params;
+
+    if (exp.currentGrade === 'SUSPENDED' || exp.currentGrade === 'DELETED') return null;
+    if (!(exp.currentGrade in GRADE_LADDER)) return null;
+    if (hasPendingThreat) return null; // D11: No promotions while pending threat report exists
+
+    const grade = exp.currentGrade as ExplorerGrade;
+    const normalTarget = NEXT_GRADE[grade];
+    if (!normalTarget) return null;
+
+    const daysSinceJoined = Math.floor((now.getTime() - exp.createdAt.getTime()) / DAY_MS);
+    const proAllowed = isProGradeEnabled() && approvedFoundersCount >= 100;
+
+    const isWinBack = Boolean(
+      state.demoted_from_grade &&
+        state.last_demoted_at &&
+        state.demoted_from_grade === normalTarget
+    );
+
+    const eligibleSeniorLane =
+      Boolean(sl && !sl.used_at && isSeniorLaneEnabled()) &&
+      (grade === 'NEW' || grade === 'SCOUT') &&
+      !isWinBack;
+
+    if (eligibleSeniorLane) {
+      const meetsSeniorBars =
+        counts.countedSignatures >= SENIOR_LANE_RULES.founders &&
+        counts.countedHuddles >= SENIOR_LANE_RULES.huddles &&
+        counts.rating >= SENIOR_LANE_RULES.minRating &&
+        daysSinceJoined >= SENIOR_LANE_RULES.days &&
+        streak.maxStreakInLast30Days >= SENIOR_LANE_RULES.streak &&
+        counts.helpedRatioPassed;
+
+      if (meetsSeniorBars) {
+        return {
+          reviewType: 'SENIOR_LANE_PROMOTION',
+          targetGrade: SENIOR_LANE_RULES.targetGrade,
+          isWinBack: false,
+        };
+      }
+    }
+
+    if (normalTarget === 'PRO' && !proAllowed) return null;
+
+    const bar = GRADE_LADDER[normalTarget];
+    if (isWinBack) {
+      const daysSinceDemoted = Math.floor(
+        (now.getTime() - new Date(state.last_demoted_at!).getTime()) / DAY_MS
+      );
+      const newRatingsFounders = new Set(
+        ratingsNewest30
+          .filter((r) => r.createdAt.getTime() >= new Date(state.last_demoted_at!).getTime())
+          .map((r) => r.fCluster)
+      );
+      const meetsWinBack =
+        daysSinceDemoted >= GRADE_ANTI_CHEAT_RULES.winBackWaitDays &&
+        newRatingsFounders.size >= GRADE_ANTI_CHEAT_RULES.winBackMinNewRatings &&
+        counts.rating >= (bar.minRating ?? 0) &&
+        streak.currentStreak >= bar.streak &&
+        counts.countedSignatures >= bar.founders &&
+        counts.countedHuddles >= bar.huddles &&
+        counts.countedPaidHuddles >= bar.paidHuddles;
+      return meetsWinBack
+        ? { reviewType: 'PROMOTION', targetGrade: normalTarget, isWinBack: true }
+        : null;
+    }
+
+    const meetsNormalBars =
+      counts.countedSignatures >= bar.founders &&
+      counts.countedHuddles >= bar.huddles &&
+      counts.countedPaidHuddles >= bar.paidHuddles &&
+      (bar.minRating === null || counts.rating >= bar.minRating) &&
+      daysSinceJoined >= bar.days &&
+      streak.maxStreakInLast30Days >= bar.streak &&
+      (normalTarget === 'SCOUT' ? true : counts.helpedRatioPassed);
+
+    return meetsNormalBars
+      ? { reviewType: 'PROMOTION', targetGrade: normalTarget, isWinBack: false }
+      : null;
+  }
+
   /**
    * Core idempotent evaluation logic parameterized with fixed dates and preloaded data.
    * NEVER alters explorer_profiles.pioneer_grade directly (admin approval always required).
@@ -114,15 +275,39 @@ export class Stage3GradeEvaluationService {
   ): Promise<{
     queuedPromotions: number;
     queuedDemotions: number;
+    cancelledPromotions: number;
     day1Warnings: number;
     day7Warnings: number;
     clearedWarnings: number;
   }> {
     let queuedPromotions = 0;
     let queuedDemotions = 0;
+    let cancelledPromotions = 0;
     let day1Warnings = 0;
     let day7Warnings = 0;
     let clearedWarnings = 0;
+
+    const rejectedHistory = snapshot.rejectedHistory || [];
+    const pendingThreatExplorerIds = snapshot.pendingThreatExplorerIds || new Set<string>();
+
+    const isRejectedWithinCooldown = (
+      explorerId: string,
+      reviewType: GradeReviewQueueRow['review_type'],
+      targetGrade: string
+    ) => {
+      return rejectedHistory.some((r) => {
+        if (
+          r.status !== 'REJECTED' ||
+          r.explorer_id !== explorerId ||
+          r.review_type !== reviewType ||
+          r.target_grade !== targetGrade ||
+          !r.decided_at
+        ) {
+          return false;
+        }
+        return now.getTime() - new Date(r.decided_at).getTime() < REJECT_COOLDOWN_DAYS * DAY_MS;
+      });
+    };
 
     const persistState = async (state: ExplorerGradeStateRow) => {
       snapshot.gradeStates.set(state.explorer_id, state);
@@ -131,7 +316,30 @@ export class Stage3GradeEvaluationService {
       }
     };
 
+    const cancelRow = async (qRow: GradeReviewQueueRow, reason: string) => {
+      qRow.status = 'CANCELLED';
+      if (qRow.id && snapshot.cancelQueueRow) {
+        await snapshot.cancelQueueRow(qRow.id, reason);
+      }
+      cancelledPromotions += 1;
+    };
+
+    const cancelAllPendingPromotionsFor = async (explorerId: string, reason: string) => {
+      for (const qRow of snapshot.pendingQueue) {
+        if (
+          qRow.explorer_id === explorerId &&
+          qRow.status === 'PENDING' &&
+          (qRow.review_type === 'PROMOTION' || qRow.review_type === 'SENIOR_LANE_PROMOTION')
+        ) {
+          await cancelRow(qRow, reason);
+        }
+      }
+    };
+
     const enqueue = async (row: GradeReviewQueueRow) => {
+      if (isRejectedWithinCooldown(row.explorer_id, row.review_type, row.target_grade)) {
+        return false;
+      }
       const exists = snapshot.pendingQueue.some(
         (q) =>
           q.status === 'PENDING' &&
@@ -147,10 +355,11 @@ export class Stage3GradeEvaluationService {
       return true;
     };
 
-    const proAllowed = isProGradeEnabled() && snapshot.approvedFoundersCount >= 100;
-
     for (const exp of snapshot.explorers) {
-      if (exp.currentGrade === 'SUSPENDED' || exp.currentGrade === 'DELETED') continue;
+      if (exp.currentGrade === 'SUSPENDED' || exp.currentGrade === 'DELETED') {
+        await cancelAllPendingPromotionsFor(exp.explorerId, `Account is ${exp.currentGrade}`);
+        continue;
+      }
       if (!(exp.currentGrade in GRADE_LADDER)) continue;
 
       const grade = exp.currentGrade as ExplorerGrade;
@@ -182,18 +391,22 @@ export class Stage3GradeEvaluationService {
         day7_warned_at: null,
         day14_queued_at: null,
         paid_blocked: false,
+        email_retry_needed: false,
+        last_email_error: null,
         last_demoted_at: null,
         demoted_from_grade: null,
         warning_recovered_at: null,
       };
 
-      // ── 1. DEMOTION / WARNING CHECK (Item 20) ────────────────────────
+      // ── 1. DEMOTION / WARNING CHECK (Items 20, D6, D9) ───────────────
       const demotionLine = GRADE_LADDER[grade].demotionLine;
-      const ratingsForExp = snapshot.trustedRatingsByExplorer.get(exp.explorerId) || [];
+      const ratingsNewest30 = deduplicateRatingsForDemotion(
+        snapshot.trustedRatingsByExplorer.get(exp.explorerId) || []
+      );
       const lowRatingFounders = new Set(
-        ratingsForExp
+        ratingsNewest30
           .filter((r) => r.rating <= GRADE_ANTI_CHEAT_RULES.demotionLowRatingThreshold)
-          .map((r) => r.founderId)
+          .map((r) => r.fCluster)
       );
 
       const cooldownElapsed =
@@ -209,41 +422,83 @@ export class Stage3GradeEvaluationService {
         cooldownElapsed;
 
       if (inDemotionBreach) {
+        // D3: Cancel any open promotion request when warning starts
+        await cancelAllPendingPromotionsFor(exp.explorerId, 'Explorer entered rating warning');
+
         const startedAt = state.warning_started_at ? new Date(state.warning_started_at) : now;
         const elapsedDays = Math.floor((now.getTime() - startedAt.getTime()) / DAY_MS);
+        const demotionReviewDate = StreakService.toIstDayKey(
+          new Date(startedAt.getTime() + GRADE_ANTI_CHEAT_RULES.demotionQueueDay * DAY_MS)
+        );
 
-        let updatedState = { ...state, warning_started_at: startedAt.toISOString(), paid_blocked: true };
+        let updatedState: ExplorerGradeStateRow = {
+          ...state,
+          warning_started_at: startedAt.toISOString(),
+          paid_blocked: true,
+        };
         let dirty = !state.warning_started_at || !state.paid_blocked;
 
+        const dispatchWarningEmail = async (emailType: 'DEMOTION_WARNING_DAY1' | 'DEMOTION_WARNING_DAY7'): Promise<boolean> => {
+          if (!exp.email || !exp.email.trim()) {
+            updatedState.email_retry_needed = true;
+            updatedState.last_email_error = `Missing email for ${emailType}`;
+            dirty = true;
+            return false;
+          }
+          try {
+            const res = await snapshot.sendEmail(emailType, exp.email, now, {
+              explorerId: exp.explorerId,
+              grade,
+              rating: counts.rating,
+              demotionLine,
+              barRating: GRADE_LADDER[grade].minRating,
+              demotionReviewDate,
+            });
+            const ok = didSendSucceed(res);
+            if (!ok) {
+              updatedState.email_retry_needed = true;
+              updatedState.last_email_error = `Failed delivering ${emailType}`;
+              dirty = true;
+              return false;
+            }
+            updatedState.email_retry_needed = false;
+            updatedState.last_email_error = null;
+            dirty = true;
+            return true;
+          } catch (err: any) {
+            updatedState.email_retry_needed = true;
+            updatedState.last_email_error = err?.message || `Error delivering ${emailType}`;
+            dirty = true;
+            return false;
+          }
+        };
+
+        // Day 1 warning: mark warned ONLY after real email succeeds; retry next day on failure
         if (!updatedState.day1_warned_at) {
-          updatedState.day1_warned_at = now.toISOString();
-          dirty = true;
-          day1Warnings += 1;
-          if (exp.email) {
-            await snapshot.sendEmail('DEMOTION_WARNING_DAY1', exp.email, now, {
-              explorerId: exp.explorerId,
-              grade,
-              rating: counts.rating,
-              demotionLine,
-            });
+          const sent = await dispatchWarningEmail('DEMOTION_WARNING_DAY1');
+          if (sent) {
+            updatedState.day1_warned_at = now.toISOString();
+            day1Warnings += 1;
+          }
+        } else if (
+          elapsedDays >= GRADE_ANTI_CHEAT_RULES.demotionNoticeDay2 &&
+          !updatedState.day7_warned_at &&
+          now.getTime() - new Date(updatedState.day1_warned_at).getTime() >= DAY_MS
+        ) {
+          // Day 7 warning: never send concurrently with Day 1 retry; mark warned ONLY after delivery succeeds
+          const sent = await dispatchWarningEmail('DEMOTION_WARNING_DAY7');
+          if (sent) {
+            updatedState.day7_warned_at = now.toISOString();
+            day7Warnings += 1;
           }
         }
 
-        if (elapsedDays >= GRADE_ANTI_CHEAT_RULES.demotionNoticeDay2 && !updatedState.day7_warned_at) {
-          updatedState.day7_warned_at = now.toISOString();
-          dirty = true;
-          day7Warnings += 1;
-          if (exp.email) {
-            await snapshot.sendEmail('DEMOTION_WARNING_DAY7', exp.email, now, {
-              explorerId: exp.explorerId,
-              grade,
-              rating: counts.rating,
-              demotionLine,
-            });
-          }
-        }
-
-        if (elapsedDays >= GRADE_ANTI_CHEAT_RULES.demotionQueueDay) {
+        // Day 14 demotion queue: strictly blocked until BOTH Day 1 & Day 7 warnings have succeeded
+        if (
+          elapsedDays >= GRADE_ANTI_CHEAT_RULES.demotionQueueDay &&
+          updatedState.day1_warned_at &&
+          updatedState.day7_warned_at
+        ) {
           const targetDemote = PREV_GRADE[grade];
           if (targetDemote) {
             if (!updatedState.day14_queued_at) {
@@ -257,10 +512,15 @@ export class Stage3GradeEvaluationService {
               target_grade: targetDemote,
               status: 'PENDING',
               metrics_snapshot: {
+                countedSignatures: counts.countedSignatures,
+                countedHuddles: counts.countedHuddles,
                 rating: counts.rating,
                 ratingCount: counts.ratingCount,
                 lowRatingFounders: lowRatingFounders.size,
                 demotionLine,
+                daysSinceJoined,
+                currentStreak: streak.currentStreak,
+                maxStreakInLast30Days: streak.maxStreakInLast30Days,
                 warningStartedAt: updatedState.warning_started_at,
                 elapsedDays,
               },
@@ -273,10 +533,8 @@ export class Stage3GradeEvaluationService {
         if (dirty) {
           await persistState(updatedState);
         }
-        // While under demotion warning, skip promotion queueing
         continue;
-      } else if (state.warning_started_at || state.paid_blocked) {
-        // Rating recovered above threshold -> clear warning & paid block!
+      } else if (state.warning_started_at || state.paid_blocked || state.email_retry_needed) {
         await persistState({
           ...state,
           warning_started_at: null,
@@ -284,6 +542,8 @@ export class Stage3GradeEvaluationService {
           day7_warned_at: null,
           day14_queued_at: null,
           paid_blocked: false,
+          email_retry_needed: false,
+          last_email_error: null,
           warning_recovered_at: now.toISOString(),
         });
         if (snapshot.dismissPendingDemotionQueue) {
@@ -292,101 +552,56 @@ export class Stage3GradeEvaluationService {
         clearedWarnings += 1;
       }
 
-      // ── 2. PROMOTION / SENIOR LANE / WIN-BACK CHECK (Items 18, 19, 21) ─
-      const normalTarget = NEXT_GRADE[grade];
-      if (!normalTarget) continue;
-
+      // ── 2. PROMOTION / SENIOR LANE / WIN-BACK CHECK (D3, D8, D11) ────
+      const hasPendingThreat = pendingThreatExplorerIds.has(exp.explorerId);
       const sl = snapshot.seniorLaneByExplorer.get(exp.explorerId);
-      const isWinBack = Boolean(
-        state.demoted_from_grade &&
-          state.last_demoted_at &&
-          state.demoted_from_grade === normalTarget
-      );
 
-      // Senior Lane applies only to NEW/SCOUT moving to SEED (never RISING/PRO or win-back)
-      const eligibleSeniorLane =
-        Boolean(sl && !sl.used_at && isSeniorLaneEnabled()) &&
-        (grade === 'NEW' || grade === 'SCOUT') &&
-        !isWinBack;
+      const eligible = this.computeEligiblePromotion({
+        exp,
+        counts,
+        ratingsNewest30,
+        streak,
+        sl,
+        state,
+        approvedFoundersCount: snapshot.approvedFoundersCount,
+        hasPendingThreat,
+        now,
+      });
 
-      if (eligibleSeniorLane) {
-        const meetsSeniorBars =
-          counts.countedSignatures >= SENIOR_LANE_RULES.founders &&
-          counts.countedHuddles >= SENIOR_LANE_RULES.huddles &&
-          counts.rating >= SENIOR_LANE_RULES.minRating &&
-          daysSinceJoined >= SENIOR_LANE_RULES.days &&
-          streak.maxStreakInLast30Days >= SENIOR_LANE_RULES.streak &&
-          counts.helpedRatioPassed;
-
-        if (meetsSeniorBars) {
-          const inserted = await enqueue({
-            explorer_id: exp.explorerId,
-            review_type: 'SENIOR_LANE_PROMOTION',
-            current_grade: grade,
-            target_grade: SENIOR_LANE_RULES.targetGrade,
-            status: 'PENDING',
-            metrics_snapshot: {
-              countedSignatures: counts.countedSignatures,
-              countedHuddles: counts.countedHuddles,
-              countedPaidHuddles: counts.countedPaidHuddles,
-              rating: counts.rating,
-              ratingCount: counts.ratingCount,
-              daysSinceJoined,
-              currentStreak: streak.currentStreak,
-              maxStreakInLast30Days: streak.maxStreakInLast30Days,
-              helpedRatioPassed: counts.helpedRatioPassed,
-              seniorLaneId: sl!.id,
-            },
-            sample_signatures: pickUpTo5Random(
-              snapshot.sampleSignaturesByExplorer.get(exp.explorerId) || []
-            ),
-          });
-          if (inserted) queuedPromotions += 1;
-          continue;
+      // D3: Cancel any stale pending promotion queue entries that no longer match current eligibility
+      for (const qRow of snapshot.pendingQueue) {
+        if (
+          qRow.explorer_id === exp.explorerId &&
+          qRow.status === 'PENDING' &&
+          (qRow.review_type === 'PROMOTION' || qRow.review_type === 'SENIOR_LANE_PROMOTION')
+        ) {
+          const matchesEligible =
+            eligible &&
+            eligible.reviewType === qRow.review_type &&
+            eligible.targetGrade === qRow.target_grade &&
+            qRow.current_grade === exp.currentGrade;
+          if (!matchesEligible) {
+            await cancelRow(
+              qRow,
+              hasPendingThreat
+                ? 'Pending threat report opened'
+                : 'Explorer no longer qualifies for queued promotion'
+            );
+          }
         }
       }
 
-      if (normalTarget === 'PRO' && !proAllowed) {
-        continue;
-      }
+      if (!eligible) continue;
 
-      const bar = GRADE_LADDER[normalTarget];
-      if (isWinBack) {
-        const daysSinceDemoted = Math.floor(
-          (now.getTime() - new Date(state.last_demoted_at!).getTime()) / DAY_MS
-        );
-        const newRatingsFounders = new Set(
-          ratingsForExp
-            .filter((r) => r.createdAt.getTime() >= new Date(state.last_demoted_at!).getTime())
-            .map((r) => r.founderId)
-        );
-        const meetsWinBack =
-          daysSinceDemoted >= GRADE_ANTI_CHEAT_RULES.winBackWaitDays &&
-          newRatingsFounders.size >= GRADE_ANTI_CHEAT_RULES.winBackMinNewRatings &&
-          counts.rating >= (bar.minRating ?? 0) &&
-          streak.currentStreak >= bar.streak &&
-          counts.countedSignatures >= bar.founders &&
-          counts.countedHuddles >= bar.huddles &&
-          counts.countedPaidHuddles >= bar.paidHuddles;
-
-        if (!meetsWinBack) continue;
-      } else {
-        const meetsNormalBars =
-          counts.countedSignatures >= bar.founders &&
-          counts.countedHuddles >= bar.huddles &&
-          counts.countedPaidHuddles >= bar.paidHuddles &&
-          (bar.minRating === null || counts.rating >= bar.minRating) &&
-          daysSinceJoined >= bar.days &&
-          streak.maxStreakInLast30Days >= bar.streak &&
-          (normalTarget === 'SCOUT' ? true : counts.helpedRatioPassed); // 20% helped applies across reviews >=7d old; SCOUT allows >=20% once samples exist
-        if (!meetsNormalBars) continue;
-      }
+      const isWinBack =
+        eligible.reviewType === 'PROMOTION' &&
+        Boolean(state.demoted_from_grade && state.demoted_from_grade === eligible.targetGrade);
 
       const inserted = await enqueue({
         explorer_id: exp.explorerId,
-        review_type: 'PROMOTION',
+        review_type: eligible.reviewType,
         current_grade: grade,
-        target_grade: normalTarget,
+        target_grade: eligible.targetGrade,
         status: 'PENDING',
         metrics_snapshot: {
           countedSignatures: counts.countedSignatures,
@@ -399,6 +614,7 @@ export class Stage3GradeEvaluationService {
           maxStreakInLast30Days: streak.maxStreakInLast30Days,
           helpedRatioPassed: counts.helpedRatioPassed,
           isWinBack,
+          ...(eligible.reviewType === 'SENIOR_LANE_PROMOTION' && sl ? { seniorLaneId: sl.id } : {}),
         },
         sample_signatures: pickUpTo5Random(
           snapshot.sampleSignaturesByExplorer.get(exp.explorerId) || []
@@ -410,17 +626,14 @@ export class Stage3GradeEvaluationService {
     return {
       queuedPromotions,
       queuedDemotions,
+      cancelledPromotions,
       day1Warnings,
       day7Warnings,
       clearedWarnings,
     };
   }
 
-  /**
-   * Live daily DB evaluation called by PioneerGradeEvaluationJob.
-   * Uses GradeCountingService.loadAndEvaluateFromDb exclusively and aborts with zero changes on any error.
-   */
-  public static async runDailyEvaluation(now: Date = new Date()) {
+  private static async loadStage3Context(now: Date = new Date()) {
     const countingEval = await GradeCountingService.loadAndEvaluateFromDb(now);
 
     const [
@@ -429,11 +642,9 @@ export class Stage3GradeEvaluationService {
       pauseRows,
       seniorLaneRows,
       gradeStateRows,
-      pendingQueueRows,
+      queueRows,
       approvedFounderRows,
       tapRows,
-      interactionRows,
-      huddleRatingRows,
       threatRows,
     ] = await Promise.all([
       fetchAllPages<any>(
@@ -452,6 +663,7 @@ export class Stage3GradeEvaluationService {
             .from('explorer_activity_days')
             .select('explorer_id, day')
             .order('day', { ascending: true })
+            .order('explorer_id', { ascending: true })
             .range(from, to),
         'explorer_activity_days'
       ),
@@ -461,17 +673,27 @@ export class Stage3GradeEvaluationService {
             .from('explorer_holiday_pauses')
             .select('id, explorer_id, start_day, end_day, weekdays_count, year')
             .order('start_day', { ascending: true })
+            .order('id', { ascending: true })
             .range(from, to),
         'explorer_holiday_pauses'
       ),
       fetchAllPages<SeniorLaneRow>(
         (from, to) =>
-          supabase.from('senior_lane').select('*').order('granted_at', { ascending: true }).range(from, to),
+          supabase
+            .from('senior_lane')
+            .select('*')
+            .order('granted_at', { ascending: true })
+            .order('id', { ascending: true })
+            .range(from, to),
         'senior_lane'
       ),
       fetchAllPages<ExplorerGradeStateRow>(
         (from, to) =>
-          supabase.from('explorer_grade_state').select('*').order('explorer_id', { ascending: true }).range(from, to),
+          supabase
+            .from('explorer_grade_state')
+            .select('*')
+            .order('explorer_id', { ascending: true })
+            .range(from, to),
         'explorer_grade_state'
       ),
       fetchAllPages<any>(
@@ -479,8 +701,9 @@ export class Stage3GradeEvaluationService {
           supabase
             .from('grade_review_queue')
             .select('*')
-            .eq('status', 'PENDING')
+            .in('status', ['PENDING', 'REJECTED'])
             .order('created_at', { ascending: true })
+            .order('id', { ascending: true })
             .range(from, to),
         'grade_review_queue'
       ),
@@ -501,43 +724,55 @@ export class Stage3GradeEvaluationService {
             .select('id, explorer_id, change_note, created_at')
             .is('undone_at', null)
             .order('created_at', { ascending: true })
+            .order('id', { ascending: true })
             .range(from, to),
         'helped_taps'
       ),
       fetchAllPages<any>(
         (from, to) =>
           supabase
-            .from('interactions')
-            .select('id, explorer_id, founder_id, founder_rating, created_at')
-            .not('founder_rating', 'is', null)
-            .order('created_at', { ascending: true })
-            .range(from, to),
-        'interactions(ratings)'
-      ),
-      fetchAllPages<any>(
-        (from, to) =>
-          supabase
-            .from('huddle_ratings')
-            .select('huddle_id, explorer_id, founder_id, rating, created_at')
-            .order('created_at', { ascending: true })
-            .range(from, to),
-        'huddle_ratings'
-      ),
-      fetchAllPages<any>(
-        (from, to) =>
-          supabase
             .from('rating_threat_reports')
-            .select('source_type, source_id, status')
-            .in('status', ['PENDING', 'UPHELD'])
+            .select('explorer_id, status')
+            .eq('status', 'PENDING')
             .order('created_at', { ascending: true })
+            .order('id', { ascending: true })
             .range(from, to),
-        'rating_threat_reports'
+        'rating_threat_reports(PENDING)'
       ),
     ]);
 
-    const excludedKeys = new Set(
-      threatRows.map((t: any) => `${t.source_type}:${t.source_id}`)
-    );
+    return {
+      countingEval,
+      profilesRows,
+      activityRows,
+      pauseRows,
+      seniorLaneRows,
+      gradeStateRows,
+      queueRows,
+      approvedFounderRows,
+      tapRows,
+      threatRows,
+    };
+  }
+
+  /**
+   * Live daily DB evaluation called by PioneerGradeEvaluationJob.
+   * Uses GradeCountingService.loadAndEvaluateFromDb exclusively and aborts with zero changes on any error.
+   */
+  public static async runDailyEvaluation(now: Date = new Date()) {
+    const ctx = await this.loadStage3Context(now);
+    const {
+      countingEval,
+      profilesRows,
+      activityRows,
+      pauseRows,
+      seniorLaneRows,
+      gradeStateRows,
+      queueRows,
+      approvedFounderRows,
+      tapRows,
+      threatRows,
+    } = ctx;
 
     const activityByExp = new Map<string, string[]>();
     for (const r of activityRows) {
@@ -561,7 +796,6 @@ export class Stage3GradeEvaluationService {
 
     const evalDayKey = StreakService.toIstDayKey(now);
     const streakByExplorer = new Map<string, StreakEvaluationResult>();
-    const emailMap = new Map<string, string | null>();
     const explorers: ExplorerProfileForStage3[] = [];
 
     for (const p of profilesRows) {
@@ -582,7 +816,6 @@ export class Stage3GradeEvaluationService {
       } catch {
         email = null;
       }
-      emailMap.set(p.id, email);
 
       explorers.push({
         explorerId: p.id,
@@ -594,46 +827,34 @@ export class Stage3GradeEvaluationService {
       });
     }
 
+    // D8: Sample Signatures strictly from counted Signatures returned by GradeCountingService
+    const countedIdSetByExplorer = new Map<string, Set<string>>();
+    for (const [expId, countedTaps] of countingEval.countedTapsByExplorer.entries()) {
+      countedIdSetByExplorer.set(expId, new Set(countedTaps.map((t: CountingHelpedTapInput) => t.id)));
+    }
     const sampleSignaturesByExplorer = new Map<string, SampleSignatureRef[]>();
     for (const t of tapRows) {
       if (!t.change_note) continue;
+      if (!countedIdSetByExplorer.get(t.explorer_id)?.has(t.id)) continue;
       const list = sampleSignaturesByExplorer.get(t.explorer_id) || [];
       list.push({ tapId: t.id, changeNote: t.change_note, createdAt: t.created_at });
       sampleSignaturesByExplorer.set(t.explorer_id, list);
     }
 
-    const trustedRatingsByExplorer = new Map<
-      string,
-      Array<{ founderId: string; rating: number; createdAt: Date }>
-    >();
-    for (const it of interactionRows) {
-      if (excludedKeys.has(`INTERACTION:${it.id}`)) continue;
-      if (!countingEval.trustedFounders.has(it.founder_id)) continue;
-      const list = trustedRatingsByExplorer.get(it.explorer_id) || [];
-      list.push({
-        founderId: it.founder_id,
-        rating: Number(it.founder_rating),
-        createdAt: new Date(it.created_at),
-      });
-      trustedRatingsByExplorer.set(it.explorer_id, list);
-    }
-    for (const hr of huddleRatingRows) {
-      if (excludedKeys.has(`HUDDLE:${hr.huddle_id}`)) continue;
-      if (!countingEval.trustedFounders.has(hr.founder_id)) continue;
-      const list = trustedRatingsByExplorer.get(hr.explorer_id) || [];
-      list.push({
-        founderId: hr.founder_id,
-        rating: Number(hr.rating),
-        createdAt: new Date(hr.created_at),
-      });
-      trustedRatingsByExplorer.set(hr.explorer_id, list);
-    }
+    // D9: Ratings used in demotion checks strictly match GradeCountingService's evaluated ratings
+    const trustedRatingsByExplorer = new Map<string, EvaluatedRatingEntry[]>(
+      countingEval.evaluatedRatingsByExplorer
+    );
 
     const seniorLaneByExplorer = new Map<string, SeniorLaneRow>();
     for (const sl of seniorLaneRows) seniorLaneByExplorer.set(sl.explorer_id, sl);
 
     const gradeStates = new Map<string, ExplorerGradeStateRow>();
     for (const gs of gradeStateRows) gradeStates.set(gs.explorer_id, gs);
+
+    const pendingQueue = queueRows.filter((q: any) => q.status === 'PENDING');
+    const rejectedHistory = queueRows.filter((q: any) => q.status === 'REJECTED');
+    const pendingThreatExplorerIds = new Set<string>(threatRows.map((t: any) => t.explorer_id));
 
     return this.evaluateAndProcess(
       {
@@ -645,9 +866,11 @@ export class Stage3GradeEvaluationService {
         seniorLaneByExplorer,
         approvedFoundersCount: approvedFounderRows.length,
         gradeStates,
-        pendingQueue: pendingQueueRows,
+        pendingQueue,
+        rejectedHistory,
+        pendingThreatExplorerIds,
         async sendEmail(type, to, _now, payload) {
-          await NotificationService.send({ type: type as any, recipientEmail: to, data: payload || {} });
+          return NotificationService.send({ type: type as any, recipientEmail: to, data: payload || {} });
         },
         async persistState(st) {
           const { error } = await supabase
@@ -661,10 +884,21 @@ export class Stage3GradeEvaluationService {
             throw new Error(`Failed enqueueing grade_review_queue: ${error.message}`);
           }
         },
+        async cancelQueueRow(queueId, reason) {
+          await supabase
+            .from('grade_review_queue')
+            .update({ status: 'CANCELLED', decision_reason: reason, decided_at: new Date().toISOString() })
+            .eq('id', queueId)
+            .eq('status', 'PENDING');
+        },
         async dismissPendingDemotionQueue(explorerId) {
           await supabase
             .from('grade_review_queue')
-            .update({ status: 'CANCELLED', decision_reason: 'Rating recovered above demotion line' })
+            .update({
+              status: 'CANCELLED',
+              decision_reason: 'Rating recovered above demotion line',
+              decided_at: new Date().toISOString(),
+            })
             .eq('explorer_id', explorerId)
             .eq('review_type', 'DEMOTION')
             .eq('status', 'PENDING');
@@ -707,120 +941,244 @@ export class Stage3GradeEvaluationService {
     return data;
   }
 
+  public static async listSeniorLaneGrants() {
+    const { data, error } = await supabase
+      .from('senior_lane')
+      .select('*, explorer_profiles(username, display_name, pioneer_grade)')
+      .order('granted_at', { ascending: false });
+    if (error) throw new Error(error.message);
+    return {
+      grants: data || [],
+      count: (data || []).length,
+      maxLifetimeGrants: SENIOR_LANE_RULES.maxLifetimeGrants,
+    };
+  }
+
+  public static async listWarningEmailAlerts() {
+    const { data, error } = await supabase
+      .from('explorer_grade_state')
+      .select('*, explorer_profiles(username, display_name, pioneer_grade)')
+      .eq('email_retry_needed', true)
+      .order('updated_at', { ascending: false });
+    if (error) throw new Error(error.message);
+    return data || [];
+  }
+
   public static async listPendingQueue() {
     const { data, error } = await supabase
       .from('grade_review_queue')
       .select(`
         id, explorer_id, review_type, current_grade, target_grade, status,
         metrics_snapshot, sample_signatures, created_at,
-        explorer_profiles (username, display_name, domain_id, domains(name))
+        explorer_profiles (username, display_name, domain_id, created_at, domains(name))
       `)
       .eq('status', 'PENDING')
-      .order('created_at', { ascending: true });
+      .order('created_at', { ascending: true })
+      .order('id', { ascending: true });
 
     if (error) throw new Error(error.message);
     return data || [];
   }
 
+  /**
+   * D2: Approve/reject strictly by grade_review_queue.id (never falls back to explorer_id).
+   * Approval re-checks live status & qualification and runs atomically inside approve_grade_review_tx RPC.
+   */
   public static async decideQueueItem(
-    queueOrExplorerId: string,
+    queueId: string,
     decision: 'APPROVE' | 'REJECT',
     adminUserId: string,
     reason?: string,
     now: Date = new Date()
   ) {
-    let { data: item } = await supabase
+    if (!queueId || !UUID_REGEX.test(queueId)) {
+      throw new GradeApprovalError(404, 'QUEUE_ITEM_NOT_FOUND', 'Pending grade review item not found');
+    }
+
+    const { data: item, error: qErr } = await supabase
       .from('grade_review_queue')
       .select('*')
-      .eq('id', queueOrExplorerId)
+      .eq('id', queueId)
       .eq('status', 'PENDING')
       .maybeSingle();
 
-    if (!item) {
-      const byExp = await supabase
-        .from('grade_review_queue')
-        .select('*')
-        .eq('explorer_id', queueOrExplorerId)
-        .eq('status', 'PENDING')
-        .order('created_at', { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      item = byExp.data;
+    if (qErr) {
+      throw new GradeApprovalError(500, 'DB_ERROR', qErr.message);
     }
-
     if (!item) {
-      throw new Error('Pending grade review item not found');
+      throw new GradeApprovalError(404, 'QUEUE_ITEM_NOT_FOUND', 'Pending grade review item not found');
     }
-
-    const newStatus = decision === 'APPROVE' ? 'APPROVED' : 'REJECTED';
-    const { error: updErr } = await supabase
-      .from('grade_review_queue')
-      .update({
-        status: newStatus,
-        decided_by: adminUserId,
-        decided_at: now.toISOString(),
-        decision_reason: reason || null,
-      })
-      .eq('id', item.id)
-      .eq('status', 'PENDING');
-
-    if (updErr) throw new Error(updErr.message);
 
     if (decision === 'REJECT') {
+      const cleanReason = (reason || '').trim();
+      if (!cleanReason) {
+        throw new GradeApprovalError(400, 'REJECT_REASON_REQUIRED', 'A rejection reason is required');
+      }
+      const { error: updErr, data: updRow } = await supabase
+        .from('grade_review_queue')
+        .update({
+          status: 'REJECTED',
+          decided_by: adminUserId,
+          decided_at: now.toISOString(),
+          decision_reason: cleanReason,
+        })
+        .eq('id', queueId)
+        .eq('status', 'PENDING')
+        .select('id')
+        .maybeSingle();
+
+      if (updErr) throw new GradeApprovalError(500, 'DB_ERROR', updErr.message);
+      if (!updRow) throw new GradeApprovalError(409, 'ALREADY_DECIDED', 'Grade review item was already decided');
       return { success: true, decision: 'REJECTED', queueId: item.id, newGrade: item.current_grade };
+    }
+
+    // Re-verify live eligibility before calling the single-transaction approval RPC
+    const { data: expRow, error: expErr } = await supabase
+      .from('explorer_profiles')
+      .select('id, user_id, pioneer_grade, linkedin_verified, created_at')
+      .eq('id', item.explorer_id)
+      .maybeSingle();
+
+    if (expErr || !expRow) {
+      throw new GradeApprovalError(404, 'EXPLORER_NOT_FOUND', 'Explorer profile not found');
+    }
+    if (expRow.pioneer_grade === 'SUSPENDED' || expRow.pioneer_grade === 'DELETED') {
+      throw new GradeApprovalError(409, 'ACCOUNT_INACTIVE', `Cannot approve while account is ${expRow.pioneer_grade}`);
+    }
+    if (expRow.pioneer_grade !== item.current_grade) {
+      throw new GradeApprovalError(
+        409,
+        'GRADE_MISMATCH',
+        `Current grade changed from ${item.current_grade} to ${expRow.pioneer_grade}`
+      );
+    }
+
+    const countingEval = await GradeCountingService.loadAndEvaluateFromDb(now);
+    const counts = countingEval.byExplorer.get(expRow.id) || {
+      explorerId: expRow.id,
+      publicTapsCount: 0,
+      countedSignatures: 0,
+      countedHuddles: 0,
+      countedPaidHuddles: 0,
+      rating: 3.5,
+      ratingCount: 0,
+      ratingSum: 0,
+      helpedRatioPassed: false,
+      recent7dOldSampleCount: 0,
+      recent7dOldHelpedCount: 0,
+      recentReviewsCount: 0,
+    };
+
+    if (item.review_type === 'DEMOTION') {
+      const line = GRADE_LADDER[expRow.pioneer_grade as ExplorerGrade]?.demotionLine;
+      const ratingsNewest30 = deduplicateRatingsForDemotion(
+        countingEval.evaluatedRatingsByExplorer.get(expRow.id) || []
+      );
+      const lowFounders = new Set(
+        ratingsNewest30
+          .filter((r) => r.rating <= GRADE_ANTI_CHEAT_RULES.demotionLowRatingThreshold)
+          .map((r) => r.fCluster)
+      );
+      const stillDemoteEligible =
+        line !== null &&
+        line !== undefined &&
+        counts.ratingCount >= GRADE_ANTI_CHEAT_RULES.demotionMinRealRatings &&
+        lowFounders.size >= GRADE_ANTI_CHEAT_RULES.demotionMinLowRatingFounders &&
+        counts.rating < line;
+      if (!stillDemoteEligible) {
+        throw new GradeApprovalError(409, 'NO_LONGER_QUALIFIES', 'Explorer rating recovered; demotion no longer applies');
+      }
+    } else {
+      const [{ data: pendingThreat }, { data: gs }, { data: sl }, { count: appFoundersCount }, streakSummary] =
+        await Promise.all([
+          supabase
+            .from('rating_threat_reports')
+            .select('id')
+            .eq('explorer_id', expRow.id)
+            .eq('status', 'PENDING')
+            .limit(1)
+            .maybeSingle(),
+          supabase.from('explorer_grade_state').select('*').eq('explorer_id', expRow.id).maybeSingle(),
+          supabase.from('senior_lane').select('*').eq('explorer_id', expRow.id).is('used_at', null).maybeSingle(),
+          supabase.from('founder_trust').select('founder_id', { count: 'exact', head: true }).eq('status', 'APPROVED'),
+          StreakService.getExplorerStreakSummary(expRow.id, now),
+        ]);
+
+      if (pendingThreat) {
+        throw new GradeApprovalError(409, 'PENDING_THREAT_REPORT', 'Cannot approve promotion while a threat report is pending');
+      }
+
+      const eligible = this.computeEligiblePromotion({
+        exp: {
+          explorerId: expRow.id,
+          userId: expRow.user_id,
+          currentGrade: expRow.pioneer_grade,
+          createdAt: new Date(expRow.created_at),
+          linkedinVerified: Boolean(expRow.linkedin_verified),
+        },
+        counts,
+        ratingsNewest30: deduplicateRatingsForDemotion(
+          countingEval.evaluatedRatingsByExplorer.get(expRow.id) || []
+        ),
+        streak: streakSummary,
+        sl: sl || undefined,
+        state: gs || {
+          explorer_id: expRow.id,
+          warning_started_at: null,
+          day1_warned_at: null,
+          day7_warned_at: null,
+          day14_queued_at: null,
+          paid_blocked: false,
+          last_demoted_at: null,
+          demoted_from_grade: null,
+          warning_recovered_at: null,
+        },
+        approvedFoundersCount: appFoundersCount || 0,
+        hasPendingThreat: false,
+        now,
+      });
+
+      if (
+        !eligible ||
+        eligible.reviewType !== item.review_type ||
+        eligible.targetGrade !== item.target_grade
+      ) {
+        throw new GradeApprovalError(409, 'NO_LONGER_QUALIFIES', 'Explorer no longer qualifies for this grade change');
+      }
     }
 
     const target = item.target_grade as ExplorerGrade;
     const bar = GRADE_LADDER[target];
     const maxPrice = Number(bar.maxPricePaise);
     const minPrice = maxPrice > 0 ? 19900 : 0;
+    const histReason =
+      item.review_type === 'DEMOTION'
+        ? `ADMIN_DEMOTION: ${reason || 'Rating below demotion line for 14 days'}`
+        : item.review_type === 'SENIOR_LANE_PROMOTION'
+          ? `ADMIN_SENIOR_LANE_APPROVAL: ${reason || 'Senior lane criteria met'}`
+          : `ADMIN_PROMOTION: ${reason || 'All grade bars met'}`;
 
-    await supabase
-      .from('explorer_profiles')
-      .update({
-        pioneer_grade: target,
-        fee_min_paise: minPrice,
-        fee_max_paise: maxPrice,
-      })
-      .eq('id', item.explorer_id);
-
-    await supabase.from('pioneer_grade_history').insert({
-      explorer_id: item.explorer_id,
-      previous_grade: item.current_grade,
-      new_grade: target,
-      reason:
-        item.review_type === 'DEMOTION'
-          ? `ADMIN_DEMOTION: ${reason || 'Rating below demotion line for 14 days'}`
-          : item.review_type === 'SENIOR_LANE_PROMOTION'
-            ? `ADMIN_SENIOR_LANE_APPROVAL: ${reason || 'Senior lane criteria met'}`
-            : `ADMIN_PROMOTION: ${reason || 'All grade bars met'}`,
+    const { data: txData, error: txErr } = await supabase.rpc('approve_grade_review_tx', {
+      p_queue_id: item.id,
+      p_admin_id: adminUserId,
+      p_reason: reason || null,
+      p_now: now.toISOString(),
+      p_fee_min: minPrice,
+      p_fee_max: maxPrice,
+      p_hist_reason: histReason,
     });
 
-    if (item.review_type === 'SENIOR_LANE_PROMOTION') {
-      await supabase
-        .from('senior_lane')
-        .update({ used_at: now.toISOString() })
-        .eq('explorer_id', item.explorer_id)
-        .is('used_at', null);
-    }
-
-    if (item.review_type === 'DEMOTION') {
-      await supabase
-        .from('explorer_grade_state')
-        .upsert(
-          {
-            explorer_id: item.explorer_id,
-            warning_started_at: null,
-            day1_warned_at: null,
-            day7_warned_at: null,
-            day14_queued_at: null,
-            paid_blocked: false,
-            last_demoted_at: now.toISOString(),
-            demoted_from_grade: item.current_grade,
-            updated_at: now.toISOString(),
-          },
-          { onConflict: 'explorer_id' }
-        );
+    if (txErr) {
+      const msg = txErr.message || 'Transactional grade approval failed';
+      if (
+        /ALREADY_DECIDED|ACCOUNT_INACTIVE|GRADE_MISMATCH|PENDING_THREAT_REPORT|SENIOR_LANE_UNAVAILABLE/.test(msg)
+      ) {
+        throw new GradeApprovalError(409, msg.split(':')[0], msg);
+      }
+      if (/QUEUE_ITEM_NOT_FOUND|EXPLORER_NOT_FOUND/.test(msg)) {
+        throw new GradeApprovalError(404, msg.split(':')[0], msg);
+      }
+      throw new GradeApprovalError(500, 'TX_FAILED', msg);
     }
 
     return {
@@ -829,6 +1187,7 @@ export class Stage3GradeEvaluationService {
       queueId: item.id,
       previousGrade: item.current_grade,
       newGrade: target,
+      ...(typeof txData === 'object' && txData ? txData : {}),
     };
   }
 
@@ -846,20 +1205,23 @@ export class Stage3GradeEvaluationService {
     if (params.sourceType === 'INTERACTION') {
       const { data: it } = await supabase
         .from('interactions')
-        .select('id, explorer_id')
+        .select('id, explorer_id, founder_rating')
         .eq('id', params.sourceId)
         .maybeSingle();
       if (!it || it.explorer_id !== params.explorerId) {
         throw new Error('Rating interaction not found for this Explorer');
       }
+      if (it.founder_rating === null || it.founder_rating === undefined) {
+        throw new Error('Cannot report threat: no rating exists on this interaction yet');
+      }
     } else {
       const { data: hr } = await supabase
         .from('huddle_ratings')
-        .select('huddle_id, explorer_id')
+        .select('huddle_id, explorer_id, rating')
         .eq('huddle_id', params.sourceId)
         .maybeSingle();
-      if (!hr || hr.explorer_id !== params.explorerId) {
-        throw new Error('Huddle rating not found for this Explorer');
+      if (!hr || hr.explorer_id !== params.explorerId || hr.rating === null || hr.rating === undefined) {
+        throw new Error('Cannot report threat: no rating exists for this Huddle yet');
       }
     }
 

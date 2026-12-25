@@ -123,9 +123,17 @@ export function initV19BackgroundJobs(): Map<string, ScheduledTask> {
 
   for (const job of V19_JOB_DEFINITIONS) {
     if (cron.validate(job.schedule)) {
-      const task = cron.schedule(job.schedule, async () => {
-        await executeJob(job.name);
-      });
+      const options =
+        job.name === 'PioneerGradeEvaluationJob'
+          ? { timezone: 'Asia/Kolkata' }
+          : undefined;
+      const task = cron.schedule(
+        job.schedule,
+        async () => {
+          await executeJob(job.name);
+        },
+        options
+      );
       scheduledTasks.set(job.name, task);
       console.log(`[JOBS] Registered ${job.name} with schedule: '${job.schedule}'`);
     } else {

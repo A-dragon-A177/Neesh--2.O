@@ -35,7 +35,9 @@ export type NotificationType =
   | 'HUDDLE_PAID_OUT'
   | 'HUDDLE_REFUNDED'
   | 'HUDDLE_DISPUTE_RESOLVED'
-  | 'SHOWCASE_CONSENT_REQUEST';
+  | 'SHOWCASE_CONSENT_REQUEST'
+  | 'DEMOTION_WARNING_DAY1'
+  | 'DEMOTION_WARNING_DAY7';
 
 export interface SendNotificationParams {
   type: NotificationType;
@@ -104,6 +106,11 @@ export class NotificationService {
         subject: payload.subject,
         html: payload.html,
       });
+
+      if ((result as any)?.error) {
+        console.error(`[NotificationService] Resend rejected email (${params.type}):`, (result as any).error);
+        return { success: false };
+      }
 
       return { success: true, id: result.data?.id };
     } catch (err: any) {
@@ -290,6 +297,28 @@ export class NotificationService {
             <h2>Huddle Chat Open</h2>
             <p>Both participants can now message in the Huddle room.</p>
             <p><a href="https://neesh.ai/huddles/${data.huddleId || ''}">Open Huddle Chat →</a></p>
+          `,
+        };
+      }
+
+      case 'DEMOTION_WARNING_DAY1':
+      case 'DEMOTION_WARNING_DAY7': {
+        const isDay7 = type === 'DEMOTION_WARNING_DAY7';
+        const grade = data.grade || 'SEED';
+        const currentRating = Number(data.rating ?? 0).toFixed(2);
+        const neededRating = Number(data.demotionLine ?? 0).toFixed(2);
+        const reviewDate = data.demotionReviewDate || 'in 14 days';
+        return {
+          subject: isDay7
+            ? `Day 7 final reminder: ${grade} rating check on ${reviewDate}`
+            : `Action needed: your ${grade} rating is below ${neededRating}`,
+          html: `
+            <h2>${isDay7 ? 'Day 7 Rating Warning (Final Reminder)' : 'Day 1 Rating Warning'}</h2>
+            <p>Your current rating is <strong>${currentRating}</strong>. To stay at <strong>${grade}</strong>, your rating needs to be at least <strong>${neededRating}</strong>.</p>
+            <p><strong>New paid Huddles are paused</strong> while this warning is active (free Huddles and existing Huddles continue as normal).</p>
+            <p>Demotion review date: <strong>${reviewDate}</strong>.</p>
+            <p><strong>How to recover:</strong> Give clear, tailored feedback on Sparks and free Huddles to raise your rating back to ${neededRating} or higher before the review date.</p>
+            <p><a href="https://neesh.ai/dashboard/explorer">Open Explorer Dashboard →</a></p>
           `,
         };
       }

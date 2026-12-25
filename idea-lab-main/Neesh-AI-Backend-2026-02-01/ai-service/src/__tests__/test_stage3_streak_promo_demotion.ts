@@ -72,14 +72,15 @@ async function run() {
     });
     assert.strictEqual(rWithHoliday.currentStreak, 7, 'Holiday pause avoids miss and resumes cleanly at 7');
 
+    const fixedNow = new Date('2026-11-01T12:00:00+05:30');
     // Reject holiday > 10 weekdays
     assert.throws(
-      () => StreakService.validateHolidayPause({ startDay: '2026-11-02', endDay: '2026-11-16', existingPausesInYear: 0 }),
+      () => StreakService.validateHolidayPause({ startDay: '2026-11-02', endDay: '2026-11-16', existingPausesInYear: 0, now: fixedNow }),
       /10 weekdays/i
     );
     // Reject 3rd pause in same year
     assert.throws(
-      () => StreakService.validateHolidayPause({ startDay: '2026-12-01', endDay: '2026-12-02', existingPausesInYear: 2 }),
+      () => StreakService.validateHolidayPause({ startDay: '2026-12-01', endDay: '2026-12-02', existingPausesInYear: 2, now: fixedNow }),
       /2 holiday pauses/i
     );
   });

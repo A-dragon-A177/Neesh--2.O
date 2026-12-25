@@ -66,10 +66,19 @@ export interface ExplorerCountResult {
   recentReviewsCount: number;
 }
 
+export interface EvaluatedRatingEntry {
+  fCluster: string;
+  founderId: string;
+  rating: number;
+  createdAt: Date;
+}
+
 export interface GradeCountingEvaluation {
   trustedClusters: Set<string>;
   trustedFounders: Set<string>;
   byExplorer: Map<string, ExplorerCountResult>;
+  countedTapsByExplorer: Map<string, CountingHelpedTapInput[]>;
+  evaluatedRatingsByExplorer: Map<string, EvaluatedRatingEntry[]>;
 }
 
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
@@ -388,9 +397,11 @@ export class GradeCountingService {
     }
 
     // Spillover: max 3 per Explorer per IST day
+    const countedTapsByExplorer = new Map<string, CountingHelpedTapInput[]>();
     for (const [explorerId, tapsList] of explorerEligibleTaps.entries()) {
       const daySlots = new Map<string, number>();
       let counted = 0;
+      const keptTaps: CountingHelpedTapInput[] = [];
       for (const tap of tapsList) {
         let dayKey = toIstDayKey(tap.createdAt);
         while ((daySlots.get(dayKey) || 0) >= GRADE_ANTI_CHEAT_RULES.explorerMaxSignaturesPerDay) {
@@ -399,9 +410,11 @@ export class GradeCountingService {
         daySlots.set(dayKey, (daySlots.get(dayKey) || 0) + 1);
         if (dayKey <= todayIst) {
           counted += 1;
+          keptTaps.push(tap);
         }
       }
       ensureExplorerResult(explorerId).countedSignatures = counted;
+      countedTapsByExplorer.set(explorerId, keptTaps);
     }
 
     // 6. Huddles counting (Item 12 + B1, B5)
@@ -465,6 +478,7 @@ export class GradeCountingService {
       ...completedHuddlesByExplorer.keys(),
     ]);
 
+    const evaluatedRatingsByExplorer = new Map<string, EvaluatedRatingEntry[]>();
     const sevenDaysMs = GRADE_ANTI_CHEAT_RULES.recentReviewsHelpedMinAgeDays * DAY_MS;
 
     for (const explorerId of allExplorerIds) {
@@ -480,7 +494,7 @@ export class GradeCountingService {
       res.recent7dOldHelpedCount = helpedAgedCount;
       res.helpedRatioPassed = agedReviews.length === 0 || helpedAgedCount * 5 >= agedReviews.length;
 
-      const combinedRated: Array<{ fCluster: string; rating: number; ts: number }> = [];
+      const combinedRated: Array<{ fCluster: string; founderId: string; rating: number; ts: number }> = [];
       for (const it of validSparkReviews) {
         if (it.rating === null || it.rating === undefined) continue;
         if (excludedRatingKeys.has(`INTERACTION:${it.id}`)) continue;
@@ -489,7 +503,7 @@ export class GradeCountingService {
         if (!Number.isFinite(rNum) || rNum < 1 || rNum > 5) continue;
         const fCluster = uf.find(it.founderId);
         if (!trustedClusters.has(fCluster)) continue;
-        combinedRated.push({ fCluster, rating: rNum, ts: new Date(it.createdAt).getTime() });
+        combinedRated.push({ fCluster, founderId: it.founderId, rating: rNum, ts: new Date(it.createdAt).getTime() });
       }
       for (const h of completedHuddlesByExplorer.get(explorerId) || []) {
         if (h.reviewRating === null || h.reviewRating === undefined) continue;
@@ -499,20 +513,30 @@ export class GradeCountingService {
         if (!Number.isFinite(rNum) || rNum < 1 || rNum > 5) continue;
         const fCluster = uf.find(h.founderId);
         if (!trustedClusters.has(fCluster)) continue;
-        combinedRated.push({ fCluster, rating: rNum, ts: new Date(h.completedAt || h.createdAt).getTime() });
+        combinedRated.push({ fCluster, founderId: h.founderId, rating: rNum, ts: new Date(h.completedAt || h.createdAt).getTime() });
       }
 
-      const latestByCluster = new Map<string, { rating: number; ts: number }>();
+      const latestByCluster = new Map<string, { fCluster: string; founderId: string; rating: number; ts: number }>();
       for (const entry of combinedRated) {
         const prev = latestByCluster.get(entry.fCluster);
         if (!prev || entry.ts >= prev.ts) {
-          latestByCluster.set(entry.fCluster, { rating: entry.rating, ts: entry.ts });
+          latestByCluster.set(entry.fCluster, entry);
         }
       }
 
       const newest30 = Array.from(latestByCluster.values())
         .sort((a, b) => b.ts - a.ts)
         .slice(0, GRADE_ANTI_CHEAT_RULES.ratingWindowSize);
+
+      evaluatedRatingsByExplorer.set(
+        explorerId,
+        newest30.map((r) => ({
+          fCluster: r.fCluster,
+          founderId: r.founderId,
+          rating: r.rating,
+          createdAt: new Date(r.ts),
+        }))
+      );
 
       const sum = newest30.reduce((acc, item) => acc + item.rating, 0);
       const count = newest30.length;
@@ -526,7 +550,13 @@ export class GradeCountingService {
       res.rating = cut;
     }
 
-    return { trustedClusters, trustedFounders, byExplorer };
+    return {
+      trustedClusters,
+      trustedFounders,
+      byExplorer,
+      countedTapsByExplorer,
+      evaluatedRatingsByExplorer,
+    };
   }
 
   /**

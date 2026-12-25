@@ -691,8 +691,12 @@ app.post('/api/admin/founder-trust/:founderId/decision', requireAdminAuth, requi
   HuddleAdminController.decideFounderTrust(req, res));
 
 // ── Stage 3: Senior Lane & Threat Decisions (Admin Only) ──────────────
+app.get('/api/admin/senior-lane', requireAdminAuth, requireRole('ADMIN'), (req, res) =>
+  HuddleAdminController.listSeniorLane(req, res));
 app.post('/api/admin/senior-lane/:explorerId', requireAdminAuth, requireRole('ADMIN'), (req, res) =>
   HuddleAdminController.grantSeniorLane(req, res));
+app.get('/api/admin/warning-alerts', requireAdminAuth, requireRole('ADMIN'), (req, res) =>
+  HuddleAdminController.listWarningAlerts(req, res));
 app.get('/api/admin/threats', requireAdminAuth, requireRole('ADMIN'), (req, res) =>
   HuddleAdminController.listPendingThreats(req, res));
 app.post('/api/admin/threats/:reportId/decide', requireAdminAuth, requireRole('ADMIN'), (req, res) =>

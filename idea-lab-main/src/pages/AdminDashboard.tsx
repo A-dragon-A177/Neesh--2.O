@@ -15,7 +15,15 @@ import {
   getAdminGradeReviews,
   approveGradeReview,
   rejectGradeReview,
+  getAdminWarningAlerts,
+  getAdminSeniorLane,
+  grantAdminSeniorLane,
+  getAdminThreats,
+  decideAdminThreat,
   type GradeReviewDTO,
+  type AdminWarningAlertDTO,
+  type SeniorLaneGrantDTO,
+  type RatingThreatReportDTO,
 } from "@/lib/adminApi";
 import { isHuddlesEnabled } from "@/lib/featureFlags";
 import { AdminHuddlesTabs } from "@/components/huddles/AdminHuddlesTabs";
@@ -71,6 +79,8 @@ type Tab =
   | "coupons"
   | "founder-trust"
   | "grade-reviews"
+  | "senior-lane"
+  | "threat-reports"
   | "huddle-disputes"
   | "huddle-roles"
   | "huddle-flags";
@@ -104,10 +114,25 @@ const AdminDashboard = () => {
   const [creatingCoupon, setCreatingCoupon] = useState(false);
   const [expandedUserId, setExpandedUserId] = useState<string | null>(null);
 
-  // Grade reviews
+  // Grade reviews, Senior Lane & Threats
   const [gradeReviews, setGradeReviews] = useState<GradeReviewDTO[]>([]);
+  const [warningAlerts, setWarningAlerts] = useState<AdminWarningAlertDTO[]>([]);
+  const [rejectReasons, setRejectReasons] = useState<Record<string, string>>({});
   const [approvingId, setApprovingId] = useState<string | null>(null);
   const [rejectingId, setRejectingId] = useState<string | null>(null);
+
+  const [seniorGrants, setSeniorGrants] = useState<SeniorLaneGrantDTO[]>([]);
+  const [seniorGrantCap, setSeniorGrantCap] = useState({ count: 0, maxLifetimeGrants: 15 });
+  const [slExplorerId, setSlExplorerId] = useState("");
+  const [slRole, setSlRole] = useState("");
+  const [slCompany, setSlCompany] = useState("");
+  const [slLinkedinChecked, setSlLinkedinChecked] = useState(false);
+  const [slWorkEmailChecked, setSlWorkEmailChecked] = useState(false);
+  const [grantingSl, setGrantingSl] = useState(false);
+
+  const [threats, setThreats] = useState<RatingThreatReportDTO[]>([]);
+  const [threatNotes, setThreatNotes] = useState<Record<string, string>>({});
+  const [decidingThreatId, setDecidingThreatId] = useState<string | null>(null);
 
   // Auth guard
   useEffect(() => {
@@ -142,17 +167,41 @@ const AdminDashboard = () => {
 
   const loadGradeReviews = async () => {
     try {
-      const reviews = await getAdminGradeReviews();
+      const [reviews, alertsRes] = await Promise.all([
+        getAdminGradeReviews(),
+        getAdminWarningAlerts().catch(() => ({ alerts: [] })),
+      ]);
       setGradeReviews(reviews);
+      setWarningAlerts(alertsRes.alerts || []);
     } catch {
       toast.error("Failed to load grade reviews");
     }
   };
 
-  useEffect(() => {
-    if (isAdmin && activeTab === "grade-reviews") {
-      loadGradeReviews();
+  const loadSeniorLane = async () => {
+    try {
+      const res = await getAdminSeniorLane();
+      setSeniorGrants(res.grants || []);
+      setSeniorGrantCap({ count: res.count || 0, maxLifetimeGrants: res.maxLifetimeGrants || 15 });
+    } catch {
+      toast.error("Failed to load Senior Lane grants");
     }
+  };
+
+  const loadThreats = async () => {
+    try {
+      const res = await getAdminThreats();
+      setThreats(res.threats || []);
+    } catch {
+      toast.error("Failed to load threat reports");
+    }
+  };
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    if (activeTab === "grade-reviews") loadGradeReviews();
+    if (activeTab === "senior-lane") loadSeniorLane();
+    if (activeTab === "threat-reports") loadThreats();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAdmin, activeTab]);
 
@@ -232,29 +281,83 @@ const AdminDashboard = () => {
     }
   };
 
-  const handleApproveGrade = async (explorerId: string) => {
-    setApprovingId(explorerId);
+  const handleApproveGrade = async (queueId: string, reviewType: string) => {
+    setApprovingId(queueId);
     try {
-      const result = await approveGradeReview(explorerId);
-      toast.success(`Promoted to ${result.newGrade}!`);
-      setGradeReviews((prev) => prev.filter((r) => r.id !== explorerId));
+      const result = await approveGradeReview(queueId);
+      toast.success(
+        reviewType === "DEMOTION"
+          ? `Demoted to ${result.newGrade}`
+          : `Approved transition to ${result.newGrade}!`
+      );
+      setGradeReviews((prev) => prev.filter((r) => r.id !== queueId));
     } catch (err: any) {
-      toast.error(err.message || "Failed to approve grade");
+      toast.error(err.message || "Failed to approve grade decision");
     } finally {
       setApprovingId(null);
     }
   };
 
-  const handleRejectGrade = async (explorerId: string) => {
-    setRejectingId(explorerId);
+  const handleRejectGrade = async (queueId: string) => {
+    const reason = (rejectReasons[queueId] || "").trim();
+    if (!reason) {
+      toast.error("Please enter a rejection reason");
+      return;
+    }
+    setRejectingId(queueId);
     try {
-      await rejectGradeReview(explorerId);
-      toast.success("Grade review deferred");
-      setGradeReviews((prev) => prev.filter((r) => r.id !== explorerId));
+      await rejectGradeReview(queueId, reason);
+      toast.success("Grade review rejected (14-day cooldown applied)");
+      setGradeReviews((prev) => prev.filter((r) => r.id !== queueId));
     } catch (err: any) {
-      toast.error(err.message || "Failed to reject grade");
+      toast.error(err.message || "Failed to reject grade review");
     } finally {
       setRejectingId(null);
+    }
+  };
+
+  const handleGrantSeniorLane = async () => {
+    if (!slExplorerId.trim() || !slRole.trim() || !slCompany.trim()) {
+      toast.error("Explorer ID, role, and company are required");
+      return;
+    }
+    if (!slLinkedinChecked || !slWorkEmailChecked) {
+      toast.error("Both LinkedIn and work email checks must be confirmed");
+      return;
+    }
+    setGrantingSl(true);
+    try {
+      const nowIso = new Date().toISOString();
+      await grantAdminSeniorLane(slExplorerId.trim(), {
+        role: slRole.trim(),
+        company: slCompany.trim(),
+        linkedinCheckedAt: nowIso,
+        workEmailCheckedAt: nowIso,
+      });
+      toast.success("Senior Lane granted");
+      setSlExplorerId("");
+      setSlRole("");
+      setSlCompany("");
+      setSlLinkedinChecked(false);
+      setSlWorkEmailChecked(false);
+      await loadSeniorLane();
+    } catch (err: any) {
+      toast.error(err.message || "Failed granting Senior Lane");
+    } finally {
+      setGrantingSl(false);
+    }
+  };
+
+  const handleDecideThreat = async (reportId: string, decision: "UPHELD" | "DISMISSED") => {
+    setDecidingThreatId(reportId);
+    try {
+      await decideAdminThreat(reportId, decision, threatNotes[reportId] || "");
+      toast.success(decision === "UPHELD" ? "Threat upheld (rating stays excluded)" : "Threat dismissed (rating restored)");
+      setThreats((prev) => prev.filter((t) => t.id !== reportId));
+    } catch (err: any) {
+      toast.error(err.message || "Failed deciding threat report");
+    } finally {
+      setDecidingThreatId(null);
     }
   };
 
@@ -648,6 +751,17 @@ const AdminDashboard = () => {
               {gradeReviews.length > 0 && (
                 <span style={{ background: 'rgba(251,191,36,0.15)', color: '#fbbf24', border: '1px solid rgba(251,191,36,0.3)', borderRadius: '12px', padding: '1px 7px', fontSize: '11px', fontWeight: 700 }}>
                   {gradeReviews.length}
+                </span>
+              )}
+            </button>
+            <button className={`tab-btn ${activeTab === "senior-lane" ? "active" : ""}`} onClick={() => setActiveTab("senior-lane")}>
+              <Briefcase className="w-4 h-4" /> Senior Lane
+            </button>
+            <button className={`tab-btn ${activeTab === "threat-reports" ? "active" : ""}`} onClick={() => setActiveTab("threat-reports")}>
+              <ShieldCheck className="w-4 h-4" /> Threat Reports
+              {threats.length > 0 && (
+                <span style={{ background: 'rgba(239,68,68,0.15)', color: '#f87171', border: '1px solid rgba(239,68,68,0.3)', borderRadius: '12px', padding: '1px 7px', fontSize: '11px', fontWeight: 700 }}>
+                  {threats.length}
                 </span>
               )}
             </button>
@@ -1077,74 +1191,253 @@ const AdminDashboard = () => {
                 )}
               {/* ═══ Grade Reviews Tab ═══ */}
               {activeTab === "grade-reviews" && (
-                <div className="animate-fade-in-up" style={{ animationDelay: '0.3s' }}>
+                <div className="animate-fade-in-up space-y-5" style={{ animationDelay: '0.3s' }}>
+                  {warningAlerts.length > 0 && (
+                    <div className="glass-card p-4" style={{ borderColor: 'rgba(239,68,68,0.45)', background: 'rgba(239,68,68,0.08)' }}>
+                      <h4 className="text-red-300 font-semibold text-xs uppercase tracking-wider mb-2">
+                        Warning Email Delivery Alerts ({warningAlerts.length})
+                      </h4>
+                      <ul className="space-y-1 text-xs text-red-200">
+                        {warningAlerts.map((a) => (
+                          <li key={a.explorer_id}>
+                            @{a.explorer_profiles?.username || a.explorer_id} ({a.explorer_profiles?.pioneer_grade || 'Explorer'}): {a.last_email_error || 'Retry pending'}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
                   {gradeReviews.length === 0 ? (
                     <div className="text-center py-16 text-gray-500">No pioneers pending grade review.</div>
                   ) : (
                     <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-                      {gradeReviews.map((review) => (
-                        <div key={review.id} className="glass-card p-5 relative">
+                      {gradeReviews.map((review) => {
+                        const isDemotion = review.review_type === "DEMOTION";
+                        const typeLabel =
+                          isDemotion
+                            ? "DEMOTION"
+                            : review.review_type === "SENIOR_LANE_PROMOTION"
+                              ? "Senior Lane Promotion"
+                              : "Promotion";
+                        const badgeColors = isDemotion
+                          ? { bg: "rgba(239,68,68,0.16)", color: "#f87171", border: "1px solid rgba(239,68,68,0.45)" }
+                          : review.review_type === "SENIOR_LANE_PROMOTION"
+                            ? { bg: "rgba(168,85,247,0.16)", color: "#c084fc", border: "1px solid rgba(168,85,247,0.4)" }
+                            : { bg: "rgba(251,191,36,0.12)", color: "#fbbf24", border: "1px solid rgba(251,191,36,0.35)" };
+
+                        return (
                           <div
-                            className="absolute top-3 right-3 flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider"
-                            style={{ background: 'rgba(251,191,36,0.1)', color: '#fbbf24', border: '1px solid rgba(251,191,36,0.3)' }}
+                            key={review.id}
+                            className="glass-card p-5 relative"
+                            style={isDemotion ? { borderColor: "rgba(239,68,68,0.5)", background: "rgba(127,29,29,0.14)" } : undefined}
                           >
-                            <Award className="w-3 h-3" /> {review.current_grade} → {review.next_grade}
+                            <div className="flex items-center justify-between gap-2 mb-3">
+                              <span
+                                className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider"
+                                style={{ background: badgeColors.bg, color: badgeColors.color, border: badgeColors.border }}
+                              >
+                                {typeLabel}
+                              </span>
+                              <span
+                                className="flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider"
+                                style={{ background: "rgba(255,255,255,0.06)", color: isDemotion ? "#fca5a5" : "#e2e8f0" }}
+                              >
+                                <Award className="w-3 h-3" /> {review.current_grade} → {review.next_grade}
+                              </span>
+                            </div>
+
+                            <div className="mb-4">
+                              <h3 className="text-white font-semibold text-sm">{review.display_name}</h3>
+                              <p className="text-gray-400 text-xs mt-0.5">@{review.username} · {review.domain_name}</p>
+                            </div>
+
+                            <div className="grid grid-cols-5 gap-2 mb-4 text-xs">
+                              <div className="text-center px-1.5 py-1.5 rounded-lg" style={{ background: 'rgba(255,255,255,0.03)' }}>
+                                <span className="block text-gray-500 text-[9px] uppercase tracking-wider mb-0.5">Signatures</span>
+                                <span className="font-bold text-white">{review.counted_signatures ?? review.verified_interaction_count ?? 0}</span>
+                              </div>
+                              <div className="text-center px-1.5 py-1.5 rounded-lg" style={{ background: 'rgba(255,255,255,0.03)' }}>
+                                <span className="block text-gray-500 text-[9px] uppercase tracking-wider mb-0.5">Huddles</span>
+                                <span className="font-bold text-white">{review.counted_huddles ?? 0}</span>
+                              </div>
+                              <div className="text-center px-1.5 py-1.5 rounded-lg" style={{ background: 'rgba(255,255,255,0.03)' }}>
+                                <span className="block text-gray-500 text-[9px] uppercase tracking-wider mb-0.5">Rating</span>
+                                <span className="font-bold text-white">{Number(review.avg_founder_rating ?? 0).toFixed(2)}</span>
+                              </div>
+                              <div className="text-center px-1.5 py-1.5 rounded-lg" style={{ background: 'rgba(255,255,255,0.03)' }}>
+                                <span className="block text-gray-500 text-[9px] uppercase tracking-wider mb-0.5">Days</span>
+                                <span className="font-bold text-white">{review.days_since_joined ?? 0}</span>
+                              </div>
+                              <div className="text-center px-1.5 py-1.5 rounded-lg" style={{ background: 'rgba(255,255,255,0.03)' }}>
+                                <span className="block text-gray-500 text-[9px] uppercase tracking-wider mb-0.5">Streak</span>
+                                <span className="font-bold" style={{ color: '#00ffff' }}>{review.streak ?? 0}</span>
+                              </div>
+                            </div>
+
+                            {Array.isArray(review.sample_signatures) && review.sample_signatures.length > 0 && (
+                              <div className="mb-3 p-2.5 rounded-lg space-y-1.5" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)' }}>
+                                <span className="block text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                                  Sample Counted Signatures ({review.sample_signatures.length})
+                                </span>
+                                {review.sample_signatures.slice(0, 5).map((sig, idx) => (
+                                  <p key={sig.tapId || idx} className="text-xs text-gray-200 leading-snug">
+                                    • &ldquo;{sig.changeNote}&rdquo;
+                                  </p>
+                                ))}
+                              </div>
+                            )}
+
+                            <div className="mb-3">
+                              <input
+                                type="text"
+                                value={rejectReasons[review.id] || ""}
+                                onChange={(e) => setRejectReasons((prev) => ({ ...prev, [review.id]: e.target.value }))}
+                                placeholder="Reason required if rejecting..."
+                                className="w-full rounded-lg px-3 py-1.5 text-xs bg-black/40 border border-white/10 text-white placeholder-gray-500"
+                              />
+                            </div>
+
+                            <div className="flex gap-2 mt-1">
+                              <button
+                                className="btn-neon flex-1 justify-center"
+                                style={{ padding: '8px 12px', fontSize: '13px' }}
+                                onClick={() => handleApproveGrade(review.id, review.review_type)}
+                                disabled={approvingId === review.id || rejectingId === review.id}
+                              >
+                                {approvingId === review.id
+                                  ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  : <CheckCircle2 className="w-3.5 h-3.5" />}
+                                {isDemotion ? "Approve Demotion" : "Approve"}
+                              </button>
+                              <button
+                                className="btn-danger flex-1 justify-center"
+                                style={{ padding: '8px 12px', fontSize: '13px' }}
+                                onClick={() => handleRejectGrade(review.id)}
+                                disabled={approvingId === review.id || rejectingId === review.id}
+                              >
+                                {rejectingId === review.id
+                                  ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  : <XCircle className="w-3.5 h-3.5" />}
+                                Reject
+                              </button>
+                            </div>
                           </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
 
-                          <div className="mb-4 pr-28">
-                            <h3 className="text-white font-semibold text-sm">{review.display_name}</h3>
-                            <p className="text-gray-400 text-xs mt-0.5">@{review.username} · {review.domain_name}</p>
+              {/* ═══ Senior Lane Tab ═══ */}
+              {activeTab === "senior-lane" && (
+                <div className="animate-fade-in-up space-y-6" style={{ animationDelay: '0.3s' }}>
+                  <div className="glass-card p-5 space-y-4">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-white font-semibold text-sm">Grant Senior Lane (Internal Admin Only)</h3>
+                      <span className="text-xs font-bold text-cyan-300">
+                        {seniorGrantCap.count} / {seniorGrantCap.maxLifetimeGrants} grants used
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                      <input
+                        type="text"
+                        placeholder="Explorer Profile UUID"
+                        value={slExplorerId}
+                        onChange={(e) => setSlExplorerId(e.target.value)}
+                        className="rounded-lg px-3 py-2 text-xs bg-black/40 border border-white/10 text-white"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Verified Role Title"
+                        value={slRole}
+                        onChange={(e) => setSlRole(e.target.value)}
+                        className="rounded-lg px-3 py-2 text-xs bg-black/40 border border-white/10 text-white"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Verified Company"
+                        value={slCompany}
+                        onChange={(e) => setSlCompany(e.target.value)}
+                        className="rounded-lg px-3 py-2 text-xs bg-black/40 border border-white/10 text-white"
+                      />
+                    </div>
+                    <div className="flex flex-wrap gap-6 text-xs text-gray-300">
+                      <label className="inline-flex items-center gap-2">
+                        <input type="checkbox" checked={slLinkedinChecked} onChange={(e) => setSlLinkedinChecked(e.target.checked)} />
+                        LinkedIn profile manually verified
+                      </label>
+                      <label className="inline-flex items-center gap-2">
+                        <input type="checkbox" checked={slWorkEmailChecked} onChange={(e) => setSlWorkEmailChecked(e.target.checked)} />
+                        Work email verified
+                      </label>
+                    </div>
+                    <button
+                      className="btn-neon"
+                      style={{ padding: '8px 16px', fontSize: '13px' }}
+                      onClick={handleGrantSeniorLane}
+                      disabled={grantingSl}
+                    >
+                      {grantingSl ? "Granting..." : "Grant Senior Lane"}
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {seniorGrants.map((g) => (
+                      <div key={g.id} className="glass-card p-4 text-xs space-y-1">
+                        <div className="flex justify-between font-semibold text-white">
+                          <span>@{g.explorer_profiles?.username || g.explorer_id}</span>
+                          <span className="text-cyan-300">{g.used_at ? "Used" : "Active"}</span>
+                        </div>
+                        <p className="text-gray-300">{g.role} at {g.company}</p>
+                        <p className="text-gray-500">Current grade: {g.explorer_profiles?.pioneer_grade || "N/A"}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* ═══ Threat Reports Tab ═══ */}
+              {activeTab === "threat-reports" && (
+                <div className="animate-fade-in-up space-y-4" style={{ animationDelay: '0.3s' }}>
+                  {threats.length === 0 ? (
+                    <div className="text-center py-16 text-gray-500">No pending rating threat reports.</div>
+                  ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                      {threats.map((tr) => (
+                        <div key={tr.id} className="glass-card p-5 space-y-3 text-xs">
+                          <div className="flex justify-between items-center">
+                            <span className="font-semibold text-white">
+                              @{tr.explorer_profiles?.username || tr.explorer_id}
+                            </span>
+                            <span className="px-2 py-0.5 rounded bg-red-500/20 text-red-300 font-bold">
+                              {tr.source_type}
+                            </span>
                           </div>
-
-                          <div className="grid grid-cols-3 gap-3 mb-4 text-xs">
-                            <div className="text-center px-2 py-1.5 rounded-lg" style={{ background: 'rgba(255,255,255,0.03)' }}>
-                              <span className="block text-gray-500 text-[10px] uppercase tracking-wider mb-0.5">WAR</span>
-                              <span className="font-bold text-white">{review.war.toFixed(2)}</span>
-                            </div>
-                            <div className="text-center px-2 py-1.5 rounded-lg" style={{ background: 'rgba(255,255,255,0.03)' }}>
-                              <span className="block text-gray-500 text-[10px] uppercase tracking-wider mb-0.5">Interactions</span>
-                              <span className="font-bold text-white">{review.verified_interaction_count}</span>
-                            </div>
-                            <div className="text-center px-2 py-1.5 rounded-lg" style={{ background: 'rgba(255,255,255,0.03)' }}>
-                              <span className="block text-gray-500 text-[10px] uppercase tracking-wider mb-0.5">Points</span>
-                              <span className="font-bold" style={{ color: '#00ffff' }}>{review.pioneer_points}</span>
-                            </div>
-                          </div>
-
-                          {review.spike_flagged && (
-                            <div className="mb-3 px-3 py-2 rounded-lg text-xs" style={{ background: 'rgba(255,100,0,0.08)', border: '1px solid rgba(255,100,0,0.25)', color: '#ff9955' }}>
-                              ⚠️ Rating spike detected — manual review recommended
-                            </div>
-                          )}
-
-                          {review.requires_admin && (
-                            <div className="mb-3 px-3 py-2 rounded-lg text-xs" style={{ background: 'rgba(120,0,255,0.08)', border: '1px solid rgba(120,0,255,0.25)', color: '#a78bfa' }}>
-                              Admin approval required (MASTER → ELITE)
-                            </div>
-                          )}
-
-                          <div className="flex gap-2 mt-1">
-                            <button
-                              className="btn-neon flex-1 justify-center"
-                              style={{ padding: '8px 12px', fontSize: '13px' }}
-                              onClick={() => handleApproveGrade(review.id)}
-                              disabled={approvingId === review.id || rejectingId === review.id}
-                            >
-                              {approvingId === review.id
-                                ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                : <CheckCircle2 className="w-3.5 h-3.5" />}
-                              Approve
-                            </button>
+                          <p className="text-gray-300">Reported reason: {tr.reason}</p>
+                          <input
+                            type="text"
+                            value={threatNotes[tr.id] || ""}
+                            onChange={(e) => setThreatNotes((prev) => ({ ...prev, [tr.id]: e.target.value }))}
+                            placeholder="Optional decision note..."
+                            className="w-full rounded-lg px-3 py-1.5 bg-black/40 border border-white/10 text-white"
+                          />
+                          <div className="flex gap-2">
                             <button
                               className="btn-danger flex-1 justify-center"
-                              style={{ padding: '8px 12px', fontSize: '13px' }}
-                              onClick={() => handleRejectGrade(review.id)}
-                              disabled={approvingId === review.id || rejectingId === review.id}
+                              style={{ padding: '7px 12px', fontSize: '12px' }}
+                              disabled={decidingThreatId === tr.id}
+                              onClick={() => handleDecideThreat(tr.id, "UPHELD")}
                             >
-                              {rejectingId === review.id
-                                ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                : <XCircle className="w-3.5 h-3.5" />}
-                              Defer
+                              Uphold (Keep Excluded)
+                            </button>
+                            <button
+                              className="btn-neon flex-1 justify-center"
+                              style={{ padding: '7px 12px', fontSize: '12px' }}
+                              disabled={decidingThreatId === tr.id}
+                              onClick={() => handleDecideThreat(tr.id, "DISMISSED")}
+                            >
+                              Dismiss (Restore Rating)
                             </button>
                           </div>
                         </div>

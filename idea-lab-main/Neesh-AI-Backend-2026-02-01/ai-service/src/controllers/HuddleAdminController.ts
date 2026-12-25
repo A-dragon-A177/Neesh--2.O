@@ -122,11 +122,29 @@ export class HuddleAdminController {
     }
   }
 
+  public static async listSeniorLane(_req: Request, res: Response): Promise<void> {
+    try {
+      const result = await Stage3GradeEvaluationService.listSeniorLaneGrants();
+      res.status(200).json(result);
+    } catch (err: any) {
+      sendAdminError(err, res, 'listSeniorLane');
+    }
+  }
+
+  public static async listWarningAlerts(_req: Request, res: Response): Promise<void> {
+    try {
+      const alerts = await Stage3GradeEvaluationService.listWarningEmailAlerts();
+      res.status(200).json({ alerts });
+    } catch (err: any) {
+      sendAdminError(err, res, 'listWarningAlerts');
+    }
+  }
+
   public static async listPendingThreats(_req: Request, res: Response): Promise<void> {
     try {
       const { data, error } = await supabase
         .from('rating_threat_reports')
-        .select('*')
+        .select('*, explorer_profiles(username, display_name, pioneer_grade)')
         .eq('status', 'PENDING')
         .order('created_at', { ascending: true });
       if (error) throw new Error(error.message);

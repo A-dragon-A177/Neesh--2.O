@@ -8,7 +8,7 @@ import { supabase } from '../config/supabase';
 import { DomainGatingService } from '../services/DomainGatingService';
 import { ExplorerService, LinkedInRole } from '../services/ExplorerService';
 import { PioneerGradeService } from '../services/PioneerGradeService';
-import { Stage3GradeEvaluationService } from '../services/Stage3GradeEvaluationService';
+import { GradeApprovalError, Stage3GradeEvaluationService } from '../services/Stage3GradeEvaluationService';
 import { DailyQuestionService } from '../services/DailyQuestionService';
 import { StreakService } from '../services/StreakService';
 import { CHARGABLE_GRADES, canCharge } from '../constants/gradeRules';
@@ -877,24 +877,31 @@ export class ExplorerController {
   public static async listGradeReviewCandidates(_req: Request, res: Response): Promise<void> {
     try {
       const queue = await Stage3GradeEvaluationService.listPendingQueue();
-      const mapped = queue.map((q: any) => ({
-        id: q.id,
-        explorer_id: q.explorer_id,
-        username: q.explorer_profiles?.username || 'explorer',
-        display_name: q.explorer_profiles?.display_name || q.explorer_profiles?.username || 'Explorer',
-        review_type: q.review_type,
-        current_grade: q.current_grade,
-        next_grade: q.target_grade,
-        target_grade: q.target_grade,
-        verified_interaction_count: q.metrics_snapshot?.countedSignatures ?? 0,
-        counted_huddles: q.metrics_snapshot?.countedHuddles ?? 0,
-        avg_founder_rating: q.metrics_snapshot?.rating ?? 0,
-        streak: q.metrics_snapshot?.maxStreakInLast30Days ?? 0,
-        domain_name: q.explorer_profiles?.domains?.name || 'General',
-        metrics_snapshot: q.metrics_snapshot || {},
-        sample_signatures: Array.isArray(q.sample_signatures) ? q.sample_signatures : [],
-        created_at: q.created_at,
-      }));
+      const now = new Date();
+      const mapped = queue.map((q: any) => {
+        const joinedAt = q.explorer_profiles?.created_at ? new Date(q.explorer_profiles.created_at) : null;
+        const computedDays = joinedAt ? Math.max(0, Math.floor((now.getTime() - joinedAt.getTime()) / 86400000)) : 0;
+        return {
+          id: q.id,
+          explorer_id: q.explorer_id,
+          username: q.explorer_profiles?.username || 'explorer',
+          display_name: q.explorer_profiles?.display_name || q.explorer_profiles?.username || 'Explorer',
+          review_type: q.review_type,
+          current_grade: q.current_grade,
+          next_grade: q.target_grade,
+          target_grade: q.target_grade,
+          verified_interaction_count: q.metrics_snapshot?.countedSignatures ?? 0,
+          counted_signatures: q.metrics_snapshot?.countedSignatures ?? 0,
+          counted_huddles: q.metrics_snapshot?.countedHuddles ?? 0,
+          avg_founder_rating: q.metrics_snapshot?.rating ?? 0,
+          days_since_joined: q.metrics_snapshot?.daysSinceJoined ?? computedDays,
+          streak: q.metrics_snapshot?.maxStreakInLast30Days ?? q.metrics_snapshot?.currentStreak ?? 0,
+          domain_name: q.explorer_profiles?.domains?.name || 'General',
+          metrics_snapshot: q.metrics_snapshot || {},
+          sample_signatures: Array.isArray(q.sample_signatures) ? q.sample_signatures : [],
+          created_at: q.created_at,
+        };
+      });
       res.status(200).json(mapped);
     } catch (err: any) {
       console.error('[ExplorerController] listGradeReviewCandidates error:', err);
@@ -918,6 +925,10 @@ export class ExplorerController {
       const result = await Stage3GradeEvaluationService.decideQueueItem(id, 'APPROVE', adminId, reason);
       res.status(200).json(result);
     } catch (err: any) {
+      if (err instanceof GradeApprovalError) {
+        res.status(err.statusCode).json({ error: err.message, code: err.code });
+        return;
+      }
       const msg = err?.message || 'Failed approving grade review';
       const status = msg.includes('not found') ? 404 : 400;
       res.status(status).json({ error: msg });
@@ -933,13 +944,17 @@ export class ExplorerController {
       const { id } = req.params;
       const { reason } = req.body || {};
       if (!id) {
-        res.status(400).json({ error: 'Queue or Explorer ID is required' });
+        res.status(400).json({ error: 'Queue ID is required' });
         return;
       }
       const adminId = req.user?.id || req.adminUser?.adminId || 'admin';
       const result = await Stage3GradeEvaluationService.decideQueueItem(id, 'REJECT', adminId, reason);
       res.status(200).json(result);
     } catch (err: any) {
+      if (err instanceof GradeApprovalError) {
+        res.status(err.statusCode).json({ error: err.message, code: err.code });
+        return;
+      }
       const msg = err?.message || 'Internal server error';
       res.status(msg.includes('not found') ? 404 : 500).json({ error: msg });
     }

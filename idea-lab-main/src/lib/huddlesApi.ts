@@ -245,7 +245,7 @@ export async function rejectClosingNote(huddleId: string, reason: string) {
 
 export async function submitHuddleReview(
   huddleId: string,
-  payload: { rating: number; text?: string }
+  payload: { rating: number; text?: string; reason?: string }
 ) {
   return apiClient.post<{ huddle: HuddleDTO }>(`/api/huddles/${huddleId}/review`, payload);
 }

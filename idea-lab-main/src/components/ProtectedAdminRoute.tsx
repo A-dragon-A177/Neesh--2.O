@@ -1,6 +1,7 @@
 import React from 'react';
 import { Navigate } from 'react-router-dom';
 import { useAuthContext } from '@/contexts/AuthContext';
+import { useAdminAuth } from '@/hooks/useAdminAuth';
 
 /**
  * Route guard specifically for the Admin Dashboard.
@@ -27,6 +28,11 @@ interface ProtectedAdminRouteProps {
 
 export const ProtectedAdminRoute: React.FC<ProtectedAdminRouteProps> = ({ children }) => {
     const { user, loading } = useAuthContext();
+    const { isAdmin } = useAdminAuth();
+
+    if (isAdmin) {
+        return <>{children}</>;
+    }
 
     if (loading) {
         return (

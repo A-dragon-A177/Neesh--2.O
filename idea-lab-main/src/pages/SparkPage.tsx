@@ -108,6 +108,9 @@ export const SparkPage: React.FC = () => {
   const [replyingToId, setReplyingToId] = useState<string | null>(null);
   const [replyText, setReplyText] = useState<string>('');
   const [submittingReply, setSubmittingReply] = useState<boolean>(false);
+  const [lowRatingTarget, setLowRatingTarget] = useState<{ interactionId: string; rating: number } | null>(null);
+  const [lowRatingReason, setLowRatingReason] = useState<string>('');
+  const [submittingLowRating, setSubmittingLowRating] = useState<boolean>(false);
   const [inviteTarget, setInviteTarget] = useState<{
     explorerId: string;
     interactionId: string;
@@ -241,13 +244,30 @@ export const SparkPage: React.FC = () => {
     }
   };
 
-  const handleFounderRate = async (interactionId: string, rating: number) => {
+  const handleFounderRate = async (interactionId: string, rating: number, reason?: string) => {
     setErrorMsg(null);
+    if (rating <= 2 && !reason) {
+      setLowRatingTarget({ interactionId, rating });
+      setLowRatingReason('');
+      return;
+    }
+    if (rating <= 2 && reason && reason.trim().length < 10) {
+      setErrorMsg('A reason of at least 10 characters is required for 1 or 2 star ratings.');
+      return;
+    }
+    setSubmittingLowRating(true);
     try {
-      await apiClient.post(`/api/interactions/${interactionId}/rate`, { rating });
+      await apiClient.post(`/api/interactions/${interactionId}/rate`, {
+        rating,
+        ...(reason ? { reason: reason.trim() } : {}),
+      });
+      setLowRatingTarget(null);
+      setLowRatingReason('');
       await loadSpark();
     } catch (err: any) {
       setErrorMsg(err?.message || 'Failed to submit rating.');
+    } finally {
+      setSubmittingLowRating(false);
     }
   };
 
@@ -882,6 +902,41 @@ export const SparkPage: React.FC = () => {
                           + Reply to Pioneer
                         </button>
                       )}
+                    </div>
+                  )}
+
+                  {isOwnerFounder && lowRatingTarget?.interactionId === it.id && (
+                    <div className="mt-3 p-3 rounded-sm bg-amber-50 border border-amber-200 space-y-2">
+                      <p className="text-xs font-bold text-amber-900">
+                        Why are you giving {lowRatingTarget.rating} star{lowRatingTarget.rating === 1 ? '' : 's'}? (min 10 characters)
+                      </p>
+                      <textarea
+                        rows={2}
+                        value={lowRatingReason}
+                        onChange={(e) => setLowRatingReason(e.target.value)}
+                        placeholder="Share what fell short (at least 10 characters)..."
+                        className="w-full bg-white border border-amber-300 rounded-sm p-2 text-xs text-slate-900 focus:outline-none"
+                      />
+                      <div className="flex justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setLowRatingTarget(null);
+                            setLowRatingReason('');
+                          }}
+                          className="px-3 py-1.5 text-xs text-slate-600"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          disabled={submittingLowRating || lowRatingReason.trim().length < 10}
+                          onClick={() => handleFounderRate(it.id, lowRatingTarget.rating, lowRatingReason)}
+                          className="px-3 py-1.5 rounded-sm bg-[#85CED1] text-slate-950 font-bold text-xs disabled:opacity-50"
+                        >
+                          Submit {lowRatingTarget.rating}★ Rating
+                        </button>
+                      </div>
                     </div>
                   )}
 

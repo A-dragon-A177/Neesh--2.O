@@ -9,6 +9,10 @@ export function storeAdminToken(token: string | null): void {
   _adminTokenMemory = token;
 }
 
+export function getAdminToken(): string | null {
+  return _adminTokenMemory;
+}
+
 function getToken(): string | null {
   return _adminTokenMemory;
 }
@@ -108,18 +112,47 @@ export async function getAdminGradeReviews() {
   return adminFetch<GradeReviewDTO[]>('/api/admin/grade-reviews');
 }
 
-export async function approveGradeReview(explorerId: string) {
-  return adminFetch<{ success: boolean; newGrade: string; previousGrade: string; newPoints: number }>(
-    `/api/admin/grade-approve/${explorerId}`,
-    { method: 'POST' }
+export async function approveGradeReview(queueId: string, reason?: string) {
+  return adminFetch<{ success: boolean; queueId: string; newGrade: string; previousGrade: string }>(
+    `/api/admin/grade-approve/${queueId}`,
+    { method: 'POST', body: JSON.stringify({ reason: reason || '' }) }
   );
 }
 
-export async function rejectGradeReview(explorerId: string, reason?: string) {
-  return adminFetch<{ success: boolean }>(
-    `/api/admin/grade-reject/${explorerId}`,
-    { method: 'POST', body: JSON.stringify({ reason: reason || '' }) }
+export async function rejectGradeReview(queueId: string, reason: string) {
+  return adminFetch<{ success: boolean; queueId: string; decision: string }>(
+    `/api/admin/grade-reject/${queueId}`,
+    { method: 'POST', body: JSON.stringify({ reason }) }
   );
+}
+
+export async function getAdminWarningAlerts() {
+  return adminFetch<{ alerts: AdminWarningAlertDTO[] }>('/api/admin/warning-alerts');
+}
+
+export async function getAdminSeniorLane() {
+  return adminFetch<{ grants: SeniorLaneGrantDTO[]; count: number; maxLifetimeGrants: number }>('/api/admin/senior-lane');
+}
+
+export async function grantAdminSeniorLane(
+  explorerId: string,
+  payload: { role: string; company: string; linkedinCheckedAt: string; workEmailCheckedAt: string }
+) {
+  return adminFetch<{ seniorLane: SeniorLaneGrantDTO }>(`/api/admin/senior-lane/${explorerId}`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function getAdminThreats() {
+  return adminFetch<{ threats: RatingThreatReportDTO[] }>('/api/admin/threats');
+}
+
+export async function decideAdminThreat(reportId: string, decision: 'UPHELD' | 'DISMISSED', note?: string) {
+  return adminFetch<{ report: RatingThreatReportDTO }>(`/api/admin/threats/${reportId}/decide`, {
+    method: 'POST',
+    body: JSON.stringify({ decision, note: note || '' }),
+  });
 }
 
 // --- Types ---
@@ -174,18 +207,54 @@ export interface CreateCouponRequest {
 
 export interface GradeReviewDTO {
   id: string;
+  explorer_id: string;
   username: string;
   display_name: string;
+  review_type: 'PROMOTION' | 'SENIOR_LANE_PROMOTION' | 'DEMOTION';
   current_grade: string;
   next_grade: string;
+  target_grade: string;
   verified_interaction_count: number;
+  counted_signatures: number;
+  counted_huddles: number;
   avg_founder_rating: number;
-  pioneer_points: number;
+  days_since_joined: number;
+  streak: number;
   domain_name: string;
-  qualifies: boolean;
-  requires_admin: boolean;
-  war: number;
-  spike_flagged: boolean;
+  sample_signatures: Array<{ tapId: string; changeNote: string; createdAt: string }>;
+  metrics_snapshot: Record<string, any>;
+  created_at: string;
+}
+
+export interface AdminWarningAlertDTO {
+  explorer_id: string;
+  last_email_error: string | null;
+  warning_started_at: string | null;
+  explorer_profiles?: { username?: string; display_name?: string; pioneer_grade?: string } | null;
+}
+
+export interface SeniorLaneGrantDTO {
+  id: string;
+  explorer_id: string;
+  role: string;
+  company: string;
+  linkedin_checked_at: string;
+  work_email_checked_at: string;
+  granted_by: string | null;
+  granted_at: string;
+  used_at: string | null;
+  explorer_profiles?: { username?: string; display_name?: string; pioneer_grade?: string } | null;
+}
+
+export interface RatingThreatReportDTO {
+  id: string;
+  explorer_id: string;
+  source_type: 'INTERACTION' | 'HUDDLE';
+  source_id: string;
+  reason: string;
+  status: 'PENDING' | 'DISMISSED' | 'UPHELD';
+  created_at: string;
+  explorer_profiles?: { username?: string; display_name?: string; pioneer_grade?: string } | null;
 }
 
 // --- Huddles Admin (T12 / S12) ---

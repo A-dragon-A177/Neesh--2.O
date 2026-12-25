@@ -39,11 +39,17 @@ export const HuddleWrapUp: React.FC<HuddleWrapUpProps> = ({
   const handleReviewSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrMsg(null);
+    const trimmed = reviewText.trim();
+    if (rating <= 2 && trimmed.length < 10) {
+      setErrMsg('Please explain why (at least 10 characters) for a 1 or 2 star rating.');
+      return;
+    }
     setBusy(true);
     try {
       const res = await submitHuddleReview(huddle.id, {
         rating,
-        text: reviewText.trim() || undefined,
+        text: trimmed || undefined,
+        ...(rating <= 2 ? { reason: trimmed } : {}),
       });
       onUpdated?.(res.huddle);
       setMsg('Review saved.');
@@ -120,11 +126,21 @@ export const HuddleWrapUp: React.FC<HuddleWrapUpProps> = ({
           <input
             type="text"
             maxLength={140}
+            required={rating <= 2}
             value={reviewText}
             onChange={(e) => setReviewText(e.target.value)}
-            placeholder="Optional one-line review (max 140 chars)"
+            placeholder={
+              rating <= 2
+                ? 'Required reason for 1-2 star rating (min 10 chars, max 140)'
+                : 'Optional one-line review (max 140 chars)'
+            }
             className="w-full bg-slate-50 border border-slate-200 rounded-sm px-3 py-2 text-xs"
           />
+          {rating <= 2 && (
+            <p className="text-[11px] text-amber-700">
+              A reason of at least 10 characters is required for 1 or 2 star ratings.
+            </p>
+          )}
           <button
             type="submit"
             disabled={busy}
