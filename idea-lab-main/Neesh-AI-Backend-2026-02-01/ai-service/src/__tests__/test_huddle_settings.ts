@@ -22,6 +22,7 @@ function createMockDb(): MockSettingsDb {
     profile: {
       id: 'exp-1',
       user_id: 'user-exp-1',
+      pioneer_grade: 'PRO',
       display_name: 'Priya Sharma',
       linkedin_profile_url: 'https://www.linkedin.com/in/priya-sharma',
       linkedin_verified: true,

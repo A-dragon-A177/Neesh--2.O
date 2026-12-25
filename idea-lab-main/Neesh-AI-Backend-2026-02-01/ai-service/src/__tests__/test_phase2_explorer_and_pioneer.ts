@@ -8,8 +8,8 @@ import fs from 'fs';
 import path from 'path';
 import {
   FOUNDING_EXPLORER_MAX_CAP,
-  GRADE_FEE_RANGES,
 } from '../constants/pricing';
+import { GRADE_LADDER, gradeMaxPricePaise } from '../constants/gradeRules';
 import { DomainGatingService } from '../services/DomainGatingService';
 import { PioneerGradeService } from '../services/PioneerGradeService';
 import { ExplorerService, LinkedInRole } from '../services/ExplorerService';
@@ -41,24 +41,20 @@ async function runPhase2Tests() {
   );
 
   assert(
-    GRADE_FEE_RANGES.SEED.minPaise === 10000n && GRADE_FEE_RANGES.SEED.maxPaise === 50000n,
-    'Seed fee range: ₹100 – ₹500 (10,000 – 50,000 paise)'
+    GRADE_LADDER.NEW.maxPricePaise === 0n &&
+    GRADE_LADDER.SCOUT.maxPricePaise === 0n &&
+    gradeMaxPricePaise('NEW') === 0n &&
+    gradeMaxPricePaise('SCOUT') === 0n,
+    'NEW and SCOUT fee ceilings: ₹0 (Free only)'
   );
   assert(
-    GRADE_FEE_RANGES.RISING.minPaise === 30000n && GRADE_FEE_RANGES.RISING.maxPaise === 150000n,
-    'Rising fee range: ₹300 – ₹1,500 (30,000 – 150,000 paise)'
-  );
-  assert(
-    GRADE_FEE_RANGES.PRO.minPaise === 80000n && GRADE_FEE_RANGES.PRO.maxPaise === 300000n,
-    'Pro fee range: ₹800 – ₹3,000 (80,000 – 300,000 paise)'
-  );
-  assert(
-    GRADE_FEE_RANGES.MASTER.minPaise === 150000n && GRADE_FEE_RANGES.MASTER.maxPaise === 600000n,
-    'Master fee range: ₹1,500 – ₹6,000 (150,000 – 600,000 paise)'
-  );
-  assert(
-    GRADE_FEE_RANGES.ELITE.minPaise === 300000n && GRADE_FEE_RANGES.ELITE.maxPaise === 1000000n,
-    'Elite fee range: ₹3,000 – ₹10,000 (300,000 – 1,000,000 paise)'
+    GRADE_LADDER.SEED.maxPricePaise === 39900n &&
+    GRADE_LADDER.RISING.maxPricePaise === 79900n &&
+    GRADE_LADDER.PRO.maxPricePaise === 199900n &&
+    gradeMaxPricePaise('SEED') === 39900n &&
+    gradeMaxPricePaise('RISING') === 79900n &&
+    gradeMaxPricePaise('PRO') === 199900n,
+    'SEED / RISING / PRO max prices follow GRADE_LADDER: ₹399 / ₹799 / ₹1,999'
   );
 
   // ── SUITE 2: DOMAIN OPEN COMMITMENT (Section N) ───────────────────────────

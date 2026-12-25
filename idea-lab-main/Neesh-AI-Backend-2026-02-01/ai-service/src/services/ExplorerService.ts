@@ -14,7 +14,6 @@ import { supabase } from '../config/supabase';
 import {
   FOUNDING_EXPLORER_MAX_CAP,
   FOUNDING_EXPLORER_COMMISSION_FREE_DAYS,
-  GRADE_FEE_RANGES,
 } from '../constants/pricing';
 
 export interface LinkedInRole {

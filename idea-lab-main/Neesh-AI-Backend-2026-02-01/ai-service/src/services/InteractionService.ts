@@ -19,6 +19,7 @@ import { StreakService } from './StreakService';
 import { NotificationService } from './NotificationService';
 import { DirectRequestService } from './DirectRequestService';
 import { LedgerService } from './LedgerService';
+import { AbuseCaseService } from './AbuseCaseService';
 
 export interface SubmitInteractionInput {
   founderId: string;
@@ -48,6 +49,8 @@ export class InteractionService {
       throw new Error('founderId and explorerId are required');
     }
 
+    await AbuseCaseService.assertNotBanned(founderId);
+
     if (!spotlightId && !sparkId) {
       throw new Error('Either spotlightId or sparkId is required');
     }
@@ -63,12 +66,15 @@ export class InteractionService {
     // 2. Fetch explorer profile & prevent self-interaction
     const { data: explorer, error: explorerError } = await supabase
       .from('explorer_profiles')
-      .select('id, user_id, domain, state, pioneer_grade')
+      .select('id, user_id, domain, state, pioneer_grade, is_banned')
       .eq('id', explorerId)
       .maybeSingle();
 
     if (explorerError || !explorer) {
       throw new Error(`Explorer profile not found: ${explorerError?.message || explorerId}`);
+    }
+    if (explorer.is_banned || explorer.pioneer_grade === 'SUSPENDED' || explorer.pioneer_grade === 'DELETED') {
+      throw new Error('USER_BANNED: This Explorer account is banned or suspended');
     }
 
     if (explorer.user_id === founderId) {

@@ -656,6 +656,13 @@ export class HuddlePaymentService {
     if (!huddle) {
       throw new HuddleError(404, 'HUDDLE_NOT_FOUND', `Huddle not found: ${huddleId}`);
     }
+    if (huddle.split_status === 'FRAUD_HOLD') {
+      throw new HuddleError(
+        409,
+        'FRAUD_HOLD',
+        'Payout release is held pending an active payment fraud investigation'
+      );
+    }
     const vendorId = await this.store.getExplorerVendorId(huddle.explorer_id);
     const res = await CashfreeService.releaseHuddleSplit(huddle, {
       vendorId,

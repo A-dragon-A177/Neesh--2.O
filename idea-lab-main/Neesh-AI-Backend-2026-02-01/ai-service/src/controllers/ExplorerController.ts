@@ -4,6 +4,8 @@
  */
 
 import { Request, Response } from 'express';
+import '../middleware/supabaseAuth';
+import '../middleware/adminTokenAuth';
 import { supabase } from '../config/supabase';
 import { DomainGatingService } from '../services/DomainGatingService';
 import { ExplorerService, LinkedInRole } from '../services/ExplorerService';
@@ -13,6 +15,8 @@ import { DailyQuestionService } from '../services/DailyQuestionService';
 import { StreakService } from '../services/StreakService';
 import { CHARGABLE_GRADES, canCharge } from '../constants/gradeRules';
 import { findCanonicalDomain } from './DomainController';
+import { AbuseCaseService } from '../services/AbuseCaseService';
+import { HuddleError } from '../services/HuddleService';
 
 async function resolveDomainRowBySlug(domainSlug: string) {
   const normalized = (domainSlug || '').trim().toLowerCase();
@@ -186,6 +190,7 @@ export class ExplorerController {
         res.status(401).json({ error: 'Authentication required' });
         return;
       }
+      await AbuseCaseService.assertNotBanned(userId);
 
       const {
         domainSlug,
@@ -326,6 +331,14 @@ export class ExplorerController {
         return;
       }
 
+      if (nextLinkedinUrl || req.body?.phone) {
+        await AbuseCaseService.flagIdentityMatchesForCandidate({
+          userId,
+          linkedinUrl: nextLinkedinUrl,
+          phone: typeof req.body?.phone === 'string' ? req.body.phone : null,
+        }).catch(() => {});
+      }
+
       // Founding Explorer enrollment grants the badge & 0% commission without bumping grade from NEW
       const foundingResult = await ExplorerService.checkAndEnrollFoundingExplorer(profile.id);
 
@@ -339,6 +352,10 @@ export class ExplorerController {
         commissionFreeUntil: foundingResult.commissionFreeUntil || null,
       });
     } catch (err: any) {
+      if (err instanceof HuddleError) {
+        res.status(err.statusCode).json({ error: err.message, code: err.code });
+        return;
+      }
       console.error('[ExplorerController] verifyLinkedIn error:', err);
       res.status(500).json({ error: err.message || 'Internal server error' });
     }
@@ -431,6 +448,7 @@ export class ExplorerController {
         res.status(401).json({ error: 'Authentication required' });
         return;
       }
+      await AbuseCaseService.assertNotBanned(userId);
 
       const {
         domainId,
@@ -567,6 +585,14 @@ export class ExplorerController {
         return;
       }
 
+      if (cleanLinkedin || req.body?.phone) {
+        await AbuseCaseService.flagIdentityMatchesForCandidate({
+          userId,
+          linkedinUrl: cleanLinkedin,
+          phone: typeof req.body?.phone === 'string' ? req.body.phone : null,
+        }).catch(() => {});
+      }
+
       // Check Founding Explorer status (never alters pioneer_grade from NEW)
       const foundingResult = await ExplorerService.checkAndEnrollFoundingExplorer(profile.id);
 
@@ -580,6 +606,10 @@ export class ExplorerController {
         commissionFreeUntil: foundingResult.commissionFreeUntil || null,
       });
     } catch (err: any) {
+      if (err instanceof HuddleError) {
+        res.status(err.statusCode).json({ error: err.message, code: err.code });
+        return;
+      }
       console.error('[ExplorerController] enrollExplorer error:', err);
       res.status(500).json({ error: 'Internal server error' });
     }

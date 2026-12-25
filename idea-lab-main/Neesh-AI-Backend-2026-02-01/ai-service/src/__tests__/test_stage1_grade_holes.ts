@@ -189,6 +189,18 @@ async function run() {
           },
         };
       }
+      if (table === 'abuse_cases' || table === 'banned_identifier_hashes') {
+        return {
+          select: () => ({
+            eq: () => ({
+              eq: () => ({
+                in: () => ({ limit: async () => ({ data: [], error: null }) }),
+                neq: () => ({ limit: async () => ({ data: [], error: null }) }),
+              }),
+            }),
+          }),
+        };
+      }
       return origFrom(table);
     };
 

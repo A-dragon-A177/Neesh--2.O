@@ -11,8 +11,6 @@
  */
 
 import { supabase } from '../config/supabase';
-import { GRADE_FEE_RANGES } from '../constants/pricing';
-
 import { PioneerGrade } from '../constants/gradeRules';
 export type { PioneerGrade } from '../constants/gradeRules';
 

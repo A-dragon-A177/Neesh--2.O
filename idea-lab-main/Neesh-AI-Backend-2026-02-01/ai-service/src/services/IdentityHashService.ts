@@ -41,4 +41,14 @@ export class IdentityHashService {
     }
     return crypto.createHmac('sha256', this.getSecret()).update(`payer:${normalized}`).digest('hex');
   }
+
+  public static hashLinkedIn(rawLinkedinUrl: string): string {
+    const clean = (rawLinkedinUrl || '').trim().split(/[?#]/)[0].replace(/\/+$/, '').toLowerCase();
+    const match = clean.match(/linkedin\.com\/in\/([a-z0-9_\-.%]+)/i);
+    const key = match?.[1] ? `https://www.linkedin.com/in/${match[1]}` : clean;
+    if (!key) {
+      throw new Error('Cannot hash an empty LinkedIn identifier.');
+    }
+    return crypto.createHmac('sha256', this.getSecret()).update(`linkedin:${key}`).digest('hex');
+  }
 }

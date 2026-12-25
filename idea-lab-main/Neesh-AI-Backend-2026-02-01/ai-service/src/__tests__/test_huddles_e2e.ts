@@ -607,6 +607,7 @@ async function run() {
       id: `exp-${i}`,
       user_id: `exp-u-${i}`,
       display_name: `Explorer ${i}`,
+      pioneer_grade: i === 4 ? 'SCOUT' : 'RISING',
       paid_huddles_enabled: i !== 4,
       free_huddles_enabled: i === 4,
       fixed_price_only: i === 5,

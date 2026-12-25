@@ -212,6 +212,11 @@ async function run() {
                   }),
                 };
               }
+              if (_col === 'user_id') {
+                return {
+                  maybeSingle: async () => ({ data: null, error: null }),
+                };
+              }
               // getMarketplace chain: .eq('linkedin_verified', true)
               return {
                 not: (_c: string, _op: string, expr: string) => {
@@ -249,6 +254,16 @@ async function run() {
           insert: (row: any) => ({
             select: () => ({
               single: async () => ({ data: { id: 'int-1', ...row }, error: null }),
+            }),
+          }),
+        };
+      }
+      if (table === 'abuse_cases' || table === 'explorer_grade_state' || table === 'explorer_private') {
+        return {
+          select: () => ({
+            eq: () => ({
+              maybeSingle: async () => ({ data: null, error: null }),
+              eq: () => ({ in: () => ({ limit: async () => ({ data: [], error: null }) }) }),
             }),
           }),
         };
@@ -383,6 +398,18 @@ async function run() {
           }),
         };
       }
+      if (table === 'abuse_cases' || table === 'banned_identifier_hashes') {
+        return {
+          select: () => ({
+            eq: () => ({
+              eq: () => ({
+                in: () => ({ limit: async () => ({ data: [], error: null }) }),
+                neq: () => ({ limit: async () => ({ data: [], error: null }) }),
+              }),
+            }),
+          }),
+        };
+      }
       return origFrom.call(supabase, table);
     };
 
@@ -483,6 +510,18 @@ async function run() {
             upsert: () => ({
               select: () => ({
                 single: async () => ({ data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint "uq_explorer_profiles_linkedin_url"' } }),
+              }),
+            }),
+          };
+        }
+        if (table === 'abuse_cases' || table === 'banned_identifier_hashes') {
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  in: () => ({ limit: async () => ({ data: [], error: null }) }),
+                  neq: () => ({ limit: async () => ({ data: [], error: null }) }),
+                }),
               }),
             }),
           };

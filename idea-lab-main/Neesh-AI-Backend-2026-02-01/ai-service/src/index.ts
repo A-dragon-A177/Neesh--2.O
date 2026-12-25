@@ -185,6 +185,7 @@ import { HelpedController } from './controllers/HelpedController';
 import { HuddleSettingsController } from './controllers/HuddleSettingsController';
 import { HuddleController } from './controllers/HuddleController';
 import { HuddleCompletionService } from './services/HuddleCompletionService';
+import { AbuseCaseController } from './controllers/AbuseCaseController';
 import { isHuddlesEnabled, requireHuddlesEnabled } from './config/featureFlags';
 import { initV19BackgroundJobs, stopV19BackgroundJobs } from './jobs';
 
@@ -701,6 +702,23 @@ app.get('/api/admin/threats', requireAdminAuth, requireRole('ADMIN'), (req, res)
   HuddleAdminController.listPendingThreats(req, res));
 app.post('/api/admin/threats/:reportId/decide', requireAdminAuth, requireRole('ADMIN'), (req, res) =>
   HuddleAdminController.decideThreat(req, res));
+
+// ── Stage 4: Abuse Cases, Appeals, Payout Reviews & Complaints ─────────
+app.post('/api/admin/abuse-cases', requireAdminAuth, requireRole('ADMIN'), (req, res) =>
+  AbuseCaseController.openAndApply(req, res));
+app.post('/api/admin/abuse-cases/:id/decide', requireAdminAuth, requireRole('ADMIN'), (req, res) =>
+  AbuseCaseController.decideCase(req, res));
+app.post('/api/admin/abuse-cases/:id/appeal-decide', requireAdminAuth, requireRole('ADMIN'), (req, res) =>
+  AbuseCaseController.decideAppeal(req, res));
+app.post('/api/admin/complaints', requireAdminAuth, requireRole('ADMIN'), (req, res) =>
+  AbuseCaseController.createAndDecideComplaint(req, res));
+app.get('/api/admin/payout-reviews', requireAdminAuth, requireRole('ADMIN'), (req, res) =>
+  AbuseCaseController.listPayoutReviews(req, res));
+app.post('/api/admin/payout-reviews/:explorerId/decide', requireAdminAuth, requireRole('ADMIN'), (req, res) =>
+  AbuseCaseController.decidePayoutReview(req, res));
+app.get('/api/cases', (req, res) => AbuseCaseController.listMyCases(req, res));
+app.get('/api/cases/:id', (req, res) => AbuseCaseController.getMyCase(req, res));
+app.post('/api/cases/:id/appeal', (req, res) => AbuseCaseController.fileAppeal(req, res));
 
 // Notifications stub routes (not yet implemented)
 app.get('/api/projects/:projectId/notifications', (req, res) => {

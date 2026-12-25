@@ -260,7 +260,13 @@ async function runPhase4Tests() {
   const explorerFaqPath = path.join(frontendSrcDir, 'pages/ExplorerFAQ.tsx');
   assert(fs.existsSync(explorerFaqPath), 'Test 57: ExplorerFAQ page exists');
   const faqContent = fs.readFileSync(explorerFaqPath, 'utf8');
-  assert(faqContent.includes('Elite is the highest Pioneer grade') && faqContent.includes('50 completed paid interactions'), 'Test 58: ExplorerFAQ includes canonical Elite grade progression answers');
+  assert(
+    faqContent.includes('399') &&
+      faqContent.includes('799') &&
+      faqContent.includes('1,999') &&
+      !faqContent.includes('200–₹800'),
+    'Test 58: ExplorerFAQ reflects canonical v3 GRADE_LADDER limits (up to ₹1,999 PRO)'
+  );
 
   // robots.txt audit
   const robotsPath = path.join(publicDir, 'robots.txt');

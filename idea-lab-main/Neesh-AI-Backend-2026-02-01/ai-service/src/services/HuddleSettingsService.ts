@@ -1,9 +1,14 @@
 import { supabase } from '../config/supabase';
 import {
   HUDDLE_DURATIONS,
-  HUDDLE_MAX_PAISE,
   HUDDLE_MIN_PAID_PAISE,
 } from '../constants/huddlePricing';
+import {
+  canCharge,
+  gradeMaxPricePaise,
+  GRADE_ANTI_CHEAT_RULES,
+} from '../constants/gradeRules';
+import { AbuseCaseService } from './AbuseCaseService';
 import { CashfreeService } from './CashfreeService';
 
 export class HuddleSettingsError extends Error {
@@ -22,6 +27,9 @@ export interface ExplorerSettingsProfile {
   id: string;
   user_id: string;
   display_name?: string;
+  verified_legal_name?: string | null;
+  pioneer_grade?: string;
+  is_banned?: boolean;
   linkedin_profile_url?: string | null;
   linkedin_verified?: boolean;
   role_title: string | null;
@@ -38,6 +46,12 @@ export interface ExplorerSettingsProfile {
   phone?: string | null;
   gst_registered: boolean;
   cashfree_vendor_id: string | null;
+  payout_paused_until?: string | null;
+  payout_review_status?: string | null;
+  cashfree_verified_name?: string | null;
+  paid_blocked?: boolean;
+  penalty_paid_paused_until?: string | null;
+  complaint_paused_until?: string | null;
 }
 
 export interface HuddlePriceInput {
@@ -108,8 +122,18 @@ export interface HuddleSettingsStoreAdapter {
     email?: string;
     phone?: string;
     upiId?: string | null;
-  }): Promise<{ vendorId: string; panLast4: string; panVerified: boolean; kycStatus?: 'PENDING' | 'VERIFIED' | 'FAILED' }>;
-  fetchVendorKycStatus?(vendorId: string): Promise<{ panVerified: boolean; kycStatus: 'PENDING' | 'VERIFIED' | 'FAILED' }>;
+  }): Promise<{
+    vendorId: string;
+    panLast4: string;
+    panVerified: boolean;
+    kycStatus?: 'PENDING' | 'VERIFIED' | 'FAILED';
+    verifiedName?: string | null;
+  }>;
+  fetchVendorKycStatus?(vendorId: string): Promise<{
+    panVerified: boolean;
+    kycStatus: 'PENDING' | 'VERIFIED' | 'FAILED';
+    verifiedName?: string | null;
+  }>;
   queueRoleReview(explorerId: string, data: { title: string; company: string; linkedinUrl?: string | null }): Promise<void>;
 }
 
@@ -139,6 +163,9 @@ const PRIVATE_PROFILE_FIELDS = new Set<string>([
   'phone',
   'gst_registered',
   'cashfree_vendor_id',
+  'payout_paused_until',
+  'payout_review_status',
+  'cashfree_verified_name',
 ]);
 
 const defaultSupabaseStore: HuddleSettingsStoreAdapter = {
@@ -146,7 +173,7 @@ const defaultSupabaseStore: HuddleSettingsStoreAdapter = {
     const { data, error } = await supabase
       .from('explorer_profiles')
       .select(
-        'id, user_id, display_name, linkedin_profile_url, linkedin_verified, role_title, role_company, role_status, role_verified_at, paid_huddles_enabled, free_huddles_enabled, fixed_price_only'
+        'id, user_id, display_name, verified_legal_name, pioneer_grade, is_banned, linkedin_profile_url, linkedin_verified, role_title, role_company, role_status, role_verified_at, paid_huddles_enabled, free_huddles_enabled, fixed_price_only'
       )
       .eq('user_id', userId)
       .maybeSingle();
@@ -156,11 +183,18 @@ const defaultSupabaseStore: HuddleSettingsStoreAdapter = {
     }
     if (!data) return null;
 
-    const { data: priv, error: privError } = await supabase
-      .from('explorer_private')
-      .select('upi_id, pan_last4, pan_verified, pan_kyc_status, phone, gst_registered, cashfree_vendor_id')
-      .eq('explorer_id', data.id)
-      .maybeSingle();
+    const [{ data: priv, error: privError }, { data: gs }] = await Promise.all([
+      supabase
+        .from('explorer_private')
+        .select('upi_id, pan_last4, pan_verified, pan_kyc_status, phone, gst_registered, cashfree_vendor_id, payout_paused_until, payout_review_status, cashfree_verified_name')
+        .eq('explorer_id', data.id)
+        .maybeSingle(),
+      supabase
+        .from('explorer_grade_state')
+        .select('paid_blocked, penalty_paid_paused_until, complaint_paused_until')
+        .eq('explorer_id', data.id)
+        .maybeSingle(),
+    ]);
 
     if (privError) {
       throw new HuddleSettingsError(500, 'DB_ERROR', privError.message);
@@ -175,6 +209,12 @@ const defaultSupabaseStore: HuddleSettingsStoreAdapter = {
       phone: priv?.phone ?? null,
       gst_registered: Boolean(priv?.gst_registered),
       cashfree_vendor_id: priv?.cashfree_vendor_id ?? null,
+      payout_paused_until: priv?.payout_paused_until ?? null,
+      payout_review_status: priv?.payout_review_status ?? 'NONE',
+      cashfree_verified_name: priv?.cashfree_verified_name ?? null,
+      paid_blocked: Boolean(gs?.paid_blocked),
+      penalty_paid_paused_until: gs?.penalty_paid_paused_until ?? null,
+      complaint_paused_until: gs?.complaint_paused_until ?? null,
     } as ExplorerSettingsProfile;
   },
 
@@ -271,7 +311,7 @@ const defaultSupabaseStore: HuddleSettingsStoreAdapter = {
         .update({ ...publicPatch, updated_at: nowIso })
         .eq('id', explorerId)
         .select(
-          'id, user_id, display_name, linkedin_profile_url, linkedin_verified, role_title, role_company, role_status, role_verified_at, paid_huddles_enabled, free_huddles_enabled, fixed_price_only'
+          'id, user_id, display_name, verified_legal_name, pioneer_grade, is_banned, linkedin_profile_url, linkedin_verified, role_title, role_company, role_status, role_verified_at, paid_huddles_enabled, free_huddles_enabled, fixed_price_only'
         )
         .single();
       if (error || !data) {
@@ -282,7 +322,7 @@ const defaultSupabaseStore: HuddleSettingsStoreAdapter = {
       const { data, error } = await supabase
         .from('explorer_profiles')
         .select(
-          'id, user_id, display_name, linkedin_profile_url, linkedin_verified, role_title, role_company, role_status, role_verified_at, paid_huddles_enabled, free_huddles_enabled, fixed_price_only'
+          'id, user_id, display_name, verified_legal_name, pioneer_grade, is_banned, linkedin_profile_url, linkedin_verified, role_title, role_company, role_status, role_verified_at, paid_huddles_enabled, free_huddles_enabled, fixed_price_only'
         )
         .eq('id', explorerId)
         .single();
@@ -308,11 +348,18 @@ const defaultSupabaseStore: HuddleSettingsStoreAdapter = {
       }
     }
 
-    const { data: priv } = await supabase
-      .from('explorer_private')
-      .select('upi_id, pan_last4, pan_verified, pan_kyc_status, phone, gst_registered, cashfree_vendor_id')
-      .eq('explorer_id', explorerId)
-      .maybeSingle();
+    const [{ data: priv }, { data: gs }] = await Promise.all([
+      supabase
+        .from('explorer_private')
+        .select('upi_id, pan_last4, pan_verified, pan_kyc_status, phone, gst_registered, cashfree_vendor_id, payout_paused_until, payout_review_status, cashfree_verified_name')
+        .eq('explorer_id', explorerId)
+        .maybeSingle(),
+      supabase
+        .from('explorer_grade_state')
+        .select('paid_blocked, penalty_paid_paused_until, complaint_paused_until')
+        .eq('explorer_id', explorerId)
+        .maybeSingle(),
+    ]);
 
     return {
       ...pubData,
@@ -323,6 +370,12 @@ const defaultSupabaseStore: HuddleSettingsStoreAdapter = {
       phone: priv?.phone ?? null,
       gst_registered: Boolean(priv?.gst_registered),
       cashfree_vendor_id: priv?.cashfree_vendor_id ?? null,
+      payout_paused_until: priv?.payout_paused_until ?? null,
+      payout_review_status: priv?.payout_review_status ?? 'NONE',
+      cashfree_verified_name: priv?.cashfree_verified_name ?? null,
+      paid_blocked: Boolean(gs?.paid_blocked),
+      penalty_paid_paused_until: gs?.penalty_paid_paused_until ?? null,
+      complaint_paused_until: gs?.complaint_paused_until ?? null,
     } as ExplorerSettingsProfile;
   },
 
@@ -513,7 +566,52 @@ export class HuddleSettingsService {
       nextUpiId = cleanedUpi || null;
     }
 
+    const upiChanged = Boolean(profile.upi_id && nextUpiId && nextUpiId !== profile.upi_id);
+    const now = new Date();
+    const patch: Partial<ExplorerSettingsProfile> = {
+      paid_huddles_enabled: nextPaidEnabled,
+      free_huddles_enabled: nextFreeEnabled,
+      fixed_price_only: nextFixedPriceOnly,
+      upi_id: nextUpiId,
+      gst_registered: nextGstRegistered,
+    };
+    if (upiChanged) {
+      patch.payout_paused_until = new Date(
+        now.getTime() + GRADE_ANTI_CHEAT_RULES.payoutChangePauseDays * 86400000
+      ).toISOString();
+    }
+
     if (nextPaidEnabled) {
+      if (profile.is_banned || profile.pioneer_grade === 'SUSPENDED' || profile.pioneer_grade === 'DELETED') {
+        throw new HuddleSettingsError(403, 'USER_BANNED', 'This account cannot enable Paid Huddles');
+      }
+      const grade = profile.pioneer_grade || 'NEW';
+      if (!canCharge(grade)) {
+        throw new HuddleSettingsError(
+          403,
+          'GRADE_CANNOT_CHARGE',
+          `Explorers at ${grade} grade cannot enable Paid Huddles`
+        );
+      }
+      if (!upiChanged && profile.payout_paused_until && new Date(profile.payout_paused_until) > now) {
+        throw new HuddleSettingsError(
+          403,
+          'PAYOUT_CHANGE_PAUSED',
+          'Paid Huddles are paused for 14 days after changing payout details'
+        );
+      }
+      if (profile.paid_blocked) {
+        throw new HuddleSettingsError(403, 'DEMOTION_WARNING_PAID_BLOCKED', 'Paid Huddles are paused during a rating warning');
+      }
+      if (profile.penalty_paid_paused_until && new Date(profile.penalty_paid_paused_until) > now) {
+        throw new HuddleSettingsError(403, 'PENALTY_PAID_PAUSED', 'Paid Huddles are paused for 90 days due to an abuse case');
+      }
+      if (profile.complaint_paused_until && new Date(profile.complaint_paused_until) > now) {
+        throw new HuddleSettingsError(403, 'COMPLAINT_PAID_PAUSED', 'Paid Huddles are paused for 30 days due to upheld complaints');
+      }
+      if (profile.payout_review_status === 'MISMATCH_HELD' || profile.payout_review_status === 'ADMIN_REJECTED') {
+        throw new HuddleSettingsError(403, 'PAYOUT_NAME_HELD', 'Payout identity review is held or rejected by admin');
+      }
       if (!profile.pan_verified || !profile.pan_last4) {
         throw new HuddleSettingsError(
           400,
@@ -545,13 +643,14 @@ export class HuddleSettingsService {
       );
     }
 
-    const updated = await this.store.updateProfile(profile.id, {
-      paid_huddles_enabled: nextPaidEnabled,
-      free_huddles_enabled: nextFreeEnabled,
-      fixed_price_only: nextFixedPriceOnly,
-      upi_id: nextUpiId,
-      gst_registered: nextGstRegistered,
-    });
+    const updated = await this.store.updateProfile(profile.id, patch);
+
+    if (this.store === defaultSupabaseStore && nextUpiId) {
+      AbuseCaseService.flagIdentityMatchesForCandidate({
+        userId,
+        upiId: nextUpiId,
+      }).catch(() => {});
+    }
 
     return this.formatResponse(updated, prices, availability);
   }
@@ -561,6 +660,18 @@ export class HuddleSettingsService {
     rowsInput: HuddlePriceInput[]
   ): Promise<NormalizedHuddlePriceRow[]> {
     const profile = await this.requireExplorer(userId);
+    if (profile.is_banned || profile.pioneer_grade === 'SUSPENDED' || profile.pioneer_grade === 'DELETED') {
+      throw new HuddleSettingsError(403, 'USER_BANNED', 'This account cannot set Huddle prices');
+    }
+    const grade = profile.pioneer_grade || 'NEW';
+    const gradeMax = gradeMaxPricePaise(grade);
+    if (!canCharge(grade) || gradeMax <= 0n) {
+      throw new HuddleSettingsError(
+        403,
+        'GRADE_CANNOT_CHARGE',
+        `Explorers at ${grade} grade cannot list paid Huddle prices`
+      );
+    }
     if (!Array.isArray(rowsInput)) {
       throw new HuddleSettingsError(400, 'INVALID_PRICES_PAYLOAD', 'Prices must be an array');
     }
@@ -603,11 +714,11 @@ export class HuddleSettingsService {
           'Floor price cannot exceed usual price'
         );
       }
-      if (usualPaise > HUDDLE_MAX_PAISE) {
+      if (usualPaise > gradeMax) {
         throw new HuddleSettingsError(
           400,
-          'PRICE_ABOVE_MAXIMUM',
-          'Usual price cannot exceed ₹10,000 (1000000 paise)'
+          'PRICE_ABOVE_GRADE_MAX',
+          `Usual price cannot exceed ₹${Math.round(Number(gradeMax) / 100)} (${gradeMax} paise) for ${grade} grade`
         );
       }
 
@@ -728,7 +839,13 @@ export class HuddleSettingsService {
   public static async submitPan(
     userId: string,
     input: { pan?: string; email?: string; phone?: string; name?: string }
-  ): Promise<{ panLast4: string; panVerified: boolean; panKycStatus: 'PENDING' | 'VERIFIED' | 'FAILED'; cashfreeVendorId: string }> {
+  ): Promise<{
+    panLast4: string;
+    panVerified: boolean;
+    panKycStatus: 'PENDING' | 'VERIFIED' | 'FAILED';
+    cashfreeVendorId: string;
+    payoutReviewStatus: string;
+  }> {
     const profile = await this.requireExplorer(userId);
     const panNormalized = (input?.pan || '').trim().toUpperCase();
 
@@ -760,19 +877,58 @@ export class HuddleSettingsService {
     const kycStatus: 'PENDING' | 'VERIFIED' | 'FAILED' =
       kycResult.kycStatus || (kycResult.panVerified ? 'VERIFIED' : 'PENDING');
 
-    await this.store.updateProfile(profile.id, {
+    const verifiedName = (kycResult.verifiedName || '').trim() || null;
+    const expectedLegalName = (profile.verified_legal_name || '').trim() || null;
+    let payoutReviewStatus: string;
+    if (!verifiedName) {
+      // Cashfree did not return a verified legal/bank name -> hold for admin review; never trust typed input
+      payoutReviewStatus = 'PENDING_ADMIN_NAME_REVIEW';
+    } else if (
+      expectedLegalName &&
+      verifiedName.toLowerCase().replace(/\s+/g, ' ') !==
+        expectedLegalName.toLowerCase().replace(/\s+/g, ' ')
+    ) {
+      payoutReviewStatus = 'MISMATCH_HELD';
+    } else {
+      payoutReviewStatus = 'VERIFIED';
+    }
+
+    const phoneChanged = Boolean(profile.phone && rawPhone !== profile.phone);
+    const vendorChanged = Boolean(
+      profile.cashfree_vendor_id && kycResult.vendorId && kycResult.vendorId !== profile.cashfree_vendor_id
+    );
+
+    const patch: Partial<ExplorerSettingsProfile> = {
       pan_last4: kycResult.panLast4,
       pan_verified: Boolean(kycResult.panVerified),
       pan_kyc_status: kycStatus,
       phone: rawPhone,
       cashfree_vendor_id: kycResult.vendorId,
-    });
+      cashfree_verified_name: verifiedName,
+      payout_review_status: payoutReviewStatus,
+    };
+    if (phoneChanged || vendorChanged) {
+      patch.payout_paused_until = new Date(
+        Date.now() + GRADE_ANTI_CHEAT_RULES.payoutChangePauseDays * 86400000
+      ).toISOString();
+    }
+
+    await this.store.updateProfile(profile.id, patch);
+
+    if (this.store === defaultSupabaseStore) {
+      AbuseCaseService.flagIdentityMatchesForCandidate({
+        userId,
+        phone: rawPhone,
+        vendorId: kycResult.vendorId,
+      }).catch(() => {});
+    }
 
     return {
       panLast4: kycResult.panLast4,
       panVerified: Boolean(kycResult.panVerified),
       panKycStatus: kycStatus,
       cashfreeVendorId: kycResult.vendorId,
+      payoutReviewStatus,
     };
   }
 

@@ -729,17 +729,30 @@ export class CashfreeService {
   private static evaluateVendorKyc(data: any): {
     panVerified: boolean;
     kycStatus: 'PENDING' | 'VERIFIED' | 'FAILED';
+    verifiedName: string | null;
   } {
     const status = String(data?.status || '').toUpperCase();
     const kycState = String(
       data?.kyc_details?.status ||
-        data?.kyc_status ||
-        data?.verification_status ||
-        ''
+      data?.kyc_status ||
+      data?.verification_status ||
+      ''
     ).toUpperCase();
 
+    // Only accept a verified name returned directly by Cashfree KYC/bank verification; never user-submitted data.name
+    const verifiedNameRaw =
+      data?.kyc_details?.name_on_pan ||
+      data?.kyc_details?.pan_verified_name ||
+      data?.upi?.name_at_bank ||
+      data?.bank?.name_at_bank ||
+      null;
+    const verifiedName =
+      typeof verifiedNameRaw === 'string' && verifiedNameRaw.trim().length > 0
+        ? verifiedNameRaw.trim()
+        : null;
+
     if (status === 'BLOCKED' || status === 'DELETED' || kycState === 'REJECTED' || kycState === 'FAILED') {
-      return { panVerified: false, kycStatus: 'FAILED' };
+      return { panVerified: false, kycStatus: 'FAILED', verifiedName };
     }
     const kycConfirmed =
       kycState === 'VERIFIED' ||
@@ -748,9 +761,9 @@ export class CashfreeService {
       (kycState === '' && data?.verify_account !== false && status === 'ACTIVE');
 
     if (status === 'ACTIVE' && kycConfirmed) {
-      return { panVerified: true, kycStatus: 'VERIFIED' };
+      return { panVerified: true, kycStatus: 'VERIFIED', verifiedName };
     }
-    return { panVerified: false, kycStatus: 'PENDING' };
+    return { panVerified: false, kycStatus: 'PENDING', verifiedName };
   }
 
   /**
@@ -770,6 +783,7 @@ export class CashfreeService {
     panLast4: string;
     panVerified: boolean;
     kycStatus: 'PENDING' | 'VERIFIED' | 'FAILED';
+    verifiedName: string | null;
   }> {
     const creds = this.resolveHuddleCredentials();
     const cleanPan = (params.pan || '').trim().toUpperCase();
@@ -788,11 +802,13 @@ export class CashfreeService {
     }
 
     if (creds.mock) {
+      // Never invent a verified name in mock mode; return null so admin name review triggers unless verified
       return {
         vendorId,
         panLast4,
         panVerified: true,
         kycStatus: 'VERIFIED',
+        verifiedName: null,
       };
     }
 
@@ -838,6 +854,7 @@ export class CashfreeService {
         panLast4,
         panVerified: existing.panVerified,
         kycStatus: existing.kycStatus,
+        verifiedName: existing.verifiedName,
       };
     }
 
@@ -854,6 +871,7 @@ export class CashfreeService {
       panLast4,
       panVerified: evaluated.panVerified,
       kycStatus: evaluated.kycStatus,
+      verifiedName: evaluated.verifiedName,
     };
   }
 
@@ -863,10 +881,11 @@ export class CashfreeService {
   public static async getVendorKycStatus(vendorId: string): Promise<{
     panVerified: boolean;
     kycStatus: 'PENDING' | 'VERIFIED' | 'FAILED';
+    verifiedName: string | null;
   }> {
     const creds = this.resolveHuddleCredentials();
     if (creds.mock) {
-      return { panVerified: true, kycStatus: 'VERIFIED' };
+      return { panVerified: true, kycStatus: 'VERIFIED', verifiedName: null };
     }
 
     const url = `${creds.baseUrl}/easy-split/vendors/${encodeURIComponent(vendorId)}`;
@@ -879,7 +898,7 @@ export class CashfreeService {
       },
     });
     if (!response.ok) {
-      return { panVerified: false, kycStatus: 'PENDING' };
+      return { panVerified: false, kycStatus: 'PENDING', verifiedName: null };
     }
     const data: any = await response.json().catch(() => ({}));
     return this.evaluateVendorKyc(data);

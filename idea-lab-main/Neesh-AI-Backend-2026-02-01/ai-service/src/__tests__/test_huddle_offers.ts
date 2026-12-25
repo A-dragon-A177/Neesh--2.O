@@ -42,7 +42,7 @@ function createMockDb(): MockOffersDb {
         {
           id: 'exp-bargain',
           user_id: 'user-exp-1',
-          state: 'ACTIVE',
+          pioneer_grade: 'PRO',
           paid_huddles_enabled: true,
           free_huddles_enabled: false,
           fixed_price_only: false,
@@ -54,7 +54,7 @@ function createMockDb(): MockOffersDb {
         {
           id: 'exp-fixed',
           user_id: 'user-exp-2',
-          state: 'ACTIVE',
+          pioneer_grade: 'PRO',
           paid_huddles_enabled: true,
           free_huddles_enabled: false,
           fixed_price_only: true,
@@ -66,7 +66,7 @@ function createMockDb(): MockOffersDb {
         {
           id: 'exp-free',
           user_id: 'user-exp-3',
-          state: 'ACTIVE',
+          pioneer_grade: 'SCOUT',
           paid_huddles_enabled: false,
           free_huddles_enabled: true,
           fixed_price_only: false,
@@ -86,7 +86,7 @@ function createMockDb(): MockOffersDb {
         'exp-fixed',
         [
           { durationMinutes: 30, usualPricePaise: 150000, floorPaise: 150000 },
-          { durationMinutes: 60, usualPricePaise: 250000, floorPaise: 250000 },
+          { durationMinutes: 60, usualPricePaise: 199900, floorPaise: 199900 },
         ],
       ],
       ['exp-free', []],

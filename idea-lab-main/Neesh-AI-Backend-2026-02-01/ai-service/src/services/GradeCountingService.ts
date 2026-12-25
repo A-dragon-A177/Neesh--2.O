@@ -163,8 +163,14 @@ export class GradeCountingService {
     huddles: CountingHuddleInput[];
     interactions: CountingInteractionInput[];
     excludedRatingKeys?: Set<string>;
+    excludedTapIds?: Set<string>;
+    excludedHuddleIds?: Set<string>;
+    excludedInteractionIds?: Set<string>;
   }): GradeCountingEvaluation {
     const excludedRatingKeys = input.excludedRatingKeys || new Set<string>();
+    const excludedTapIds = input.excludedTapIds || new Set<string>();
+    const excludedHuddleIds = input.excludedHuddleIds || new Set<string>();
+    const excludedInteractionIds = input.excludedInteractionIds || new Set<string>();
     const now = input.now || new Date();
     const todayIst = toIstDayKey(now);
 
@@ -214,15 +220,16 @@ export class GradeCountingService {
       return uf.find(founderId) === uf.find(exp.userId);
     };
 
-    // Group active helped taps (undoneAt === null)
+    // Group active helped taps (undoneAt === null and not removed by active abuse cases)
     const activeTaps = input.taps
-      .filter((t) => !t.undoneAt)
+      .filter((t) => !t.undoneAt && !excludedTapIds.has(t.id))
       .slice()
       .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
 
     // 2. Validate Spark reviews FIRST (B2: copied-text & 5-a-day rules determine which reviews qualify)
     const interactionsByExplorer = new Map<string, CountingInteractionInput[]>();
     for (const it of input.interactions) {
+      if (excludedInteractionIds.has(it.id)) continue;
       const list = interactionsByExplorer.get(it.explorerId) || [];
       list.push(it);
       interactionsByExplorer.set(it.explorerId, list);
@@ -417,11 +424,11 @@ export class GradeCountingService {
       countedTapsByExplorer.set(explorerId, keptTaps);
     }
 
-    // 6. Huddles counting (Item 12 + B1, B5)
+    // 6. Huddles counting (Item 12 + B1, B5 + Item 26 excludedHuddleIds)
     // B1: Own-cluster never counts.
     // B5: Total stays 1 per founder, AND a paid Huddle still counts as paid even after an earlier free Huddle with the same founder.
     const completedHuddles = input.huddles
-      .filter((h) => h.state === 'COMPLETED')
+      .filter((h) => h.state === 'COMPLETED' && !excludedHuddleIds.has(h.id))
       .slice()
       .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
 
@@ -579,6 +586,7 @@ export class GradeCountingService {
       interactionRows,
       huddleRatingRows,
       threatRows,
+      abuseRows,
     ] = await Promise.all([
         fetchAllPages<any>(
           (from, to) =>
@@ -676,7 +684,28 @@ export class GradeCountingService {
           'rating_threat_reports',
           pageSize
         ),
+        fetchAllPages<any>(
+          (from, to) =>
+            supabase
+              .from('abuse_cases')
+              .select('removed_tap_ids, removed_huddle_ids, removed_interaction_ids')
+              .in('status', ['APPLIED', 'APPEALED', 'UPHELD'])
+              .order('created_at', { ascending: true })
+              .order('id', { ascending: true })
+              .range(from, to),
+          'abuse_cases',
+          pageSize
+        ),
       ]);
+
+    const excludedTapIds = new Set<string>();
+    const excludedHuddleIds = new Set<string>();
+    const excludedInteractionIds = new Set<string>();
+    for (const ac of abuseRows || []) {
+      for (const id of ac.removed_tap_ids || []) excludedTapIds.add(String(id));
+      for (const id of ac.removed_huddle_ids || []) excludedHuddleIds.add(String(id));
+      for (const id of ac.removed_interaction_ids || []) excludedInteractionIds.add(String(id));
+    }
 
     const huddleRatingMap = new Map<string, number>();
     for (const hr of huddleRatingRows) {
@@ -772,6 +801,9 @@ export class GradeCountingService {
         createdAt: i.created_at,
       })),
       excludedRatingKeys,
+      excludedTapIds,
+      excludedHuddleIds,
+      excludedInteractionIds,
     });
   }
 }

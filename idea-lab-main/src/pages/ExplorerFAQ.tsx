@@ -38,71 +38,61 @@ export const ExplorerFAQ: React.FC = () => {
           <div className="bg-white border border-slate-200 hover:border-[#85CED1] rounded-sm p-6 shadow-sm transition-colors">
             <div className="flex items-center gap-3 mb-3">
               <PioneerGradeBadge grade="SCOUT" size="sm" />
-              <h2 className="text-xl font-extrabold text-slate-950">What is Scout Pioneer grade and how do I graduate to Seed grade?</h2>
+              <h2 className="text-xl font-extrabold text-slate-950">How do New and Scout grades advance to paid Huddles?</h2>
             </div>
             <p className="text-slate-600 text-sm leading-relaxed">
-              All new Explorers start at Scout grade as an unpaid entry tier. Scout interactions are completely free (₹0 fee, no escrow, no payment). Founders still rate your feedback on a 1–5 scale, which computes toward your Weighted Average Rating (WAR). Once you complete at least 3 free interactions with a WAR of 3.50 or higher and verified LinkedIn, you automatically graduate to Seed Pioneer grade and can begin charging founders ₹100–₹500 per interaction.
-            </p>
-          </div>
-
-          <div className="bg-white border border-slate-200 hover:border-[#85CED1] rounded-sm p-6 shadow-sm transition-colors">
-            <div className="flex items-center gap-3 mb-3">
-              <PioneerGradeBadge grade="ELITE" size="sm" />
-              <h2 className="text-xl font-extrabold text-slate-950">How do I reach Elite grade?</h2>
-            </div>
-            <p className="text-slate-600 text-sm leading-relaxed">
-              Elite is the highest Pioneer grade on Neesh. Reaching Elite requires 50 completed paid interactions and a weighted average rating of 4.5 or above. Reaching Master first (30 interactions, 4.3+ rating) is required, after which your final advancement to Elite includes admin review.
+              Every Explorer starts at New Pioneer (free Huddles only) and progresses through Scout (free only), Seed (up to ₹399), Rising (up to ₹799), and Pro (up to ₹1,999 when enabled) based on trusted founder Signatures, completed Huddles, rating, tenure, and streak—always approved by an admin.
             </p>
           </div>
 
           <div className="bg-white border border-[#85CED1]/70 rounded-sm p-6 shadow-sm">
-            <h2 className="text-lg font-extrabold text-slate-950 mb-3">What are the Pioneer Grade requirements and fee ranges?</h2>
+            <h2 className="text-lg font-extrabold text-slate-950 mb-3">What are the Pioneer Grade requirements and max Huddle prices?</h2>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm border-collapse">
                 <thead>
                   <tr className="border-b border-[#85CED1]/50 text-slate-600 text-xs uppercase">
                     <th className="py-2.5 px-3 font-bold">Grade</th>
-                    <th className="py-2.5 px-3 font-bold">Interactions Required</th>
-                    <th className="py-2.5 px-3 font-bold">WAR Required</th>
-                    <th className="py-2.5 px-3 font-bold">Fee Range</th>
+                    <th className="py-2.5 px-3 font-bold">Trusted Founders</th>
+                    <th className="py-2.5 px-3 font-bold">Huddles / Paid</th>
+                    <th className="py-2.5 px-3 font-bold">Rating / Days / Streak</th>
+                    <th className="py-2.5 px-3 font-bold">Max Huddle Price</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 text-slate-700">
                   <tr className="hover:bg-[#85CED1]/10">
-                    <td className="py-2.5 px-3"><PioneerGradeBadge grade="SCOUT" size="sm" /></td>
+                    <td className="py-2.5 px-3"><PioneerGradeBadge grade="NEW" size="sm" /></td>
                     <td className="py-2.5 px-3">0 (Entry)</td>
+                    <td className="py-2.5 px-3">0 / 0</td>
                     <td className="py-2.5 px-3">—</td>
-                    <td className="py-2.5 px-3 text-slate-500 font-medium">Free (Unpaid)</td>
+                    <td className="py-2.5 px-3 text-slate-500 font-medium">Free only</td>
+                  </tr>
+                  <tr className="hover:bg-[#85CED1]/10">
+                    <td className="py-2.5 px-3"><PioneerGradeBadge grade="SCOUT" size="sm" /></td>
+                    <td className="py-2.5 px-3">5</td>
+                    <td className="py-2.5 px-3">2 / 0</td>
+                    <td className="py-2.5 px-3">3.80+ / 14d / 7d</td>
+                    <td className="py-2.5 px-3 text-slate-500 font-medium">Free only</td>
                   </tr>
                   <tr className="hover:bg-[#85CED1]/10">
                     <td className="py-2.5 px-3"><PioneerGradeBadge grade="SEED" size="sm" /></td>
-                    <td className="py-2.5 px-3">3 free</td>
-                    <td className="py-2.5 px-3">3.50+</td>
-                    <td className="py-2.5 px-3 text-[#0E7C86] font-bold">₹100–₹500</td>
+                    <td className="py-2.5 px-3">16</td>
+                    <td className="py-2.5 px-3">5 / 0</td>
+                    <td className="py-2.5 px-3">4.10+ / 30d / 15d</td>
+                    <td className="py-2.5 px-3 text-[#0E7C86] font-bold">Up to ₹399 (min ₹199)</td>
                   </tr>
                   <tr className="hover:bg-[#85CED1]/10">
                     <td className="py-2.5 px-3"><PioneerGradeBadge grade="RISING" size="sm" /></td>
-                    <td className="py-2.5 px-3">5</td>
-                    <td className="py-2.5 px-3">3.80+</td>
-                    <td className="py-2.5 px-3 text-[#0E7C86] font-bold">₹200–₹800</td>
+                    <td className="py-2.5 px-3">36</td>
+                    <td className="py-2.5 px-3">11 / 0</td>
+                    <td className="py-2.5 px-3">4.15+ / 90d / 22d</td>
+                    <td className="py-2.5 px-3 text-[#0E7C86] font-bold">Up to ₹799 (min ₹199)</td>
                   </tr>
                   <tr className="hover:bg-[#85CED1]/10">
                     <td className="py-2.5 px-3"><PioneerGradeBadge grade="PRO" size="sm" /></td>
-                    <td className="py-2.5 px-3">15</td>
-                    <td className="py-2.5 px-3">4.00+</td>
-                    <td className="py-2.5 px-3 text-[#0E7C86] font-bold">₹800–₹3,000</td>
-                  </tr>
-                  <tr className="hover:bg-[#85CED1]/10">
-                    <td className="py-2.5 px-3"><PioneerGradeBadge grade="MASTER" size="sm" /></td>
-                    <td className="py-2.5 px-3">30</td>
-                    <td className="py-2.5 px-3">4.30+</td>
-                    <td className="py-2.5 px-3 text-[#0E7C86] font-bold">₹3,000–₹6,000</td>
-                  </tr>
-                  <tr className="hover:bg-[#85CED1]/10">
-                    <td className="py-2.5 px-3"><PioneerGradeBadge grade="ELITE" size="sm" /></td>
-                    <td className="py-2.5 px-3">50</td>
-                    <td className="py-2.5 px-3">4.50+</td>
-                    <td className="py-2.5 px-3 text-[#0E7C86] font-bold">₹6,000–₹10,000</td>
+                    <td className="py-2.5 px-3">65</td>
+                    <td className="py-2.5 px-3">20 / 8 paid</td>
+                    <td className="py-2.5 px-3">4.25+ / 150d / 27d</td>
+                    <td className="py-2.5 px-3 text-[#0E7C86] font-bold">Up to ₹1,999 (min ₹199)</td>
                   </tr>
                 </tbody>
               </table>

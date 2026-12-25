@@ -37,11 +37,21 @@ export class DirectRequestController {
       });
     } catch (err: any) {
       console.error('[DirectRequestController] Create exception:', err);
-      if (err.message?.includes('SCOUT_GRADE_INELIGIBLE')) {
+      if (err.message?.includes('SCOUT_GRADE_INELIGIBLE') || err.message?.includes('CHARGE_INELIGIBLE')) {
         res.status(422).json({
           error: err.message,
-          code: 'SCOUT_GRADE_INELIGIBLE',
+          code: 'CHARGE_INELIGIBLE',
         });
+        return;
+      }
+      if (err.message?.includes('USER_BANNED') || err.message?.includes('PAID_HUDDLES_PAUSED') || err.message?.includes('PAYOUT_NAME_HELD')) {
+        res.status(403).json({
+          error: err.message,
+        });
+        return;
+      }
+      if (err.message?.includes('PRICE_OUT_OF_GRADE_BOUNDS')) {
+        res.status(400).json({ error: err.message });
         return;
       }
       const isValidation = err.message?.includes('characters') || err.message?.includes('required');

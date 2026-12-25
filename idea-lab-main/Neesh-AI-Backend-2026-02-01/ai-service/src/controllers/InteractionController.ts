@@ -6,6 +6,8 @@
 import { Request, Response } from 'express';
 import { supabase } from '../config/supabase';
 import { InteractionService } from '../services/InteractionService';
+import { AbuseCaseService } from '../services/AbuseCaseService';
+import { HuddleError } from '../services/HuddleService';
 import { LocalV19Store } from '../services/LocalV19Store';
 import { isLocalStoreEnabled } from '../config/featureFlags';
 
@@ -21,6 +23,8 @@ export class InteractionController {
         res.status(401).json({ error: 'Unauthorized: Authentication required' });
         return;
       }
+
+      await AbuseCaseService.assertNotBanned(userId);
 
       // Resolve explorer profile id for this user
       let explorerId = '';
@@ -129,6 +133,14 @@ export class InteractionController {
       });
     } catch (err: any) {
       console.error('[InteractionController] Submit exception:', err);
+      if (err instanceof HuddleError) {
+        res.status(err.statusCode).json({ error: err.message || err.code });
+        return;
+      }
+      if (String(err?.message || '').includes('USER_BANNED')) {
+        res.status(403).json({ error: err.message });
+        return;
+      }
       const isValidationErr =
         err.message?.includes('characters') ||
         err.message?.includes('Self-interaction') ||

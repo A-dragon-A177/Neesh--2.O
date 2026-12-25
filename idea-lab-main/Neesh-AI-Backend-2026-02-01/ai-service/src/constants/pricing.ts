@@ -25,26 +25,8 @@ export const FOUNDING_EXPLORER_MAX_CAP: number = 65; // Cumulative platform-wide
 export const FOUNDING_EXPLORER_COMMISSION_FREE_DAYS: number = 90; // 90 days commission free
 export const SCOUT_INTERACTION_FEE_PAISE: bigint = 0n;
 
-// Pioneer Grade Fee Ranges in Paise (Section O.1 & Schema Defaults)
-/**
- * @deprecated Legacy V19 grade fee caps. Do not use in any Huddle path (Huddles use `explorer_huddle_prices` with floor + usual price).
- */
-export interface GradeFeeRange {
-  readonly minPaise: bigint;
-  readonly maxPaise: bigint;
-}
-
-/**
- * @deprecated Legacy V19 grade fee ranges. Do not use in any Huddle path.
- */
-export const GRADE_FEE_RANGES: Record<string, GradeFeeRange> = {
-  SCOUT: { minPaise: 0n, maxPaise: 0n },               // Free tier — no payment
-  SEED: { minPaise: 10000n, maxPaise: 50000n },        // ₹100 – ₹500
-  RISING: { minPaise: 30000n, maxPaise: 150000n },     // ₹300 – ₹1,500
-  PRO: { minPaise: 80000n, maxPaise: 300000n },        // ₹800 – ₹3,000
-  MASTER: { minPaise: 150000n, maxPaise: 600000n },    // ₹1,500 – ₹6,000
-  ELITE: { minPaise: 300000n, maxPaise: 1000000n },    // ₹3,000 – ₹10,000
-} as const;
+// Pricing tiers moved to canonical gradeRules.ts (GRADE_LADDER maxPricePaise)
+export const COMMISSION_TIERS_REMOVED_NOTE = true;
 
 // Commission Tiers (W.3)
 export interface CommissionTier {

@@ -30,6 +30,11 @@ export function canCharge(grade?: string | null): boolean {
   return grade === 'SEED' || grade === 'RISING' || grade === 'PRO';
 }
 
+export function gradeMaxPricePaise(grade?: string | null): bigint {
+  if (!canCharge(grade)) return 0n;
+  return BigInt(GRADE_LADDER[grade as ExplorerGrade].maxPricePaise);
+}
+
 export const GRADE_LADDER: Record<ExplorerGrade, GradeBarConfig> = {
   NEW: {
     grade: 'NEW',

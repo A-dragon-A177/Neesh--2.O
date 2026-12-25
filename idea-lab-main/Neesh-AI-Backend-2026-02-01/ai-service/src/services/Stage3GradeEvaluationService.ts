@@ -1198,6 +1198,65 @@ export class Stage3GradeEvaluationService {
       throw new GradeApprovalError(500, 'TX_FAILED', msg);
     }
 
+    const closedHuddles: Array<{
+      huddleId: string;
+      founderId: string;
+      explorerId: string;
+      pricePaise: number;
+    }> = Array.isArray((txData as any)?.closedHuddles) ? (txData as any).closedHuddles : [];
+
+    // Notify both parties when a grade drop closes unpaid offers that exceed the new max
+    if (closedHuddles.length > 0) {
+      const userIds = new Set<string>([expRow.user_id]);
+      for (const ch of closedHuddles) {
+        if (ch.founderId) userIds.add(ch.founderId);
+      }
+      const { data: userRows } = await supabase
+        .from('users')
+        .select('id, email')
+        .in('id', Array.from(userIds));
+      const emailByUserId = new Map<string, string>();
+      for (const u of userRows || []) {
+        if (u.email) emailByUserId.set(u.id, u.email);
+      }
+
+      for (const ch of closedHuddles) {
+        const explorerEmail = emailByUserId.get(expRow.user_id);
+        const founderEmail = emailByUserId.get(ch.founderId);
+        if (explorerEmail) {
+          await NotificationService.send({
+            type: 'HUDDLE_OFFER_CLOSED_GRADE_DROP',
+            recipientEmail: explorerEmail,
+            data: { huddleId: ch.huddleId, pricePaise: ch.pricePaise, newGrade: target },
+          }).catch(() => {});
+        }
+        if (founderEmail) {
+          await NotificationService.send({
+            type: 'HUDDLE_OFFER_CLOSED_GRADE_DROP',
+            recipientEmail: founderEmail,
+            data: { huddleId: ch.huddleId, pricePaise: ch.pricePaise, newGrade: target },
+          }).catch(() => {});
+        }
+      }
+    }
+
+    // Record reason & email Explorer about grade change (Item 29)
+    const { data: expUser } = await supabase
+      .from('users')
+      .select('email')
+      .eq('id', expRow.user_id)
+      .maybeSingle();
+    if (expUser?.email) {
+      await NotificationService.send({
+        type: 'PIONEER_GRADE_UPGRADED',
+        recipientEmail: expUser.email,
+        data: {
+          newGrade: target,
+          reason: histReason,
+        },
+      }).catch(() => {});
+    }
+
     return {
       success: true,
       decision: 'APPROVED',

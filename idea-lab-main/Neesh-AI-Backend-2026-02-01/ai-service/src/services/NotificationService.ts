@@ -10,6 +10,7 @@
  */
 
 import { Resend } from 'resend';
+import { gradeMaxPricePaise } from '../constants/gradeRules';
 
 export type NotificationType =
   | 'SPARK_FIRST_INTERACTION'
@@ -37,7 +38,12 @@ export type NotificationType =
   | 'HUDDLE_DISPUTE_RESOLVED'
   | 'SHOWCASE_CONSENT_REQUEST'
   | 'DEMOTION_WARNING_DAY1'
-  | 'DEMOTION_WARNING_DAY7';
+  | 'DEMOTION_WARNING_DAY7'
+  | 'HUDDLE_OFFER_CLOSED_GRADE_DROP'
+  | 'ABUSE_CASE_DECIDED'
+  | 'APPEAL_DECIDED'
+  | 'COMPLAINT_PAUSED'
+  | 'IDENTITY_MATCH_REVIEW';
 
 export interface SendNotificationParams {
   type: NotificationType;
@@ -237,16 +243,19 @@ export class NotificationService {
       }
 
       case 'PIONEER_GRADE_UPGRADED': {
-        const newGrade = data.newGrade || 'RISING';
-        const feeRange = data.feeRange || '₹200 – ₹800';
+        const newGrade = String(data.newGrade || 'SEED');
+        const maxPaise = gradeMaxPricePaise(newGrade);
+        const maxLabel = maxPaise > 0n ? `Up to ₹${Number(maxPaise / 100n)}` : 'Free only';
+        const feeRange = data.feeRange || maxLabel;
         return {
-          subject: `Your Pioneer grade just upgraded to ${newGrade}`,
+          subject: `Your Pioneer grade just updated to ${newGrade}`,
           html: `
-            <h2>Congratulations! You are now a ${newGrade} Pioneer.</h2>
-            <p>Your objective Pioneer Points have unlocked a new grade tier:</p>
+            <h2>Pioneer Grade Update: ${newGrade}</h2>
+            <p>Your Pioneer grade has been updated:</p>
             <ul>
               <li>Grade: <strong>${newGrade}</strong></li>
-              <li>New Fee Range: <strong>${feeRange}</strong></li>
+              <li>Max Huddle Price: <strong>${feeRange}</strong></li>
+              ${data.reason ? `<li>Reason: <strong>${data.reason}</strong></li>` : ''}
             </ul>
             <p><a href="https://neesh.ai/dashboard/explorer">View Your Updated Profile →</a></p>
           `,
@@ -344,6 +353,34 @@ export class NotificationService {
             <p>Demotion review date: <strong>${reviewDate}</strong>.</p>
             <p><strong>How to recover:</strong> Give clear, tailored feedback on Sparks and free Huddles to raise your rating back to ${neededRating} or higher before the review date.</p>
             <p><a href="https://neesh.ai/dashboard/explorer">Open Explorer Dashboard →</a></p>
+          `,
+        };
+      }
+
+      case 'HUDDLE_OFFER_CLOSED_GRADE_DROP': {
+        const priceRupees = data.pricePaise ? Math.round(Number(data.pricePaise) / 100) : 0;
+        return {
+          subject: 'Open Huddle offer closed after Explorer grade update',
+          html: `
+            <h2>Unpaid Huddle Offer Closed</h2>
+            <p>An open Huddle offer (${priceRupees > 0 ? `₹${priceRupees}` : 'paid'}) was closed because the Explorer's grade maximum changed before payment was agreed.</p>
+            <p>You can send a new offer within the current price limit.</p>
+          `,
+        };
+      }
+
+      case 'ABUSE_CASE_DECIDED':
+      case 'APPEAL_DECIDED':
+      case 'COMPLAINT_PAUSED':
+      case 'IDENTITY_MATCH_REVIEW': {
+        return {
+          subject: `Neesh account notice: ${type.replace(/_/g, ' ').toLowerCase()}`,
+          html: `
+            <h2>Account Standing Update</h2>
+            <p><strong>Status:</strong> ${data.status || type}</p>
+            <p><strong>Reason:</strong> ${data.reason || 'Policy or quality review update.'}</p>
+            ${data.grade ? `<p><strong>Current grade:</strong> ${data.grade}</p>` : ''}
+            ${data.pausedUntil ? `<p><strong>Paid Huddles paused until:</strong> ${data.pausedUntil}</p>` : ''}
           `,
         };
       }

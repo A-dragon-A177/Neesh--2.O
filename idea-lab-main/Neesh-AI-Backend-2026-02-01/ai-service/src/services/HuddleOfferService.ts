@@ -2,7 +2,6 @@ import { supabase } from '../config/supabase';
 import { isHuddlesEnabled, isLocalStoreEnabled } from '../config/featureFlags';
 import {
   HUDDLE_DURATIONS,
-  HUDDLE_MAX_PAISE,
   MAX_OFFER_ROUNDS,
   MAX_OPEN_NEGOTIATIONS_PER_FOUNDER,
   OFFER_TTL_HOURS,
@@ -10,6 +9,8 @@ import {
   SHORT_HUDDLE_MAX_AHEAD_DAYS,
   SHORT_HUDDLE_MIN_LEAD_HOURS,
 } from '../constants/huddlePricing';
+import { canCharge, gradeMaxPricePaise } from '../constants/gradeRules';
+import { AbuseCaseService } from './AbuseCaseService';
 import { explorerCommission, founderFee, gstOn } from './HuddleMoney';
 import {
   ACTIVE_HUDDLE_STATES,
@@ -37,12 +38,17 @@ export interface ExplorerOfferContext {
   id: string;
   user_id: string;
   pioneer_grade?: string;
+  is_banned?: boolean;
   linkedin_verified?: boolean;
   paid_huddles_enabled: boolean;
   free_huddles_enabled: boolean;
   fixed_price_only: boolean;
   paid_blocked?: boolean;
   paid_blocked_load_error?: boolean;
+  payout_paused_until?: string | null;
+  penalty_paid_paused_until?: string | null;
+  complaint_paused_until?: string | null;
+  payout_review_status?: string | null;
   email?: string;
 }
 
@@ -160,7 +166,7 @@ const defaultSupabaseStore: HuddleOfferStoreAdapter = {
   async getExplorerContext(explorerId: string) {
     const { data, error } = await supabase
       .from('explorer_profiles')
-      .select('id, user_id, pioneer_grade, linkedin_verified, paid_huddles_enabled, free_huddles_enabled, fixed_price_only')
+      .select('id, user_id, pioneer_grade, is_banned, linkedin_verified, paid_huddles_enabled, free_huddles_enabled, fixed_price_only')
       .eq('id', explorerId)
       .maybeSingle();
     if (error) {
@@ -205,16 +211,31 @@ const defaultSupabaseStore: HuddleOfferStoreAdapter = {
 
     let paidBlocked = false;
     let paidBlockedLoadError = false;
+    let penaltyPausedUntil: string | null = null;
+    let complaintPausedUntil: string | null = null;
+    let payoutPausedUntil: string | null = null;
+    let payoutReviewStatus: string | null = null;
     try {
-      const { data: gs, error: gsErr } = await supabase
-        .from('explorer_grade_state')
-        .select('paid_blocked')
-        .eq('explorer_id', explorerId)
-        .maybeSingle();
-      if (gsErr) {
+      const [{ data: gs, error: gsErr }, { data: priv, error: privErr }] = await Promise.all([
+        supabase
+          .from('explorer_grade_state')
+          .select('paid_blocked, penalty_paid_paused_until, complaint_paused_until')
+          .eq('explorer_id', explorerId)
+          .maybeSingle(),
+        supabase
+          .from('explorer_private')
+          .select('payout_paused_until, payout_review_status')
+          .eq('explorer_id', explorerId)
+          .maybeSingle(),
+      ]);
+      if (gsErr || privErr) {
         paidBlockedLoadError = true;
       } else {
         paidBlocked = Boolean(gs?.paid_blocked);
+        penaltyPausedUntil = gs?.penalty_paid_paused_until || null;
+        complaintPausedUntil = gs?.complaint_paused_until || null;
+        payoutPausedUntil = priv?.payout_paused_until || null;
+        payoutReviewStatus = priv?.payout_review_status || null;
       }
     } catch {
       paidBlockedLoadError = true;
@@ -224,6 +245,10 @@ const defaultSupabaseStore: HuddleOfferStoreAdapter = {
       ...(data as any),
       paid_blocked: paidBlocked,
       paid_blocked_load_error: paidBlockedLoadError,
+      payout_paused_until: payoutPausedUntil,
+      penalty_paid_paused_until: penaltyPausedUntil,
+      complaint_paused_until: complaintPausedUntil,
+      payout_review_status: payoutReviewStatus,
       email,
     } as ExplorerOfferContext;
   },
@@ -565,6 +590,61 @@ export class HuddleOfferService {
     return { startsAt, warnings };
   }
 
+  private static assertPaidOfferAllowedNow(
+    explorer: ExplorerOfferContext,
+    now: Date,
+    prefix: string
+  ): void {
+    if (explorer.is_banned || explorer.pioneer_grade === 'SUSPENDED' || explorer.pioneer_grade === 'DELETED') {
+      throw new HuddleError(403, 'USER_BANNED', 'This Explorer is banned from paid Huddles');
+    }
+    if (explorer.paid_blocked_load_error) {
+      throw new HuddleError(
+        503,
+        'WARNING_STATUS_UNAVAILABLE',
+        'Unable to verify Explorer rating warning status right now. Please try again.'
+      );
+    }
+    if (explorer.paid_blocked) {
+      throw new HuddleError(
+        403,
+        'DEMOTION_WARNING_PAID_BLOCKED',
+        `${prefix} — temporarily blocked while this Explorer is under a rating warning`
+      );
+    }
+    if (explorer.payout_paused_until && new Date(explorer.payout_paused_until) > now) {
+      throw new HuddleError(
+        403,
+        'PAYOUT_CHANGE_PAUSED',
+        `${prefix} for 14 days after a payout account change`
+      );
+    }
+    if (explorer.penalty_paid_paused_until && new Date(explorer.penalty_paid_paused_until) > now) {
+      throw new HuddleError(
+        403,
+        'PENALTY_PAID_PAUSED',
+        `${prefix} during a 90-day abuse penalty pause`
+      );
+    }
+    if (explorer.complaint_paused_until && new Date(explorer.complaint_paused_until) > now) {
+      throw new HuddleError(
+        403,
+        'COMPLAINT_PAID_PAUSED',
+        `${prefix} during a 30-day upheld complaint pause`
+      );
+    }
+    if (
+      explorer.payout_review_status === 'MISMATCH_HELD' ||
+      explorer.payout_review_status === 'ADMIN_REJECTED'
+    ) {
+      throw new HuddleError(
+        403,
+        'PAYOUT_NAME_HELD',
+        `${prefix} while payout identity review is held or rejected`
+      );
+    }
+  }
+
   private static validateTerms(params: {
     explorer: ExplorerOfferContext;
     prices: ExplorerPriceContext[];
@@ -599,6 +679,15 @@ export class HuddleOfferService {
       if (!explorer.paid_huddles_enabled) {
         throw new HuddleError(422, 'PAID_NOT_OFFERED', 'This Explorer does not offer Paid Huddles');
       }
+      const grade = explorer.pioneer_grade || 'NEW';
+      const gradeMax = gradeMaxPricePaise(grade);
+      if (!canCharge(grade) || gradeMax <= 0n) {
+        throw new HuddleError(
+          403,
+          'GRADE_CANNOT_CHARGE',
+          `Explorers at ${grade} grade cannot offer Paid Huddles`
+        );
+      }
       if (!priceRow) {
         throw new HuddleError(422, 'DURATION_NOT_ACCEPTED', 'Duration is not in Explorer price list');
       }
@@ -611,11 +700,11 @@ export class HuddleOfferService {
           { floorPaise: Number(floorPaise) }
         );
       }
-      if (pricePaise > HUDDLE_MAX_PAISE) {
+      if (pricePaise > gradeMax) {
         throw new HuddleError(
           400,
           'PRICE_ABOVE_MAXIMUM',
-          'Price cannot exceed ₹10,000 (1000000 paise)'
+          `Price cannot exceed ₹${Math.round(Number(gradeMax) / 100)} (${gradeMax} paise) for ${grade} grade`
         );
       }
     }
@@ -641,6 +730,10 @@ export class HuddleOfferService {
       throw new HuddleError(400, 'INVALID_INPUT', 'explorerId and sparkId are required');
     }
 
+    if (this.store === defaultSupabaseStore) {
+      await AbuseCaseService.assertNotBanned(founderUserId);
+    }
+
     const question = (input.question || '').trim();
     if (!question || question.length > 500) {
       throw new HuddleError(400, 'INVALID_QUESTION', 'question is required (1 to 500 chars)');
@@ -649,6 +742,12 @@ export class HuddleOfferService {
     const explorer = await this.store.getExplorerContext(input.explorerId);
     if (!explorer) {
       throw new HuddleError(404, 'EXPLORER_NOT_FOUND', 'Explorer not found');
+    }
+    if (explorer.is_banned) {
+      throw new HuddleError(403, 'USER_BANNED', 'This Explorer is banned from Huddles');
+    }
+    if (this.store === defaultSupabaseStore) {
+      await AbuseCaseService.assertNotBanned(explorer.user_id);
     }
     if (
       explorer.linkedin_verified === false ||
@@ -758,20 +857,7 @@ export class HuddleOfferService {
 
     // Steps 5, 6, 7: Length, Price/Floor, and Start time validation
     if (pricePaise > 0n) {
-      if (explorer.paid_blocked_load_error) {
-        throw new HuddleError(
-          503,
-          'WARNING_STATUS_UNAVAILABLE',
-          'Unable to verify Explorer rating warning status right now. Please try again.'
-        );
-      }
-      if (explorer.paid_blocked) {
-        throw new HuddleError(
-          403,
-          'DEMOTION_WARNING_PAID_BLOCKED',
-          'New paid Huddle offers are temporarily blocked while this Explorer is under a rating warning'
-        );
-      }
+      HuddleOfferService.assertPaidOfferAllowedNow(explorer, now, 'New paid Huddle offers are paused');
     }
 
     const { startsAt, warnings } = this.validateTerms({
@@ -856,9 +942,16 @@ export class HuddleOfferService {
       throw new HuddleError(409, 'INVALID_STATE', 'Huddle is not in NEGOTIATING state');
     }
 
+    if (this.store === defaultSupabaseStore) {
+      await AbuseCaseService.assertNotBanned(callerUserId);
+    }
+
     const explorer = await this.store.getExplorerContext(huddle.explorer_id);
     if (!explorer) {
       throw new HuddleError(404, 'EXPLORER_NOT_FOUND', 'Explorer not found');
+    }
+    if (explorer.is_banned) {
+      throw new HuddleError(403, 'USER_BANNED', 'Explorer is banned from Huddles');
     }
 
     // Step 4: Fixed price Explorers cannot receive or send counters
@@ -896,20 +989,7 @@ export class HuddleOfferService {
     const durationMinutes = Number(input?.durationMinutes);
 
     if (pricePaise > 0n) {
-      if (explorer.paid_blocked_load_error) {
-        throw new HuddleError(
-          503,
-          'WARNING_STATUS_UNAVAILABLE',
-          'Unable to verify Explorer rating warning status right now. Please try again.'
-        );
-      }
-      if (explorer.paid_blocked) {
-        throw new HuddleError(
-          403,
-          'DEMOTION_WARNING_PAID_BLOCKED',
-          'Paid Huddle counters are blocked while this Explorer is under a rating warning'
-        );
-      }
+      HuddleOfferService.assertPaidOfferAllowedNow(explorer, now, 'Paid Huddle counters are paused');
     }
 
     const [prices, availability] = await Promise.all([
@@ -979,6 +1059,11 @@ export class HuddleOfferService {
       throw new HuddleError(409, 'INVALID_STATE', 'Huddle is not in NEGOTIATING state');
     }
 
+    if (this.store === defaultSupabaseStore) {
+      await AbuseCaseService.assertNotBanned(callerUserId);
+      await AbuseCaseService.assertNotBanned(huddle.founder_id);
+    }
+
     const offers = await this.store.getOffersForHuddle(huddleId);
     const latest = offers[offers.length - 1];
     if (!latest || latest.status !== 'OPEN') {
@@ -991,27 +1076,29 @@ export class HuddleOfferService {
       throw new HuddleError(403, 'NOT_YOUR_TURN', 'Wait for the other party to respond');
     }
 
-    await this.store.updateOfferStatus(latest.id, 'ACCEPTED');
-
     const pricePaise = BigInt(latest.price_paise);
     const isFree = pricePaise === 0n;
+    const expCtx = await this.store.getExplorerContext(huddle.explorer_id).catch(() => null);
+    if (!expCtx) {
+      throw new HuddleError(503, 'WARNING_STATUS_UNAVAILABLE', 'Unable to verify Explorer status right now. Please try again.');
+    }
+    if (expCtx.is_banned || expCtx.pioneer_grade === 'SUSPENDED' || expCtx.pioneer_grade === 'DELETED') {
+      throw new HuddleError(403, 'USER_BANNED', 'This account cannot accept Huddles right now.');
+    }
     if (!isFree) {
-      const expCtx = await this.store.getExplorerContext(huddle.explorer_id).catch(() => null);
-      if (!expCtx || expCtx.paid_blocked_load_error) {
+      HuddleOfferService.assertPaidOfferAllowedNow(expCtx, now, 'Accepting paid Huddles is paused');
+      const grade = expCtx.pioneer_grade || 'NEW';
+      const gradeMax = gradeMaxPricePaise(grade);
+      if (!canCharge(grade) || pricePaise > gradeMax) {
         throw new HuddleError(
-          503,
-          'WARNING_STATUS_UNAVAILABLE',
-          'Unable to verify Explorer rating warning status right now. Please try again.'
-        );
-      }
-      if (expCtx.paid_blocked) {
-        throw new HuddleError(
-          403,
-          'DEMOTION_WARNING_PAID_BLOCKED',
-          'Accepting paid Huddles is temporarily blocked while under a rating warning'
+          409,
+          'PRICE_EXCEEDS_CURRENT_GRADE',
+          `This offer exceeds the Explorer's current ${grade} grade maximum.`
         );
       }
     }
+
+    await this.store.updateOfferStatus(latest.id, 'ACCEPTED');
     const fFee = founderFee(pricePaise);
     const gFee = gstOn(fFee);
     const eComm = explorerCommission(pricePaise);

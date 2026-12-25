@@ -16,20 +16,7 @@ export const FOUNDING_EXPLORER_MAX_CAP: number = 65;
 export const FOUNDING_EXPLORER_COMMISSION_FREE_DAYS: number = 90;
 export const SCOUT_INTERACTION_FEE_PAISE: bigint = 0n;
 
-// Grade Fee Ranges
-export interface GradeFeeRange {
-  readonly minPaise: bigint;
-  readonly maxPaise: bigint;
-}
-
-export const GRADE_FEE_RANGES: Record<string, GradeFeeRange> = {
-  SCOUT: { minPaise: 0n, maxPaise: 0n },               // Free tier — no payment
-  SEED: { minPaise: 10000n, maxPaise: 50000n },        // ₹100 – ₹500
-  RISING: { minPaise: 30000n, maxPaise: 150000n },     // ₹300 – ₹1,500
-  PRO: { minPaise: 80000n, maxPaise: 300000n },        // ₹800 – ₹3,000
-  MASTER: { minPaise: 150000n, maxPaise: 600000n },    // ₹1,500 – ₹6,000
-  ELITE: { minPaise: 300000n, maxPaise: 1000000n },    // ₹3,000 – ₹10,000
-} as const;
+// Canonical grade limits live in GRADE_LADDER
 
 export interface CommissionTier {
   readonly minPaise: bigint;

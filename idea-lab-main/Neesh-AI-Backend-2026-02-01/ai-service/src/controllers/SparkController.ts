@@ -9,11 +9,14 @@
  */
 
 import { Request, Response } from 'express';
+import '../middleware/supabaseAuth';
 import { supabase } from '../config/supabase';
 import { FALLBACK_DOMAINS, findCanonicalDomain } from './DomainController';
 import { isLocalStoreEnabled } from '../config/featureFlags';
 import { LocalV19Store, DEFAULT_FEEDBACK_TAGS } from '../services/LocalV19Store';
 import { LocalHuddleStore } from '../services/LocalHuddleStore';
+import { AbuseCaseService } from '../services/AbuseCaseService';
+import { HuddleError } from '../services/HuddleService';
 
 export class SparkController {
   /**
@@ -81,6 +84,8 @@ export class SparkController {
         res.status(400).json({ error: 'A valid domain_id or domain is required.' });
         return;
       }
+
+      await AbuseCaseService.assertNotBanned(founder_id);
 
       // Verify domain exists in DB (or auto-seed missing canonical domain so FK holds)
       let domainRecord: any = null;
@@ -211,6 +216,10 @@ export class SparkController {
         state: dbSpark.state,
       });
     } catch (err: any) {
+      if (err instanceof HuddleError) {
+        res.status(err.statusCode).json({ error: err.message, code: err.code });
+        return;
+      }
       console.error('[SparkController] createSpark error:', err);
       res.status(500).json({ error: 'Internal server error' });
     }
@@ -281,7 +290,7 @@ export class SparkController {
                   endsAt: localData.activeSprint.ends_at,
                 }
                 : null,
-            interactions: localData.interactions.map((it) => {
+              interactions: localData.interactions.map((it) => {
                 const seed = LocalHuddleStore.getExplorerSeed(it.explorer_id);
                 const canSeeRating = Boolean(viewerUserId && viewerUserId === ls.founder_id);
                 return {
