@@ -47,7 +47,20 @@ export interface SendNotificationParams {
 
 export class NotificationService {
   private static resendClient: Resend | null = null;
+  private static resendClientKey: string | null = null;
   private static readonly FROM_EMAIL = 'notifications@neesh.ai';
+  private static testMockSender:
+    | ((params: SendNotificationParams) => Promise<{ success: boolean; id?: string }>)
+    | null = null;
+
+  public static setTestMockSender(
+    fn: ((params: SendNotificationParams) => Promise<{ success: boolean; id?: string }>) | null
+  ): void {
+    if (process.env.NODE_ENV !== 'test') {
+      throw new Error('Test mock mailer can only be enabled when NODE_ENV === "test"');
+    }
+    this.testMockSender = fn;
+  }
 
   // In-memory test event logger for verification suites
   public static sentNotificationsLog: Array<{
@@ -58,11 +71,15 @@ export class NotificationService {
   }> = [];
 
   private static getClient(): Resend | null {
-    if (!this.resendClient) {
-      const apiKey = process.env.RESEND_API_KEY;
-      if (apiKey && apiKey.trim().length > 0) {
-        this.resendClient = new Resend(apiKey);
-      }
+    const apiKey = process.env.RESEND_API_KEY?.trim();
+    if (!apiKey) {
+      this.resendClient = null;
+      this.resendClientKey = null;
+      return null;
+    }
+    if (!this.resendClient || this.resendClientKey !== apiKey) {
+      this.resendClient = new Resend(apiKey);
+      this.resendClientKey = apiKey;
     }
     return this.resendClient;
   }
@@ -91,11 +108,19 @@ export class NotificationService {
         timestamp: new Date(),
       });
 
+      if (process.env.NODE_ENV === 'test' && this.testMockSender) {
+        return await this.testMockSender(params);
+      }
+
       console.log(`[NotificationService] Sending ${type} to ${targetEmail} | Subject: "${payload.subject}"`);
 
       const client = this.getClient();
       if (!client) {
-        console.warn('[NotificationService] RESEND_API_KEY not configured or mock mode. Notification logged.');
+        if (type === 'DEMOTION_WARNING_DAY1' || type === 'DEMOTION_WARNING_DAY7') {
+          console.warn(`[NotificationService] Email transport unconfigured; ${type} NOT sent.`);
+          return { success: false };
+        }
+        console.warn('[NotificationService] Email transport unconfigured or mock mode. Notification logged.');
         return { success: true, id: `mock-${Date.now()}` };
       }
 

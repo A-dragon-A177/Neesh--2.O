@@ -426,10 +426,6 @@ export class Stage3GradeEvaluationService {
         await cancelAllPendingPromotionsFor(exp.explorerId, 'Explorer entered rating warning');
 
         const startedAt = state.warning_started_at ? new Date(state.warning_started_at) : now;
-        const elapsedDays = Math.floor((now.getTime() - startedAt.getTime()) / DAY_MS);
-        const demotionReviewDate = StreakService.toIstDayKey(
-          new Date(startedAt.getTime() + GRADE_ANTI_CHEAT_RULES.demotionQueueDay * DAY_MS)
-        );
 
         let updatedState: ExplorerGradeStateRow = {
           ...state,
@@ -437,6 +433,14 @@ export class Stage3GradeEvaluationService {
           paid_blocked: true,
         };
         let dirty = !state.warning_started_at || !state.paid_blocked;
+
+        // E1: The 14-day clock starts when Day 1 email is truly delivered.
+        // If Day 1 has not yet been delivered, anchor review date at `now + 14 days`;
+        // once delivered, reuse `day1_warned_at + 14 days` so both Day 1 & Day 7 emails match.
+        const clockAnchor = updatedState.day1_warned_at ? new Date(updatedState.day1_warned_at) : now;
+        const demotionReviewDate = StreakService.toIstDayKey(
+          new Date(clockAnchor.getTime() + GRADE_ANTI_CHEAT_RULES.demotionQueueDay * DAY_MS)
+        );
 
         const dispatchWarningEmail = async (emailType: 'DEMOTION_WARNING_DAY1' | 'DEMOTION_WARNING_DAY7'): Promise<boolean> => {
           if (!exp.email || !exp.email.trim()) {
@@ -480,24 +484,34 @@ export class Stage3GradeEvaluationService {
             updatedState.day1_warned_at = now.toISOString();
             day1Warnings += 1;
           }
-        } else if (
-          elapsedDays >= GRADE_ANTI_CHEAT_RULES.demotionNoticeDay2 &&
-          !updatedState.day7_warned_at &&
-          now.getTime() - new Date(updatedState.day1_warned_at).getTime() >= DAY_MS
-        ) {
-          // Day 7 warning: never send concurrently with Day 1 retry; mark warned ONLY after delivery succeeds
-          const sent = await dispatchWarningEmail('DEMOTION_WARNING_DAY7');
-          if (sent) {
-            updatedState.day7_warned_at = now.toISOString();
-            day7Warnings += 1;
+        } else {
+          const daysSinceDay1Delivered = Math.floor(
+            (now.getTime() - new Date(updatedState.day1_warned_at).getTime()) / DAY_MS
+          );
+          if (
+            daysSinceDay1Delivered >= GRADE_ANTI_CHEAT_RULES.demotionNoticeDay2 &&
+            !updatedState.day7_warned_at
+          ) {
+            // Day 7 goes out 7+ days after Day 1 delivery with the exact same review date
+            const sent = await dispatchWarningEmail('DEMOTION_WARNING_DAY7');
+            if (sent) {
+              updatedState.day7_warned_at = now.toISOString();
+              day7Warnings += 1;
+            }
           }
         }
 
-        // Day 14 demotion queue: strictly blocked until BOTH Day 1 & Day 7 warnings have succeeded
+        // E1: Demotion queued only 14+ days after Day 1 email AND 7+ days after Day 7 email
+        const daysSinceDay1Delivered = updatedState.day1_warned_at
+          ? Math.floor((now.getTime() - new Date(updatedState.day1_warned_at).getTime()) / DAY_MS)
+          : -1;
+        const daysSinceDay7Delivered = updatedState.day7_warned_at
+          ? Math.floor((now.getTime() - new Date(updatedState.day7_warned_at).getTime()) / DAY_MS)
+          : -1;
+
         if (
-          elapsedDays >= GRADE_ANTI_CHEAT_RULES.demotionQueueDay &&
-          updatedState.day1_warned_at &&
-          updatedState.day7_warned_at
+          daysSinceDay1Delivered >= GRADE_ANTI_CHEAT_RULES.demotionQueueDay &&
+          daysSinceDay7Delivered >= GRADE_ANTI_CHEAT_RULES.demotionNoticeDay2
         ) {
           const targetDemote = PREV_GRADE[grade];
           if (targetDemote) {
@@ -522,7 +536,10 @@ export class Stage3GradeEvaluationService {
                 currentStreak: streak.currentStreak,
                 maxStreakInLast30Days: streak.maxStreakInLast30Days,
                 warningStartedAt: updatedState.warning_started_at,
-                elapsedDays,
+                day1WarnedAt: updatedState.day1_warned_at,
+                day7WarnedAt: updatedState.day7_warned_at,
+                demotionReviewDate,
+                elapsedDays: daysSinceDay1Delivered,
               },
               sample_signatures: [],
             });
