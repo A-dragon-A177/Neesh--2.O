@@ -17,9 +17,12 @@ import { LocalV19Store, DEFAULT_FEEDBACK_TAGS } from '../services/LocalV19Store'
 import { LocalHuddleStore } from '../services/LocalHuddleStore';
 import { AbuseCaseService } from '../services/AbuseCaseService';
 import { HuddleError } from '../services/HuddleService';
-import { SPARK_FEED_STATES, SPARK_STATES } from '../constants/sparkStates';
+import { SPARK_FEED_STATES, SPARK_STATES, SPARK_SPOTLIGHT_THRESHOLD } from '../constants/sparkStates';
 import { SparkSpotlightError, SparkSpotlightService } from '../services/SparkSpotlightService';
 import { PublicVisibilityService } from '../services/PublicVisibilityService';
+import { SparkCommentController } from './SparkCommentController';
+
+const VALID_SPARK_TYPES = new Set(['idea', 'problem', 'discussion']);
 
 export class SparkController {
   /**
@@ -40,10 +43,21 @@ export class SparkController {
         biggest_unknown,
         feedback_tags,
         feedbackTags,
+        spark_type,
+        sparkType,
       } = req.body;
       const founder_id = (req as any).user?.id;
       if (!founder_id) {
         res.status(401).json({ error: 'Authentication required' });
+        return;
+      }
+
+      const rawType = spark_type ?? sparkType;
+      const normalizedSparkType = rawType === undefined || rawType === null || String(rawType).trim() === ''
+        ? 'idea'
+        : String(rawType).trim().toLowerCase();
+      if (!VALID_SPARK_TYPES.has(normalizedSparkType)) {
+        res.status(400).json({ error: 'Invalid spark_type. Must be one of: idea, problem, discussion.' });
         return;
       }
 
@@ -157,10 +171,13 @@ export class SparkController {
             current_traction: current_traction || 'Early ideation and initial market validation',
             biggest_unknown: biggest_unknown || 'Customer willingness to pay and retention',
             feedback_tags: sparkFeedbackTags,
+            spark_type: normalizedSparkType,
             state: SPARK_STATES.SPARK,
             interaction_count: 0,
+            comment_count: 0,
+            last_activity_at: new Date().toISOString(),
           })
-          .select('id, domain_id, feedback_tags, state, created_at')
+          .select('id, domain_id, feedback_tags, spark_type, state, comment_count, last_activity_at, created_at')
           .single();
 
         if (!insertRes.error && insertRes.data) {
@@ -201,6 +218,7 @@ export class SparkController {
           domain: persisted.spark.domain,
           domain_slug: persisted.spark.domain_slug,
           feedback_tags: persisted.spark.feedback_tags,
+          spark_type: normalizedSparkType,
           state: persisted.spark.state,
         });
         return;
@@ -216,6 +234,8 @@ export class SparkController {
           Array.isArray(dbSpark.feedback_tags) && dbSpark.feedback_tags.length > 0
             ? dbSpark.feedback_tags
             : sparkFeedbackTags,
+        spark_type: dbSpark.spark_type || normalizedSparkType,
+        comment_count: dbSpark.comment_count || 0,
         state: dbSpark.state,
       });
     } catch (err: any) {
@@ -255,7 +275,7 @@ export class SparkController {
         .from('sparks')
         .select(`
           id, founder_id, domain_id, startup_name, one_sentence_pitch, problem_solving,
-          current_traction, biggest_unknown, feedback_tags, state, interaction_count, created_at,
+          current_traction, biggest_unknown, feedback_tags, spark_type, state, interaction_count, comment_count, last_activity_at, created_at,
           domains (id, name, slug)
         `)
         .eq('id', id)
@@ -472,6 +492,22 @@ export class SparkController {
         }
       }
 
+      const [comments, ratedInteractionsRes] = await Promise.all([
+        SparkCommentController.listCommentsForSpark(currentSpark.id),
+        supabase
+          .from('interactions')
+          .select('explorer_id, explorer_profiles!inner(user_id)')
+          .eq('spark_id', currentSpark.id)
+          .in('state', ['RATED', 'COMPLETE']),
+      ]);
+
+      const ratedExplorers = new Set<string>();
+      for (const r of ratedInteractionsRes.data || []) {
+        const epUid = (r.explorer_profiles as any)?.user_id;
+        if (epUid && epUid === currentSpark.founder_id) continue;
+        if (r.explorer_id) ratedExplorers.add(String(r.explorer_id));
+      }
+
       res.status(200).json({
         id: currentSpark.id,
         founder_id: currentSpark.founder_id,
@@ -485,8 +521,16 @@ export class SparkController {
         current_traction: currentSpark.current_traction,
         biggest_unknown: currentSpark.biggest_unknown,
         content: currentSpark.one_sentence_pitch,
+        spark_type: currentSpark.spark_type || 'idea',
+        comment_count: Math.max(
+          Number(currentSpark.comment_count || 0),
+          comments.reduce((acc, c) => acc + 1 + c.replies.length, 0)
+        ),
+        comments,
         state: currentSpark.state,
         interactionCount: Math.max(currentSpark.interaction_count || 0, dbInteractions.length),
+        ratedCount: ratedExplorers.size,
+        ratedTarget: SPARK_SPOTLIGHT_THRESHOLD,
         feedback_tags:
           Array.isArray(currentSpark.feedback_tags) && currentSpark.feedback_tags.length > 0
             ? currentSpark.feedback_tags
@@ -642,18 +686,32 @@ export class SparkController {
     try {
       const domainSlug = (req.query.domain as string || '').toLowerCase().trim();
       const search = (req.query.search as string || '').toLowerCase().trim();
-      const limit = Math.min(Number(req.query.limit) || 50, 100);
+      const sparkTypeFilter = String(req.query.spark_type || req.query.sparkType || '').toLowerCase().trim();
+      const tab = String(req.query.tab || 'new').toLowerCase().trim();
+      const limit = Math.min(Math.max(Number(req.query.limit) || 20, 1), 100);
+      const offset = Math.max(Number(req.query.offset) || 0, 0);
+
+      let viewerUserId: string | null = (req as any).user?.id || null;
+      const authHeader = String(req.headers.authorization || '');
+      if (!viewerUserId && authHeader.startsWith('Bearer ')) {
+        try {
+          const { data: uData } = await supabase.auth.getUser(authHeader.slice(7).trim());
+          viewerUserId = uData?.user?.id || null;
+        } catch {
+          viewerUserId = null;
+        }
+      }
 
       let query = supabase
         .from('sparks')
         .select(`
           id, founder_id, domain_id, startup_name, one_sentence_pitch, problem_solving,
-          current_traction, biggest_unknown, feedback_tags, state, interaction_count, created_at,
+          current_traction, biggest_unknown, feedback_tags, spark_type, state, interaction_count, comment_count, last_activity_at, created_at,
           domains (id, name, slug)
         `)
         .in('state', [...SPARK_FEED_STATES])
         .order('created_at', { ascending: false })
-        .limit(limit);
+        .limit(500);
 
       const [{ data: sparks, error }, bannedIds] = await Promise.all([
         query,
@@ -665,23 +723,26 @@ export class SparkController {
         results = sparks
           .filter((s: any) => !bannedIds.has(String(s.founder_id || '')))
           .map((s: any) => ({
-          id: s.id,
-          founder_id: s.founder_id,
-          domain_id: s.domain_id,
-          domain: (s.domains as any)?.name || 'General',
-          domain_slug: (s.domains as any)?.slug || 'general',
-          title: s.startup_name || 'Startup Spark',
-          startup_name: s.startup_name || 'Startup Spark',
-          content: s.one_sentence_pitch || s.problem_solving,
-          one_sentence_pitch: s.one_sentence_pitch,
-          problem_solving: s.problem_solving,
-          current_traction: s.current_traction,
-          biggest_unknown: s.biggest_unknown,
-          feedback_tags: Array.isArray(s.feedback_tags) && s.feedback_tags.length > 0 ? s.feedback_tags : DEFAULT_FEEDBACK_TAGS,
-          state: s.state || 'SPARK',
-          interaction_count: s.interaction_count || 0,
-          created_at: s.created_at,
-        }));
+            id: s.id,
+            founder_id: s.founder_id,
+            domain_id: s.domain_id,
+            domain: (s.domains as any)?.name || 'General',
+            domain_slug: (s.domains as any)?.slug || 'general',
+            title: s.startup_name || 'Startup Spark',
+            startup_name: s.startup_name || 'Startup Spark',
+            content: s.one_sentence_pitch || s.problem_solving,
+            one_sentence_pitch: s.one_sentence_pitch,
+            problem_solving: s.problem_solving,
+            current_traction: s.current_traction,
+            biggest_unknown: s.biggest_unknown,
+            feedback_tags: Array.isArray(s.feedback_tags) && s.feedback_tags.length > 0 ? s.feedback_tags : DEFAULT_FEEDBACK_TAGS,
+            spark_type: s.spark_type || 'idea',
+            state: s.state || 'SPARK',
+            interaction_count: s.interaction_count || 0,
+            comment_count: s.comment_count || 0,
+            last_activity_at: s.last_activity_at || s.created_at,
+            created_at: s.created_at,
+          }));
       }
 
       if (error && !isLocalStoreEnabled()) {
@@ -704,8 +765,11 @@ export class SparkController {
           problem_solving: ls.problem_solving,
           current_traction: ls.current_traction,
           biggest_unknown: ls.biggest_unknown,
+          spark_type: 'idea',
           state: ls.state,
           interaction_count: ls.interaction_count || 0,
+          comment_count: 0,
+          last_activity_at: ls.created_at,
           created_at: ls.created_at,
         }))
         : [];
@@ -718,9 +782,35 @@ export class SparkController {
         }
       }
 
-      results.sort(
-        (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-      );
+      if (tab === 'my_domain') {
+        let userDomainIds = new Set<string>();
+        if (viewerUserId) {
+          const [{ data: epDom }, { data: founderSparks }] = await Promise.all([
+            supabase.from('explorer_profiles').select('domain_id').eq('user_id', viewerUserId).maybeSingle(),
+            supabase.from('sparks').select('domain_id').eq('founder_id', viewerUserId).limit(20),
+          ]);
+          if (epDom?.domain_id) userDomainIds.add(String(epDom.domain_id));
+          for (const fsRow of founderSparks || []) {
+            if (fsRow.domain_id) userDomainIds.add(String(fsRow.domain_id));
+          }
+        }
+        results = userDomainIds.size > 0
+          ? results.filter((s) => userDomainIds.has(String(s.domain_id || '')))
+          : [];
+      }
+
+      if (tab === 'active') {
+        results.sort((a, b) => {
+          const scoreA = (Number(a.interaction_count || 0) * 2) + Number(a.comment_count || 0);
+          const scoreB = (Number(b.interaction_count || 0) * 2) + Number(b.comment_count || 0);
+          if (scoreB !== scoreA) return scoreB - scoreA;
+          return new Date(b.last_activity_at || b.created_at).getTime() - new Date(a.last_activity_at || a.created_at).getTime();
+        });
+      } else {
+        results.sort(
+          (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+        );
+      }
 
       if (domainSlug) {
         const canonicalFilter = findCanonicalDomain(domainSlug);
@@ -735,6 +825,10 @@ export class SparkController {
         );
       }
 
+      if (sparkTypeFilter && VALID_SPARK_TYPES.has(sparkTypeFilter)) {
+        results = results.filter((s) => String(s.spark_type || 'idea').toLowerCase() === sparkTypeFilter);
+      }
+
       if (search) {
         results = results.filter(s =>
           (s.title || '').toLowerCase().includes(search) ||
@@ -743,7 +837,12 @@ export class SparkController {
         );
       }
 
-      res.status(200).json({ sparks: results, total: results.length });
+      const total = results.length;
+      const paged = results.slice(offset, offset + limit);
+      const nextOffset = offset + paged.length;
+      const hasMore = nextOffset < total;
+
+      res.status(200).json({ sparks: paged, total, hasMore, nextOffset });
     } catch (err: any) {
       console.error('[SparkController] listSparks error:', err);
       res.status(500).json({ error: 'Internal server error' });

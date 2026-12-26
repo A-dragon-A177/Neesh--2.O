@@ -38,7 +38,7 @@ export class InteractionController {
         if (explorer && !explorerErr) {
           explorerId = explorer.id;
         }
-      } catch (e) {}
+      } catch (e) { }
 
       if (!explorerId) {
         if (!isLocalStoreEnabled()) {
@@ -52,7 +52,27 @@ export class InteractionController {
       const body = req.body || {};
       const spotlightId = body.spotlightId || body.spotlight_id;
       const sparkId = body.sparkId || body.spark_id;
-      const founderId = body.founderId || body.founder_id || 'fnd-11111111-0000-0000-0000-000000000001';
+      let founderId = body.founderId || body.founder_id || '';
+      if (!founderId && sparkId) {
+        const { data: spRow } = await supabase
+          .from('sparks')
+          .select('founder_id')
+          .eq('id', sparkId)
+          .maybeSingle();
+        if (spRow?.founder_id) founderId = String(spRow.founder_id);
+      }
+      if (!founderId && spotlightId) {
+        const { data: stRow } = await supabase
+          .from('spotlights')
+          .select('founder_id')
+          .eq('id', spotlightId)
+          .maybeSingle();
+        if (stRow?.founder_id) founderId = String(stRow.founder_id);
+      }
+      if (!founderId) {
+        res.status(400).json({ error: 'Target Spark or Spotlight founder is required.' });
+        return;
+      }
       const content = String(body.content || '').trim();
       const interactionType = body.interactionType || 'ORGANIC';
       const ratingVal = body.rating !== undefined && body.rating !== null ? Number(body.rating) : null;

@@ -22,3 +22,20 @@ Branch: `feature/huddles`
   - Frontend `npm run test -- --run`: 13 files, 96/96 passed
 - **Not tested yet:** Live browser walkthrough & Parts 2–8 features.
 - **Next step:** Part 2 (Sparks as real discussions).
+
+## Part 2: Sparks as Real Discussions — DONE
+- **Done:**
+  7. Added `spark_comments` table with DB 1-level reply depth trigger + activity sync trigger + strict backend-only RLS (`supabase/migrations/20270106000000_part2_spark_discussions.sql`), `SparkCommentController` (`GET`/`POST`/`PATCH`/`DELETE /api/sparks/:id/comments`) with ban check, author ownership check, and sliding-window/duplicate anti-spam rate limiting, plus `SparkDiscussionSection` UI on `SparkPage`.
+  8. Enforced complete isolation between discussion comments and `sparks.interaction_count` / rated Explorer reviews / Signatures / grades.
+  9. Added `spark_type` (`idea`, `problem`, `discussion`) validation + persistence in `SparkController`, selector on `FounderOnboarding`, and badges/type filters on `SparksFeed` and `SparkPage`.
+  10. Upgraded `GET /api/sparks` + `SparksFeed.tsx` with `New`, `Active`, and `My domain` tabs plus paginated infinite scroll (`limit`/`offset`/`hasMore` + `IntersectionObserver`).
+  11. Added `ratedCount` ("X of 5 Explorers rated") progress card on `SparkPage` and removed the fake fallback startup on Spark load error. Also hardened `InteractionController.submit` founder resolution when `sparkId` or `spotlightId` is supplied without a hardcoded fake UUID fallback.
+- **Tests run:**
+  - `npx --no-install supabase db reset --yes`: passed
+  - `src/__tests__/test_part2_sparks.ts`: 4/4 passed
+  - `src/__tests__/test_part1_security.ts`: 5/5 passed
+  - Backend `npx --no-install tsc --noEmit`: 0 errors
+  - Frontend `npx --no-install tsc --noEmit -p tsconfig.app.json`: 0 errors
+  - Frontend `npm run test -- --run`: 14 files, 98/98 passed
+- **Not tested yet:** Parts 3–8 features & full end-to-end browser verification.
+- **Next step:** Part 3 (Connections, Leads and Notifications).

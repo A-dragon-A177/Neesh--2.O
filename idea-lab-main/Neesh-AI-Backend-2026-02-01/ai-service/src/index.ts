@@ -190,6 +190,7 @@ import { DirectRequestController } from './controllers/DirectRequestController';
 import { InteractionBlogController } from './controllers/InteractionBlogController';
 import { DomainSsrController } from './controllers/DomainSsrController';
 import { SparkController } from './controllers/SparkController';
+import { SparkCommentController } from './controllers/SparkCommentController';
 import { DashboardController } from './controllers/DashboardController';
 import { HelpedController } from './controllers/HelpedController';
 import { HuddleSettingsController } from './controllers/HuddleSettingsController';
@@ -293,6 +294,10 @@ app.get('/api/sparks', publicRateLimiter, (req, res) => SparkController.listSpar
 app.post('/api/sparks', (req, res) => SparkController.createSpark(req, res));
 app.post('/api/sparks/:id/spotlight', requireRole('FOUNDER', 'ADMIN'), (req, res) => SparkController.createSpotlight(req, res));
 app.put('/api/sparks/:id/tags', (req, res) => SparkController.updateSparkTags(req, res));
+app.get('/api/sparks/:id/comments', publicRateLimiter, (req, res) => SparkCommentController.getComments(req, res));
+app.post('/api/sparks/:id/comments', (req, res) => SparkCommentController.createComment(req, res));
+app.patch('/api/sparks/:id/comments/:commentId', (req, res) => SparkCommentController.updateComment(req, res));
+app.delete('/api/sparks/:id/comments/:commentId', (req, res) => SparkCommentController.deleteComment(req, res));
 // Public unauthenticated preview — rate-limited; accessible under both paths
 app.get('/api/sparks/preview', publicRateLimiter, (req, res) => SparkController.getPreviewSparks(req, res));
 app.get('/api/public/sparks/preview', publicRateLimiter, (req, res) => SparkController.getPreviewSparks(req, res));

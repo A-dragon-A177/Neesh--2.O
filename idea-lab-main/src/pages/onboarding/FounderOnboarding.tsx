@@ -35,6 +35,7 @@ export const FounderOnboarding: React.FC = () => {
   const [selectedDomain, setSelectedDomain] = useState<DomainItem | null>(mergeWithBackendDomains()[0] || null);
   const [showAdvancedDomains, setShowAdvancedDomains] = useState(false);
   const [sparkTitle, setSparkTitle] = useState('');
+  const [sparkType, setSparkType] = useState<'idea' | 'problem' | 'discussion'>('idea');
   const [sparkBody, setSparkBody] = useState('');
   const [focusTags, setFocusTags] = useState<string[]>(DEFAULT_FOCUS_TAGS);
   const [customTagInput, setCustomTagInput] = useState('');
@@ -125,6 +126,7 @@ export const FounderOnboarding: React.FC = () => {
         domain: selectedDomain.slug,
         title: sparkTitle.trim(),
         content: sparkBody.trim(),
+        spark_type: sparkType,
         feedback_tags: focusTags.length > 0 ? focusTags : DEFAULT_FOCUS_TAGS,
       });
 
@@ -371,6 +373,36 @@ export const FounderOnboarding: React.FC = () => {
             </div>
 
             <form onSubmit={handlePostSpark} className="space-y-6">
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">
+                  Spark Type
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { value: 'idea' as const, label: 'Idea', desc: 'Solution or startup concept' },
+                    { value: 'problem' as const, label: 'Problem', desc: 'Pain point to validate' },
+                    { value: 'discussion' as const, label: 'Discussion', desc: 'Open question or trade-off' },
+                  ].map((opt) => {
+                    const active = sparkType === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => setSparkType(opt.value)}
+                        className={`text-left p-3 rounded-sm border transition-all ${
+                          active
+                            ? 'border-[#0E7C86] bg-[#85CED1]/20 text-slate-950'
+                            : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-[#85CED1]'
+                        }`}
+                      >
+                        <div className="text-xs font-extrabold">{opt.label}</div>
+                        <div className="text-[11px] text-slate-500 mt-0.5 leading-snug">{opt.desc}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               <div>
                 <div className="flex items-center justify-between mb-2">
                   <label className="block text-xs font-bold uppercase tracking-wider text-slate-700">

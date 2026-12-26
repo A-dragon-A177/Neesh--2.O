@@ -1,13 +1,13 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import Navbar from '@/components/Navbar';
 import FooterSection from '@/components/sections/FooterSection';
 import apiClient from '@/lib/api';
+import { useAuth } from '@/hooks/useAuth';
 import { SPARK_STATES, type SparkState } from '@/constants/sparkStates';
 import {
   BASIC_DOMAINS,
   ADVANCED_DOMAINS,
-  matchesDomainSlug,
   getDomainBadgeClass,
 } from '@/lib/domains';
 import {
@@ -21,6 +21,8 @@ import {
   TrendingUp,
   Star,
   ChevronDown,
+  AlertCircle,
+  Loader2,
 } from 'lucide-react';
 
 interface SparkItem {
@@ -32,10 +34,18 @@ interface SparkItem {
   domain: string;
   domain_slug: string;
   domain_id?: string;
+  spark_type?: 'idea' | 'problem' | 'discussion';
   state: SparkState;
   interaction_count: number;
+  comment_count?: number;
   created_at: string;
 }
+
+const SPARK_TYPE_META: Record<string, { label: string; cls: string }> = {
+  idea: { label: 'Idea', cls: 'bg-cyan-50 text-cyan-800 border-cyan-200' },
+  problem: { label: 'Problem', cls: 'bg-rose-50 text-rose-800 border-rose-200' },
+  discussion: { label: 'Discussion', cls: 'bg-indigo-50 text-indigo-800 border-indigo-200' },
+};
 
 export { SPARK_STATES };
 
@@ -83,67 +93,69 @@ function getDomainColor(slug: string): string {
 
 export const SparksFeed: React.FC = () => {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [sparks, setSparks] = useState<SparkItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [nextOffset, setNextOffset] = useState(0);
+  const [feedTab, setFeedTab] = useState<'new' | 'active' | 'my_domain'>('new');
+  const [selectedType, setSelectedType] = useState<'' | 'idea' | 'problem' | 'discussion'>('');
   const [selectedDomain, setSelectedDomain] = useState<string>('');
   const [showAdvancedFilters, setShowAdvancedFilters] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [sortBy, setSortBy] = useState<'latest' | 'feedback' | 'progress'>('latest');
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
+  const PAGE_SIZE = 12;
+
+  const fetchSparksPage = useCallback(async (offsetVal: number, append: boolean) => {
+    try {
+      if (append) setLoadingMore(true);
+      else setLoading(true);
+      setErrorMsg(null);
+
+      const params = new URLSearchParams();
+      params.set('tab', feedTab);
+      params.set('limit', String(PAGE_SIZE));
+      params.set('offset', String(offsetVal));
+      if (selectedDomain) params.set('domain', selectedDomain);
+      if (selectedType) params.set('spark_type', selectedType);
+      if (searchQuery.trim()) params.set('search', searchQuery.trim());
+
+      const data = await apiClient.get<any>(`/api/sparks?${params.toString()}`);
+      const list: SparkItem[] = data.sparks || [];
+      setSparks((prev) => {
+        if (!append) return list;
+        const existing = new Set(prev.map((s) => s.id));
+        return [...prev, ...list.filter((s) => !existing.has(s.id))];
+      });
+      setHasMore(Boolean(data.hasMore));
+      setNextOffset(Number(data.nextOffset ?? offsetVal + list.length));
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Failed to load Sparks. Please try again.');
+    } finally {
+      setLoading(false);
+      setLoadingMore(false);
+    }
+  }, [feedTab, selectedDomain, selectedType, searchQuery]);
 
   useEffect(() => {
     document.title = "Explore Startup Sparks — Public Feed | Neesh";
+    fetchSparksPage(0, false);
+  }, [fetchSparksPage]);
 
-    const fetchSparks = async () => {
-      try {
-        setLoading(true);
-        const data = await apiClient.get<any>('/api/sparks');
-        const list = data.sparks || data || [];
-        setSparks(list);
-      } catch (err) {
-        console.warn('[SparksFeed] Error fetching sparks, fallback used:', err);
-      } finally {
-        setLoading(false);
+  useEffect(() => {
+    if (!hasMore || loadingMore || loading) return;
+    const el = sentinelRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const obs = new IntersectionObserver((entries) => {
+      if (entries[0]?.isIntersecting) {
+        fetchSparksPage(nextOffset, true);
       }
-    };
-
-    fetchSparks();
-  }, []);
-
-  const filteredSparks = useMemo(() => {
-    let result = [...sparks];
-
-    if (selectedDomain) {
-      result = result.filter(
-        (s) =>
-          matchesDomainSlug(s.domain_slug, selectedDomain) ||
-          matchesDomainSlug(s.domain, selectedDomain)
-      );
-    }
-
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase().trim();
-      result = result.filter(
-        (s) =>
-          (s.title || '').toLowerCase().includes(q) ||
-          (s.content || '').toLowerCase().includes(q) ||
-          (s.domain || '').toLowerCase().includes(q)
-      );
-    }
-
-    if (sortBy === 'feedback') {
-      result.sort((a, b) => (b.interaction_count || 0) - (a.interaction_count || 0));
-    } else if (sortBy === 'progress') {
-      result.sort((a, b) => {
-        const aProg = Math.min((a.interaction_count || 0) / 5, 1);
-        const bProg = Math.min((b.interaction_count || 0) / 5, 1);
-        return bProg - aProg;
-      });
-    } else {
-      result.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
-    }
-
-    return result;
-  }, [sparks, selectedDomain, searchQuery, sortBy]);
+    }, { rootMargin: '200px' });
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [hasMore, loadingMore, loading, nextOffset, fetchSparksPage]);
 
   return (
     <div className="min-h-screen bg-white text-slate-950 flex flex-col relative overflow-hidden selection:bg-[#85CED1]/40">
@@ -194,8 +206,58 @@ export const SparksFeed: React.FC = () => {
           </div>
         </div>
 
-        {/* Search & Domain Filter Toolbar */}
+        {/* Feed Tabs + Search & Domain Filter Toolbar */}
         <div className="space-y-4 mb-8">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
+            <div className="flex items-center gap-2 flex-wrap" role="tablist" aria-label="Sparks feed tabs">
+              {[
+                { key: 'new' as const, label: 'New' },
+                { key: 'active' as const, label: 'Active' },
+                { key: 'my_domain' as const, label: 'My domain' },
+              ].map((t) => {
+                const isActive = feedTab === t.key;
+                return (
+                  <button
+                    key={t.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    onClick={() => setFeedTab(t.key)}
+                    className={`px-4 py-2 rounded-sm text-xs font-extrabold transition-all border ${
+                      isActive
+                        ? 'bg-slate-950 text-white border-slate-950'
+                        : 'bg-white text-slate-700 border-slate-200 hover:border-[#85CED1]'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {[
+                { value: '' as const, label: 'All types' },
+                { value: 'idea' as const, label: 'Idea' },
+                { value: 'problem' as const, label: 'Problem' },
+                { value: 'discussion' as const, label: 'Discussion' },
+              ].map((tp) => (
+                <button
+                  key={tp.value || 'all'}
+                  type="button"
+                  onClick={() => setSelectedType(tp.value)}
+                  className={`px-2.5 py-1 rounded-sm text-[11px] font-bold border transition-colors ${
+                    selectedType === tp.value
+                      ? 'bg-[#85CED1]/25 text-[#0E7C86] border-[#0E7C86]'
+                      : 'bg-white text-slate-600 border-slate-200 hover:border-[#85CED1]'
+                  }`}
+                >
+                  {tp.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
             <div className="relative flex-1">
               <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -206,19 +268,6 @@ export const SparksFeed: React.FC = () => {
                 placeholder="Search Sparks by startup name, idea, or problem..."
                 className="w-full bg-white border border-slate-200 rounded-sm pl-10 pr-4 py-2.5 text-sm text-slate-950 placeholder-slate-400 focus:outline-none focus:border-[#0E7C86] transition-colors"
               />
-            </div>
-
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-slate-600 font-semibold whitespace-nowrap">Sort by:</span>
-              <select
-                value={sortBy}
-                onChange={(e: any) => setSortBy(e.target.value)}
-                className="bg-white border border-slate-200 text-xs text-slate-800 font-semibold rounded-sm px-3 py-2.5 focus:outline-none focus:border-[#0E7C86]"
-              >
-                <option value="latest">Latest Created</option>
-                <option value="feedback">Most Pioneer Reviews</option>
-                <option value="progress">Spotlight Progress</option>
-              </select>
             </div>
           </div>
 
@@ -288,24 +337,44 @@ export const SparksFeed: React.FC = () => {
             <div className="w-8 h-8 border-2 border-[#0E7C86] border-t-transparent rounded-full animate-spin" />
             <p className="text-xs text-slate-500 font-medium">Loading community Sparks...</p>
           </div>
-        ) : filteredSparks.length === 0 ? (
+        ) : errorMsg ? (
+          <div className="text-center py-16 border border-red-200 rounded-sm bg-red-50/70 p-8 space-y-3">
+            <AlertCircle className="w-10 h-10 text-red-500 mx-auto" />
+            <h3 className="text-base font-bold text-slate-950">Could not load Sparks</h3>
+            <p className="text-xs text-red-700 max-w-md mx-auto">{errorMsg}</p>
+            <button
+              type="button"
+              onClick={() => fetchSparksPage(0, false)}
+              className="px-4 py-2 rounded-sm bg-slate-950 text-white text-xs font-bold hover:bg-slate-800"
+            >
+              Try again
+            </button>
+          </div>
+        ) : sparks.length === 0 ? (
           <div className="text-center py-20 border border-dashed border-[#85CED1] rounded-sm bg-slate-50/70 p-8">
             <Flame className="w-12 h-12 text-[#85CED1] mx-auto mb-3" />
-            <h3 className="text-lg font-bold text-slate-950">No Sparks Found</h3>
+            <h3 className="text-lg font-bold text-slate-950">
+              {feedTab === 'my_domain' && !user ? 'Sign in to see your domain Sparks' : 'No Sparks Found'}
+            </h3>
             <p className="text-sm text-slate-600 mt-1 max-w-sm mx-auto">
-              No startup sparks match your current search or domain filter. Be the first founder to post a spark in this category!
+              {feedTab === 'my_domain'
+                ? 'Choose your domain during onboarding or post a Spark to tailor this feed.'
+                : 'No startup sparks match your current filter. Be the first founder to post a spark!'}
             </p>
             <Link
-              to="/onboarding/founder"
+              to={feedTab === 'my_domain' && !user ? '/login' : '/onboarding/founder'}
               className="inline-flex items-center gap-2 mt-5 px-5 py-2.5 rounded-sm bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 text-xs font-extrabold transition-all"
             >
-              <Sparkles className="w-4 h-4" /> Post a Spark
+              <Sparkles className="w-4 h-4" /> {feedTab === 'my_domain' && !user ? 'Sign in' : 'Post a Spark'}
             </Link>
           </div>
         ) : (
+          <>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filteredSparks.map((spark) => {
+            {sparks.map((spark) => {
               const count = spark.interaction_count || 0;
+              const commentCount = spark.comment_count || 0;
+              const typeMeta = SPARK_TYPE_META[spark.spark_type || 'idea'] || SPARK_TYPE_META.idea;
               const isSpotlight = spark.state === 'SPOTLIGHT';
               const progressPct = Math.min((count / 5) * 100, 100);
 
@@ -316,14 +385,19 @@ export const SparksFeed: React.FC = () => {
                   className="cursor-pointer group relative rounded-sm border border-slate-200 bg-white hover:border-[#85CED1] p-6 flex flex-col justify-between transition-all duration-200 shadow-sm hover:shadow-[0_10px_28px_rgba(133,206,209,0.25)]"
                 >
                   <div>
-                    <div className="flex items-center justify-between gap-2 mb-4">
-                      <span
-                        className={`text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-sm border ${getDomainBadgeClass(
-                          spark.domain_slug
-                        )}`}
-                      >
-                        {spark.domain}
-                      </span>
+                    <div className="flex items-center justify-between gap-2 mb-4 flex-wrap">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span
+                          className={`text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-sm border ${getDomainBadgeClass(
+                            spark.domain_slug
+                          )}`}
+                        >
+                          {spark.domain}
+                        </span>
+                        <span className={`text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-sm border ${typeMeta.cls}`}>
+                          {typeMeta.label}
+                        </span>
+                      </div>
 
                       {isSpotlight ? (
                         <span className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-0.5 rounded-sm bg-amber-50 text-amber-700 border border-amber-200">
@@ -370,9 +444,13 @@ export const SparksFeed: React.FC = () => {
 
                     <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs">
                       <div className="flex items-center gap-3 text-slate-500 font-medium">
-                        <span className="flex items-center gap-1">
-                          <MessageSquare className="w-3.5 h-3.5 text-[#0E7C86]" />
+                        <span className="flex items-center gap-1" title="Rated Explorer Signals">
+                          <Star className="w-3.5 h-3.5 text-amber-500" />
                           {count}
+                        </span>
+                        <span className="flex items-center gap-1" title="Discussion Comments">
+                          <MessageSquare className="w-3.5 h-3.5 text-[#0E7C86]" />
+                          {commentCount}
                         </span>
                         <span className="flex items-center gap-1">
                           <Clock className="w-3.5 h-3.5 text-slate-400" />
@@ -393,6 +471,20 @@ export const SparksFeed: React.FC = () => {
               );
             })}
           </div>
+          {hasMore && (
+            <div ref={sentinelRef} className="mt-8 flex justify-center">
+              <button
+                type="button"
+                disabled={loadingMore}
+                onClick={() => fetchSparksPage(nextOffset, true)}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-sm border border-[#85CED1] bg-white hover:bg-[#85CED1]/15 text-xs font-extrabold text-[#0E7C86] disabled:opacity-50"
+              >
+                {loadingMore ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
+                {loadingMore ? 'Loading more...' : 'Load more Sparks'}
+              </button>
+            </div>
+          )}
+          </>
         )}
 
         {/* Explainer: The Spark to Spotlight Pipeline */}

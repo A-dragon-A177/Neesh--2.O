@@ -11,6 +11,7 @@ import { ExplorerProofChip } from '@/components/huddles/ExplorerProofChip';
 import { HelpedButton } from '@/components/huddles/HelpedButton';
 import { HuddleInviteModal } from '@/components/huddles/HuddleInviteModal';
 import { HUDDLE_COPY } from '@/components/huddles/copy';
+import { SparkDiscussionSection, type SparkCommentItem } from '@/components/sparks/SparkDiscussionSection';
 import {
   Sparkles,
   Rocket,
@@ -38,8 +39,13 @@ interface SparkData {
   current_traction?: string;
   biggest_unknown?: string;
   content: string;
+  spark_type?: 'idea' | 'problem' | 'discussion';
+  comment_count?: number;
+  comments?: SparkCommentItem[];
   state: SparkState;
   interactionCount: number;
+  ratedCount?: number;
+  ratedTarget?: number;
   feedback_tags?: string[];
   created_at: string;
   spotlightId?: string | null;
@@ -134,28 +140,8 @@ export const SparkPage: React.FC = () => {
       setSelectedTag((prev) => (tags.includes(prev) ? prev : tags[0]));
       document.title = `${data.title || 'Spark'} | Neesh`;
     } catch (err: any) {
-      setSpark({
-        id: id || 'spk-001',
-        founder_id: 'fnd-11111111-0000-0000-0000-000000000001',
-        domain_id: '11111111-1111-1111-1111-111111111111',
-        domain: 'SaaS',
-        domain_slug: 'saas',
-        title: 'Automated Retention Intelligence for SaaS',
-        startup_name: 'RetentionAI',
-        one_sentence_pitch: 'Predicts churn signals 30 days prior using product usage telemetry. Automatically triggers proactive intervention playbooks before cancellations occur.',
-        problem_solving: 'SaaS companies lose 5-10% of ARR silently without early behavioral warning triggers.',
-        current_traction: '12 pilot design partners across mid-market teams.',
-        biggest_unknown: 'Optimal pricing structure for mid-market ($199/mo) vs enterprise tiers.',
-        content: 'Predicts churn signals 30 days prior using product usage telemetry.',
-        state: 'SPARK',
-        interactionCount: 2,
-        feedback_tags: FEEDBACK_TAGS,
-        created_at: new Date(Date.now() - 3600000 * 5).toISOString(),
-        spotlightId: null,
-        isSpotlight: false,
-        activeSprint: null,
-        interactions: [],
-      });
+      setSpark(null);
+      setErrorMsg(err?.message || 'Spark not found or failed to load.');
     } finally {
       setLoading(false);
     }
@@ -371,9 +357,12 @@ export const SparkPage: React.FC = () => {
 
         {/* Top Badges & Meta */}
         <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <span className="px-3 py-1 rounded-sm text-xs font-bold bg-[#85CED1]/20 border border-[#85CED1] text-[#0E7C86]">
               {spark.domain}
+            </span>
+            <span className="px-2.5 py-1 rounded-sm text-xs font-extrabold uppercase tracking-wider bg-slate-100 border border-slate-300 text-slate-800">
+              {spark.spark_type === 'problem' ? 'Problem' : spark.spark_type === 'discussion' ? 'Discussion' : 'Idea'}
             </span>
 
             {spark.isSpotlight ? (
@@ -452,9 +441,30 @@ export const SparkPage: React.FC = () => {
           </div>
         </div>
 
-        {/* CASE A: FOUNDER ONLY — SPOTLIGHT CONVERSION, LAUNCH SPRINT & OWNER ACTIONS */}
+        {/* CASE A: FOUNDER ONLY — PROGRESS, SPOTLIGHT CONVERSION & OWNER ACTIONS */}
         {isOwnerFounder && (
           <div className="space-y-8 mb-8">
+            <div className="bg-white border border-[#85CED1]/80 rounded-sm p-5 shadow-sm space-y-2.5">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span className="text-xs font-extrabold uppercase tracking-wider text-[#0E7C86]">
+                  Spotlight Progress
+                </span>
+                <span className="text-sm font-extrabold text-slate-950">
+                  {spark.ratedCount ?? 0} of {spark.ratedTarget ?? 5} Explorers rated
+                </span>
+              </div>
+              <div className="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-[#0E7C86] transition-all duration-500"
+                  style={{ width: `${Math.min(100, Math.round(((spark.ratedCount ?? 0) / (spark.ratedTarget ?? 5)) * 100))}%` }}
+                />
+              </div>
+              <p className="text-xs text-slate-600">
+                {(spark.ratedCount ?? 0) >= (spark.ratedTarget ?? 5)
+                  ? 'All 5 rated Explorer reviews complete — your Spark qualifies for a Spotlight!'
+                  : `Rate helpful Explorer reviews below to advance (${(spark.ratedTarget ?? 5) - (spark.ratedCount ?? 0)} more needed). Open discussion comments do not count toward Spotlight.`}
+              </p>
+            </div>
             {(spark.state === SPARK_STATES.SPOTLIGHT_ELIGIBLE || (spark.state === SPARK_STATES.SPOTLIGHT && !spark.projectId)) && (
               <div className="bg-gradient-to-br from-[#E6F7F8] via-white to-[#F0FBFC] border-2 border-[#0E7C86] rounded-sm p-6 shadow-[0_10px_30px_rgba(14,124,134,0.16)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="space-y-1">
@@ -852,6 +862,14 @@ export const SparkPage: React.FC = () => {
             </div>
           </div>
         )}
+
+        {/* COMMUNITY OPEN DISCUSSION THREAD (separate from rated Explorer signals) */}
+        <SparkDiscussionSection
+          sparkId={spark.id}
+          currentUserId={user?.id || null}
+          comments={spark.comments || []}
+          onChanged={loadSpark}
+        />
 
         {/* COMMUNITY & PIONEER RESPONSES THREAD */}
         <div className="bg-white border border-slate-200 rounded-sm p-6 sm:p-8 shadow-sm">

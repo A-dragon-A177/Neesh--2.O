@@ -174,7 +174,10 @@ export class InteractionService {
           if (totalSparkInts !== null && totalSparkInts !== undefined) {
             await supabase
               .from('sparks')
-              .update({ interaction_count: totalSparkInts })
+              .update({
+                interaction_count: totalSparkInts,
+                last_activity_at: new Date().toISOString(),
+              })
               .eq('id', sparkId);
           }
         }
@@ -361,6 +364,10 @@ export class InteractionService {
 
     // 3. Evaluate Spotlight eligibility (>= 5 distinct non-founder Explorers)
     if (updated.spark_id) {
+      await supabase
+        .from('sparks')
+        .update({ last_activity_at: nowIso })
+        .eq('id', updated.spark_id);
       const { SparkSpotlightService } = await import('./SparkSpotlightService');
       await SparkSpotlightService.evaluateSparkEligibility(updated.spark_id);
     }
