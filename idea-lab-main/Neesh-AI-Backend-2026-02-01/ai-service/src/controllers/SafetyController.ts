@@ -186,6 +186,30 @@ export class SafetyController {
         return;
       }
 
+      // K2: Load report first so we can hide content BEFORE marking RESOLVED (no half-done state on failure)
+      const { data: existingReport, error: findErr } = await supabase
+        .from('content_reports')
+        .select('*')
+        .eq('id', id)
+        .maybeSingle();
+
+      if (findErr || !existingReport) {
+        res.status(404).json({ error: 'Report not found' });
+        return;
+      }
+
+      let ownerUserId: string | null = null;
+      if (status === 'RESOLVED') {
+        const hideRes = await SafetyEnforcementService.hideContentForReport({
+          targetType: existingReport.target_type as ModerationTargetType,
+          targetId: String(existingReport.target_id),
+          adminId,
+          reason,
+          reportId: existingReport.id,
+        });
+        ownerUserId = hideRes.ownerUserId;
+      }
+
       const { data: updated, error } = await supabase
         .from('content_reports')
         .update({
@@ -199,29 +223,28 @@ export class SafetyController {
         .single();
 
       if (error || !updated) {
-        res.status(404).json({ error: 'Report not found' });
+        // Revert hide if report status update failed
+        if (status === 'RESOLVED') {
+          await SafetyEnforcementService.restoreContent({
+            targetType: existingReport.target_type as ModerationTargetType,
+            targetId: String(existingReport.target_id),
+            adminId,
+            reason: 'Rollback after report status update failure',
+          }).catch(() => {});
+        }
+        res.status(500).json({ error: 'Failed to mark report decided' });
         return;
       }
 
-      if (status === 'RESOLVED') {
-        const { ownerUserId } = await SafetyEnforcementService.hideContentForReport({
-          targetType: updated.target_type as ModerationTargetType,
-          targetId: String(updated.target_id),
-          adminId,
-          reason,
-          reportId: updated.id,
+      if (status === 'RESOLVED' && ownerUserId) {
+        await InAppNotificationService.notify({
+          userId: ownerUserId,
+          kind: 'CONTENT_HIDDEN',
+          title: `Your ${String(updated.target_type).toLowerCase()} was hidden after moderation`,
+          body: `Reason: ${reason}`,
+          link: '/cases',
+          dedupKey: `report_hidden_${updated.id}`,
         });
-
-        if (ownerUserId) {
-          await InAppNotificationService.notify({
-            userId: ownerUserId,
-            kind: 'CONTENT_HIDDEN',
-            title: `Your ${String(updated.target_type).toLowerCase()} was hidden after moderation`,
-            body: `Reason: ${reason}`,
-            link: '/cases',
-            dedupKey: `report_hidden_${updated.id}`,
-          });
-        }
       }
 
       try {
@@ -402,6 +425,61 @@ export class SafetyController {
     res.json({ success: true });
   }
 
+  // ── K2d: Identity match decision & manual refund retry ────────────────────
+  public static async decideIdentityMatchAdmin(req: Request, res: Response): Promise<void> {
+    try {
+      const adminId = (req as any).user?.id || (req as any).adminUser?.adminId || 'admin';
+      const { id } = req.params;
+      const status = String(req.body?.status || '').toUpperCase().trim();
+      const reason = String(req.body?.reason || req.body?.note || '').trim();
+      if (status !== 'CLEARED' && status !== 'CONFIRMED') {
+        res.status(400).json({ error: 'status must be CLEARED or CONFIRMED' });
+        return;
+      }
+      if (reason.length < 5) {
+        res.status(400).json({ error: 'A reason (at least 5 characters) is required.' });
+        return;
+      }
+      const { data: updated, error } = await supabase
+        .from('identity_match_reviews')
+        .update({
+          status,
+          decision_note: reason,
+          decided_by: adminId,
+          decided_at: new Date().toISOString(),
+        })
+        .eq('id', id)
+        .select('*')
+        .single();
+      if (error || !updated) {
+        res.status(404).json({ error: 'Identity match review not found' });
+        return;
+      }
+      await writeAdminAudit(adminId, 'ADMIN_IDENTITY_MATCH_DECIDED', id, { status, reason });
+      res.json({ success: true, review: updated });
+    } catch (err: any) {
+      res.status(500).json({ error: err?.message || 'Failed to update identity match review' });
+    }
+  }
+
+  public static async retryRefundAdmin(req: Request, res: Response): Promise<void> {
+    try {
+      const adminId = (req as any).user?.id || (req as any).adminUser?.adminId || 'admin';
+      const { huddleId } = req.params;
+      const reason = String(req.body?.reason || req.body?.note || '').trim();
+      if (reason.length < 5) {
+        res.status(400).json({ error: 'A reason (at least 5 characters) is required.' });
+        return;
+      }
+      const { HuddleRefundRetryService } = await import('../services/HuddleRefundRetryService');
+      await HuddleRefundRetryService.enqueueRefund(huddleId, adminId, reason);
+      await writeAdminAudit(adminId, 'ADMIN_REFUND_RETRY_QUEUED', huddleId, { reason });
+      res.json({ success: true, huddleId });
+    } catch (err: any) {
+      res.status(500).json({ error: err?.message || 'Failed to queue refund retry' });
+    }
+  }
+
   // ── J5: Unified Admin Safety Queues ────────────────────────────────────────
   public static async getAdminSafetyQueues(_req: Request, res: Response): Promise<void> {
     try {
@@ -510,7 +588,7 @@ export class SafetyController {
           supabase
             .from('huddle_messages')
             .select('id, huddle_id, body, created_at')
-            .eq('sender_user_id', userId)
+            .eq('sender_id', userId)
             .limit(500),
           explorerId
             ? supabase
@@ -696,20 +774,28 @@ export class SafetyController {
           .eq('founder_id', userId);
         if (spotErr) errors.push(`spotlights_update: ${spotErr.message}`);
 
-        // Best-effort storage folder cleanup for user's uploaded files
-        try {
-          const { data: files } = await supabase.storage.from('blog-media').list(userId);
-          if (files && files.length > 0) {
-            const paths = files.map((f) => `${userId}/${f.name}`);
-            await supabase.storage.from('blog-media').remove(paths);
-          }
-        } catch {}
-
         const { error: projErr } = await supabase
           .from('projects')
-          .update({ status: 'draft', deleted: true, updated_at: now })
+          .update({
+            status: 'draft',
+            deleted: true,
+            elevator_pitch_url: null,
+            elevator_pitch_thumbnail: null,
+            elevator_pitch_duration: null,
+            updated_at: now,
+          })
           .eq('owner_id', userId);
         if (projErr) errors.push(`projects_update: ${projErr.message}`);
+      }
+
+      // K2e: Recursively delete ALL nested uploaded files (blog-media/<userId>/...), avatars/<userId>-*, branding/<userId>-*
+      const storageErrors = await Promise.all([
+        SafetyEnforcementService.removeStorageFolderRecursive('blog-media', userId),
+        SafetyEnforcementService.removeStoragePrefixFiles('avatars', `${userId}-`),
+        SafetyEnforcementService.removeStoragePrefixFiles('branding', `${userId}-`),
+      ]);
+      for (const list of storageErrors) {
+        errors.push(...list);
       }
 
       // 5. Close Sparks & delete comments
@@ -725,18 +811,30 @@ export class SafetyController {
         .eq('author_id', userId);
       if (cErr) errors.push(`spark_comments: ${cErr.message}`);
 
-      // 6. Anonymize leads, visitor questions, and private chat messages
+      // 6. Anonymize leads, visitor questions, access chats, and Huddle messages
       const { error: leadErr } = await supabase
         .from('audience_members')
         .update({ name: 'Deleted User', email: anonEmail })
         .eq('requester_user_id', userId);
       if (leadErr) errors.push(`audience_members: ${leadErr.message}`);
 
+      const { error: vqErr } = await supabase
+        .from('spotlight_visitor_questions')
+        .update({ visitor_name: 'Deleted User' })
+        .eq('visitor_user_id', userId);
+      if (vqErr) errors.push(`spotlight_visitor_questions: ${vqErr.message}`);
+
       const { error: msgErr } = await supabase
         .from('access_chat_messages')
         .update({ body: '[Message removed — account deleted]' })
         .eq('sender_id', userId);
       if (msgErr) errors.push(`access_chat_messages: ${msgErr.message}`);
+
+      const { error: hMsgErr } = await supabase
+        .from('huddle_messages')
+        .update({ body: '[Message removed — account deleted]' })
+        .eq('sender_id', userId);
+      if (hMsgErr) errors.push(`huddle_messages: ${hMsgErr.message}`);
 
       if (errors.length > 0) {
         console.error('[SafetyController] deleteMyAccount partial failures:', errors);

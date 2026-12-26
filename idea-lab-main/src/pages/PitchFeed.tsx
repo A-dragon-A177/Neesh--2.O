@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { usePitches, type PitchFeedItem } from "@/hooks/usePitches";
 import { useAuth } from "@/hooks/useAuth";
+import { ReportButton } from "@/components/safety/ReportButton";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import BlogPreview from "./BlogPreview";
@@ -590,6 +591,12 @@ const PitchCard = ({ pitch, isActive, onBlogOpen }: PitchCardProps) => {
             {savedLocal ? "Saved" : "Save"}
           </span>
         </button>
+
+        <div className="flex flex-col items-center gap-0.5">
+          <div className="w-9 h-9 rounded-full bg-white/95 backdrop-blur-md flex items-center justify-center border border-slate-200 shadow-md">
+            <ReportButton targetType="REEL" targetId={pitch.projectId} />
+          </div>
+        </div>
 
         <button
           id={`pitch-share-${pitch.projectId}`}

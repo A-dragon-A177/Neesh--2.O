@@ -23,6 +23,7 @@ function formatFeeRange(minPaise: number, maxPaise: number): string {
 
 interface ExplorerProfile {
   id: string;
+  user_id?: string;
   username: string;
   display_name: string;
   pioneer_grade: string;
@@ -95,7 +96,7 @@ const ExplorerProfilePage = () => {
             <ArrowLeft className="w-4 h-4 mr-2" /> Back
           </Button>
           <div className="flex items-center gap-2">
-            <ReportButton targetType="PROFILE" targetId={profile.id} compact={false} />
+            <ReportButton targetType="PROFILE" targetId={profile.id} blockUserId={profile.user_id} compact={false} />
             <Button variant="outline" size="sm" onClick={handleShare}>
             {copied ? (
               <><CheckCheck className="w-4 h-4 mr-2 text-green-600" /> Copied!</>

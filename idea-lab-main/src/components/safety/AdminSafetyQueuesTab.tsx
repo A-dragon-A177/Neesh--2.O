@@ -281,7 +281,7 @@ export function AdminSafetyQueuesTab() {
         )}
       </div>
 
-      {/* Complaints, Identity Matches, Failed Refunds */}
+      {/* Complaints, Identity Matches, Failed Refunds (K2d: working actions with reason + confirm) */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="p-4 rounded-sm border border-slate-200 bg-white space-y-2 text-xs">
           <h4 className="font-bold text-sm">Complaints ({queues?.complaints.length || 0})</h4>
@@ -289,9 +289,50 @@ export function AdminSafetyQueuesTab() {
             <p className="text-slate-500">None.</p>
           ) : (
             (queues?.complaints || []).map((c: any) => (
-              <div key={c.id} className="p-2 rounded bg-slate-50 border border-slate-200">
+              <div key={c.id} className="p-2 rounded bg-slate-50 border border-slate-200 space-y-2">
                 <div className="font-bold">{c.decision || "PENDING"}</div>
                 <p className="text-slate-600">{c.summary || c.note || c.id}</p>
+                {(!c.decision || c.decision === "PENDING") && (
+                  <div className="space-y-1.5">
+                    <Input
+                      value={reasons[`cmp_${c.id}`] || ""}
+                      onChange={(e) => setReasons((prev) => ({ ...prev, [`cmp_${c.id}`]: e.target.value }))}
+                      placeholder="Decision reason (5+ chars)..."
+                      className="h-7 text-[11px]"
+                    />
+                    <div className="flex gap-1.5">
+                      <Button
+                        size="sm"
+                        className="h-7 text-[11px]"
+                        disabled={busyId === `cmp_${c.id}`}
+                        onClick={() => runAction(`cmp_${c.id}`, "Uphold complaint", `/api/admin/complaints`, {
+                          founderId: c.founder_id,
+                          explorerId: c.explorer_id,
+                          huddleId: c.huddle_id,
+                          summary: c.summary || "Complaint reviewed",
+                          decision: "UPHELD",
+                        })}
+                      >
+                        Uphold
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7 text-[11px]"
+                        disabled={busyId === `cmp_${c.id}`}
+                        onClick={() => runAction(`cmp_${c.id}`, "Dismiss complaint", `/api/admin/complaints`, {
+                          founderId: c.founder_id,
+                          explorerId: c.explorer_id,
+                          huddleId: c.huddle_id,
+                          summary: c.summary || "Complaint reviewed",
+                          decision: "DISMISSED",
+                        })}
+                      >
+                        Dismiss
+                      </Button>
+                    </div>
+                  </div>
+                )}
               </div>
             ))
           )}
@@ -303,9 +344,36 @@ export function AdminSafetyQueuesTab() {
             <p className="text-slate-500">None.</p>
           ) : (
             (queues?.identityMatches || []).map((m: any) => (
-              <div key={m.id} className="p-2 rounded bg-slate-50 border border-slate-200">
+              <div key={m.id} className="p-2 rounded bg-slate-50 border border-slate-200 space-y-2">
                 <div className="font-bold">{m.status || "OPEN"}</div>
                 <p className="text-slate-600">{m.match_type || m.reason || m.id}</p>
+                <div className="space-y-1.5">
+                  <Input
+                    value={reasons[`idm_${m.id}`] || ""}
+                    onChange={(e) => setReasons((prev) => ({ ...prev, [`idm_${m.id}`]: e.target.value }))}
+                    placeholder="Decision reason (5+ chars)..."
+                    className="h-7 text-[11px]"
+                  />
+                  <div className="flex gap-1.5">
+                    <Button
+                      size="sm"
+                      className="h-7 text-[11px]"
+                      disabled={busyId === `idm_${m.id}`}
+                      onClick={() => runAction(`idm_${m.id}`, "Approve identity match", `/api/admin/safety-queues/identity/${m.id}/decide`, { status: "CLEARED" })}
+                    >
+                      Clear
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-7 text-[11px]"
+                      disabled={busyId === `idm_${m.id}`}
+                      onClick={() => runAction(`idm_${m.id}`, "Flag identity match", `/api/admin/safety-queues/identity/${m.id}/decide`, { status: "CONFIRMED" })}
+                    >
+                      Confirm Fraud
+                    </Button>
+                  </div>
+                </div>
               </div>
             ))
           )}
@@ -317,9 +385,25 @@ export function AdminSafetyQueuesTab() {
             <p className="text-slate-500">None.</p>
           ) : (
             (queues?.refundFailures || []).map((f: any) => (
-              <div key={f.id} className="p-2 rounded bg-slate-50 border border-slate-200">
+              <div key={f.id} className="p-2 rounded bg-slate-50 border border-slate-200 space-y-2">
                 <div className="font-bold">Huddle {String(f.huddle_id || f.id).slice(0, 8)} · {f.status}</div>
                 <p className="text-rose-700">{f.last_error || "Pending retry"}</p>
+                <div className="space-y-1.5">
+                  <Input
+                    value={reasons[`ref_${f.id}`] || ""}
+                    onChange={(e) => setReasons((prev) => ({ ...prev, [`ref_${f.id}`]: e.target.value }))}
+                    placeholder="Retry reason (5+ chars)..."
+                    className="h-7 text-[11px]"
+                  />
+                  <Button
+                    size="sm"
+                    className="h-7 text-[11px]"
+                    disabled={busyId === `ref_${f.id}`}
+                    onClick={() => runAction(`ref_${f.id}`, "Retry refund now", `/api/admin/safety-queues/refunds/${f.huddle_id || f.id}/retry`, {})}
+                  >
+                    Retry Refund
+                  </Button>
+                </div>
               </div>
             ))
           )}

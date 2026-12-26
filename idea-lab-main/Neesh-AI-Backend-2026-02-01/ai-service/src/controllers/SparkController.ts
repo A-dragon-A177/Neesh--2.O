@@ -359,6 +359,20 @@ export class SparkController {
         return;
       }
 
+      // H9 + K1 + K2b: Hide banned founders' Sparks, upheld-hidden Sparks, and blocked users' Sparks
+      if (currentSpark.founder_id !== viewerUserId) {
+        const { SafetyEnforcementService } = await import('../services/SafetyEnforcementService');
+        const [ownerBanned, sparkHidden, blocked] = await Promise.all([
+          PublicVisibilityService.isUserBanned(currentSpark.founder_id),
+          SafetyEnforcementService.isContentHidden('SPARK', currentSpark.id),
+          viewerUserId ? SafetyEnforcementService.isBlockedBetween(viewerUserId, currentSpark.founder_id) : Promise.resolve(false),
+        ]);
+        if (ownerBanned || sparkHidden || blocked) {
+          res.status(404).json({ error: 'Spark not found' });
+          return;
+        }
+      }
+
       const isViewerOwner = Boolean(viewerUserId && viewerUserId === currentSpark.founder_id);
       const isViewerAdmin = Boolean((req as any).user?.role === 'ADMIN' || (req as any).adminUser);
       if (!isViewerOwner && !isViewerAdmin && (await PublicVisibilityService.isUserBanned(currentSpark.founder_id))) {
@@ -713,15 +727,22 @@ export class SparkController {
         .order('created_at', { ascending: false })
         .limit(500);
 
-      const [{ data: sparks, error }, bannedIds] = await Promise.all([
+      const [{ data: sparks, error }, bannedIds, hiddenSparkIds, blockedUserIds] = await Promise.all([
         query,
         PublicVisibilityService.getBannedUserIds(),
+        (await import('../services/SafetyEnforcementService')).SafetyEnforcementService.getHiddenTargetIds('SPARK'),
+        (await import('../services/SafetyEnforcementService')).SafetyEnforcementService.getBlockedUserIdsFor(viewerUserId),
       ]);
 
       let results: any[] = [];
       if (!error && sparks && sparks.length > 0) {
         results = sparks
-          .filter((s: any) => !bannedIds.has(String(s.founder_id || '')))
+          .filter(
+            (s: any) =>
+              !bannedIds.has(String(s.founder_id || '')) &&
+              !hiddenSparkIds.has(String(s.id)) &&
+              !blockedUserIds.has(String(s.founder_id || ''))
+          )
           .map((s: any) => ({
             id: s.id,
             founder_id: s.founder_id,

@@ -32,6 +32,7 @@ import MoreLikeThis from "@/components/project/MoreLikeThis";
 
 import BlogMetaTags from "@/components/BlogMetaTags";
 import { useAuth } from "@/hooks/useAuth";
+import { ReportButton } from "@/components/safety/ReportButton";
 import neeshLogo from "@/assets/neesh-logo.png";
 import { sanitizeSpotlightText } from "@/lib/sanitizeText";
 
@@ -137,7 +138,7 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
             setFollowingStartup(Boolean(conn.followedProjectIds?.includes(id)));
             setSavedSpotlight(Boolean(conn.savedSpotlights?.includes(id)));
           })
-          .catch(() => {});
+          .catch(() => { });
       }
     }
   }, [user, id]);
@@ -1474,6 +1475,7 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
                       <Bookmark className={`w-3 h-3 ${savedSpotlight ? 'fill-[#0E7C86]' : ''}`} />
                       <span className="hidden sm:inline">{savedSpotlight ? 'Saved' : 'Save'}</span>
                     </button>
+                    {id && <ReportButton targetType="SPOTLIGHT" targetId={id} compact={false} />}
                   </div>
                 )}
               </>

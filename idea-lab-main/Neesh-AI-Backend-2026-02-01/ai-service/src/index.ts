@@ -513,7 +513,8 @@ app.get('/api/public/pitches', publicRateLimiter, async (req, res) => {
             }
         }
 
-        const [promotionsRes, blogsRes, projectsRes, spotlightsRes, usersRes, explorerProfilesRes, interestRowsRes, bannedIds] = await Promise.all([
+        const { SafetyEnforcementService } = await import('./services/SafetyEnforcementService');
+        const [promotionsRes, blogsRes, projectsRes, spotlightsRes, usersRes, explorerProfilesRes, interestRowsRes, bannedIds, hiddenReels, hiddenSpotlights, blockedUserIds] = await Promise.all([
             supabase.from('blog_promotions').select('*').eq('status', 'ACTIVE').order('created_at', { ascending: false }),
             supabase.from('blogs').select('id, heading, project_id, cover_image_url'),
             supabase.from('projects').select('id, title, slug, one_line_summary, introduction, industry, status, elevator_pitch_url, elevator_pitch_thumbnail, elevator_pitch_duration, owner_id, deleted, created_at').order('created_at', { ascending: false }),
@@ -522,6 +523,9 @@ app.get('/api/public/pitches', publicRateLimiter, async (req, res) => {
             supabase.from('explorer_profiles').select('user_id, display_name'),
             supabase.from('audience_members').select('project_id').not('interested_at', 'is', null),
             PublicVisibilityService.getBannedUserIds(),
+            SafetyEnforcementService.getHiddenTargetIds('REEL'),
+            SafetyEnforcementService.getHiddenTargetIds('SPOTLIGHT'),
+            SafetyEnforcementService.getBlockedUserIdsFor(viewerId),
         ]);
 
         const dbError =
@@ -537,11 +541,14 @@ app.get('/api/public/pitches', publicRateLimiter, async (req, res) => {
 
         const promotions: any[] = promotionsRes.data || [];
         const blogs: any[] = blogsRes.data || [];
-        // H1 + H9 + Item 22: Only published, non-deleted, non-banned-owner projects WITH a video appear in reels
+        // H1 + H9 + K1 + K2b: Only published, non-deleted, non-banned, non-hidden, non-blocked projects appear in reels
         const projects: any[] = (projectsRes.data || []).filter(
             (p: any) =>
                 PublicVisibilityService.isProjectStatusPublished(p) &&
-                !bannedIds.has(String(p.owner_id || ''))
+                !bannedIds.has(String(p.owner_id || '')) &&
+                !hiddenReels.has(String(p.id)) &&
+                !hiddenSpotlights.has(String(p.id)) &&
+                !blockedUserIds.has(String(p.owner_id || ''))
         );
         const spotlights: any[] = spotlightsRes.data || [];
         const users: any[] = usersRes.data || [];
@@ -929,6 +936,8 @@ app.post('/api/reports', (req, res) => SafetyController.submitReport(req, res));
 app.get('/api/admin/reports', requireAdminAuth, requireRole('ADMIN'), (req, res) => SafetyController.listReportsAdmin(req, res));
 app.post('/api/admin/reports/:id/decide', requireAdminAuth, requireRole('ADMIN'), (req, res) => SafetyController.decideReportAdmin(req, res));
 app.post('/api/admin/reports/:id/restore', requireAdminAuth, requireRole('ADMIN'), (req, res) => SafetyController.restoreReportAdmin(req, res));
+app.post('/api/admin/safety-queues/identity/:id/decide', requireAdminAuth, requireRole('ADMIN'), (req, res) => SafetyController.decideIdentityMatchAdmin(req, res));
+app.post('/api/admin/safety-queues/refunds/:huddleId/retry', requireAdminAuth, requireRole('ADMIN'), (req, res) => SafetyController.retryRefundAdmin(req, res));
 app.get('/api/admin/safety-queues', requireAdminAuth, requireRole('ADMIN'), (req, res) => SafetyController.getAdminSafetyQueues(req, res));
 app.get('/api/blocks', (req, res) => SafetyController.listMyBlocks(req, res));
 app.post('/api/blocks', (req, res) => SafetyController.blockUser(req, res));

@@ -164,6 +164,7 @@ export class AccessChatController {
       const nameOf = (uid: string) =>
         eMap.get(uid)?.display_name || uMap.get(uid)?.name || eMap.get(uid)?.username || 'Neesh Member';
 
+      const hiddenChatMsgIds = await SafetyEnforcementService.getHiddenTargetIds('CHAT');
       res.json({
         chat: {
           id: chat.id,
@@ -180,14 +181,18 @@ export class AccessChatController {
           createdAt: chat.created_at,
           updatedAt: chat.updated_at,
         },
-        messages: (msgs || []).map((m: any) => ({
-          id: m.id,
-          chatId: m.chat_id,
-          senderId: m.sender_id,
-          senderName: nameOf(m.sender_id),
-          body: m.body,
-          createdAt: m.created_at,
-        })),
+        messages: (msgs || []).map((m: any) => {
+          const isHidden = hiddenChatMsgIds.has(String(m.id));
+          return {
+            id: m.id,
+            chatId: m.chat_id,
+            senderId: m.sender_id,
+            senderName: nameOf(m.sender_id),
+            body: isHidden ? '[Message hidden by moderation]' : m.body,
+            hidden: isHidden,
+            createdAt: m.created_at,
+          };
+        }),
       });
     } catch (err: any) {
       console.error('[AccessChatController] getChat error:', err);

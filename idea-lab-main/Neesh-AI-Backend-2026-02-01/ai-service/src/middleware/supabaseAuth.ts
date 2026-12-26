@@ -119,12 +119,16 @@ export const supabaseAuth = async (req: Request, res: Response, next: NextFuncti
             return res.status(401).json({ error: 'Invalid token payload' });
         }
 
-        // J6: Reject disabled/deleted accounts or tokens issued before sessions_revoked_at
-        const { data: userStatusRow } = await supabase
+        // J6 & K2b: Reject disabled/deleted accounts, revoked tokens, or DB errors (fail closed)
+        const { data: userStatusRow, error: userStatusErr } = await supabase
             .from('users')
             .select('status, deleted_at, sessions_revoked_at')
             .eq('id', userId)
             .maybeSingle();
+
+        if (userStatusErr) {
+            return res.status(503).json({ error: 'Unable to verify account status. Please try again.' });
+        }
 
         if (userStatusRow) {
             if (userStatusRow.deleted_at || String(userStatusRow.status || '').toUpperCase() === 'DISABLED') {

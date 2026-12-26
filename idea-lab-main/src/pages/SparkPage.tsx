@@ -12,6 +12,7 @@ import { HelpedButton } from '@/components/huddles/HelpedButton';
 import { HuddleInviteModal } from '@/components/huddles/HuddleInviteModal';
 import { HUDDLE_COPY } from '@/components/huddles/copy';
 import { SparkDiscussionSection, type SparkCommentItem } from '@/components/sparks/SparkDiscussionSection';
+import { ReportButton } from '@/components/safety/ReportButton';
 import {
   Sparkles,
   Rocket,
@@ -425,6 +426,9 @@ export const SparkPage: React.FC = () => {
             >
               <Bookmark className="w-3.5 h-3.5" /> {savedBookmark ? 'Saved' : 'Save'}
             </button>
+            {!isOwnerFounder && (
+              <ReportButton targetType="SPARK" targetId={spark.id} blockUserId={spark.founder_id} compact={false} />
+            )}
             <span className="text-xs text-slate-600 font-semibold flex items-center gap-1.5">
               <MessageSquare className="w-3.5 h-3.5 text-[#0E7C86]" />
               {spark.interactionCount} Pioneer {spark.interactionCount === 1 ? 'Signal' : 'Signals'}

@@ -29,19 +29,19 @@ export class SafetyEnforcementService {
 
   public static async isBlockedBetween(userA?: string | null, userB?: string | null): Promise<boolean> {
     if (!userA || !userB || userA === userB) return false;
-    try {
-      const { data } = await supabase
-        .from('user_blocks')
-        .select('blocker_user_id')
-        .or(
-          `and(blocker_user_id.eq.${userA},blocked_user_id.eq.${userB}),and(blocker_user_id.eq.${userB},blocked_user_id.eq.${userA})`
-        )
-        .limit(1)
-        .maybeSingle();
-      return Boolean(data);
-    } catch {
-      return false;
+    const { data, error } = await supabase
+      .from('user_blocks')
+      .select('blocker_user_id')
+      .or(
+        `and(blocker_user_id.eq.${userA},blocked_user_id.eq.${userB}),and(blocker_user_id.eq.${userB},blocked_user_id.eq.${userA})`
+      )
+      .limit(1)
+      .maybeSingle();
+    if (error) {
+      // K2b: Fail closed on DB error — never allow an action when block status cannot be verified
+      throw new HuddleError(503, 'SAFETY_CHECK_FAILED', 'Could not verify block status. Please try again.');
     }
+    return Boolean(data);
   }
 
   public static async assertNotBlocked(userA?: string | null, userB?: string | null, actionLabel = 'interact with this user'): Promise<void> {
@@ -101,7 +101,24 @@ export class SafetyEnforcementService {
         return data?.owner_id || null;
       }
       if (targetType === 'PROFILE') {
-        return targetId;
+        const { data: byId } = await supabase
+          .from('explorer_profiles')
+          .select('user_id')
+          .eq('id', targetId)
+          .maybeSingle();
+        if (byId?.user_id) return String(byId.user_id);
+        const { data: byUserId } = await supabase
+          .from('explorer_profiles')
+          .select('user_id')
+          .eq('user_id', targetId)
+          .maybeSingle();
+        if (byUserId?.user_id) return String(byUserId.user_id);
+        const { data: uRow } = await supabase
+          .from('users')
+          .select('id')
+          .eq('id', targetId)
+          .maybeSingle();
+        return uRow?.id ? String(uRow.id) : null;
       }
       if (targetType === 'CHAT') {
         const { data: ac } = await supabase
@@ -112,10 +129,10 @@ export class SafetyEnforcementService {
         if (ac?.sender_id) return ac.sender_id;
         const { data: hm } = await supabase
           .from('huddle_messages')
-          .select('sender_user_id')
+          .select('sender_id')
           .eq('id', targetId)
           .maybeSingle();
-        return hm?.sender_user_id || null;
+        return hm?.sender_id || null;
       }
     } catch {}
     return null;
@@ -175,6 +192,60 @@ export class SafetyEnforcementService {
   }
 
   /**
+   * K2e: Recursively deletes all files under a Supabase Storage bucket prefix.
+   * Returns any error messages so deletion never silently ignores failures.
+   */
+  public static async removeStorageFolderRecursive(bucket: string, prefix: string): Promise<string[]> {
+    const errors: string[] = [];
+    const queue: string[] = [prefix.replace(/^\/+|\/+$/g, '')];
+    const filesToDelete: string[] = [];
+
+    while (queue.length > 0) {
+      const current = queue.shift()!;
+      const { data: entries, error } = await supabase.storage.from(bucket).list(current, { limit: 1000 });
+      if (error) {
+        if (!/not found/i.test(error.message || '')) {
+          errors.push(`${bucket}/${current}: ${error.message}`);
+        }
+        continue;
+      }
+      for (const entry of entries || []) {
+        if (!entry?.name) continue;
+        const fullPath = current ? `${current}/${entry.name}` : entry.name;
+        // Folders in Supabase Storage list have id === null or metadata === null
+        if (!entry.id && !entry.metadata) {
+          queue.push(fullPath);
+        } else {
+          filesToDelete.push(fullPath);
+        }
+      }
+    }
+
+    for (let i = 0; i < filesToDelete.length; i += 100) {
+      const batch = filesToDelete.slice(i, i + 100);
+      const { error: remErr } = await supabase.storage.from(bucket).remove(batch);
+      if (remErr) {
+        errors.push(`${bucket} remove: ${remErr.message}`);
+      }
+    }
+    return errors;
+  }
+
+  public static async removeStoragePrefixFiles(bucket: string, filenamePrefix: string): Promise<string[]> {
+    const { data: entries, error } = await supabase.storage.from(bucket).list('', { limit: 1000, search: filenamePrefix });
+    if (error) {
+      if (/not found/i.test(error.message || '')) return [];
+      return [`${bucket} list(${filenamePrefix}): ${error.message}`];
+    }
+    const matching = (entries || [])
+      .filter((e) => e?.name && e.name.startsWith(filenamePrefix))
+      .map((e) => e.name);
+    if (matching.length === 0) return [];
+    const { error: remErr } = await supabase.storage.from(bucket).remove(matching);
+    return remErr ? [`${bucket} remove: ${remErr.message}`] : [];
+  }
+
+  /**
    * J4: For CHAT reports, return ONLY the reported message and ±2 surrounding messages.
    */
   public static async getChatReportContext(targetId: string): Promise<Array<{ id: string; senderId: string; body: string; createdAt: string; isReported: boolean }>> {
@@ -217,7 +288,7 @@ export class SafetyEnforcementService {
 
       const { data: hMsg } = await supabase
         .from('huddle_messages')
-        .select('id, huddle_id, sender_user_id, body, created_at')
+        .select('id, huddle_id, sender_id, body, created_at')
         .eq('id', targetId)
         .maybeSingle();
 
@@ -225,14 +296,14 @@ export class SafetyEnforcementService {
         const [{ data: before }, { data: after }] = await Promise.all([
           supabase
             .from('huddle_messages')
-            .select('id, sender_user_id, body, created_at')
+            .select('id, sender_id, body, created_at')
             .eq('huddle_id', hMsg.huddle_id)
             .lt('created_at', hMsg.created_at)
             .order('created_at', { ascending: false })
             .limit(2),
           supabase
             .from('huddle_messages')
-            .select('id, sender_user_id, body, created_at')
+            .select('id, sender_id, body, created_at')
             .eq('huddle_id', hMsg.huddle_id)
             .gt('created_at', hMsg.created_at)
             .order('created_at', { ascending: true })
@@ -244,7 +315,7 @@ export class SafetyEnforcementService {
           ...(after || []),
         ].map((m: any) => ({
           id: m.id,
-          senderId: m.sender_user_id,
+          senderId: m.sender_id,
           body: m.body,
           createdAt: m.created_at,
           isReported: m.id === targetId,

@@ -5,6 +5,7 @@ import Navbar from '@/components/Navbar';
 import FooterSection from '@/components/sections/FooterSection';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
+import { ReportButton } from '@/components/safety/ReportButton';
 import { isHuddlesEnabled } from '@/lib/featureFlags';
 import {
   getHuddleDetails,
@@ -243,7 +244,10 @@ export const HuddleChatPage: React.FC = () => {
                           <p className="text-slate-900 leading-relaxed whitespace-pre-wrap">{m.body}</p>
                           <div className="mt-1 flex items-center justify-between gap-3 text-[10px] text-slate-500">
                             <span>{new Date(m.created_at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' })}</span>
-                            {!m.counted && <span className="italic">not counted (&lt;2 chars)</span>}
+                            <div className="flex items-center gap-2">
+                              {!m.counted && <span className="italic">not counted (&lt;2 chars)</span>}
+                              {!isMine && <ReportButton targetType="CHAT" targetId={m.id} blockUserId={m.sender_id} />}
+                            </div>
                           </div>
                         </div>
                       );

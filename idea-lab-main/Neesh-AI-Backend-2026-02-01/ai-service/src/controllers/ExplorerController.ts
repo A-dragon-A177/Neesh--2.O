@@ -687,7 +687,7 @@ export class ExplorerController {
       const { data: profile, error } = await supabase
         .from('explorer_profiles')
         .select(`
-          id, username, display_name, pioneer_grade, pioneer_points,
+          id, user_id, username, display_name, pioneer_grade, pioneer_points,
           verified_interaction_count, avg_founder_rating, bio,
           linkedin_verified, linkedin_domain_tenure_years,
           fee_min_paise, fee_max_paise,
@@ -712,8 +712,36 @@ export class ExplorerController {
         return;
       }
 
+      // K1 & K2b: Hide upheld-hidden profiles and blocked users' profiles
+      const { SafetyEnforcementService } = await import('../services/SafetyEnforcementService');
+      const [hiddenByProfileId, hiddenByUserId] = await Promise.all([
+        SafetyEnforcementService.isContentHidden('PROFILE', profile.id),
+        profile.user_id ? SafetyEnforcementService.isContentHidden('PROFILE', profile.user_id) : Promise.resolve(false),
+      ]);
+      if (hiddenByProfileId || hiddenByUserId) {
+        res.status(404).json({ error: 'Profile not found' });
+        return;
+      }
+
+      let viewerUserId: string | null = (req as any).user?.id || null;
+      const authHdr = String(req.headers.authorization || '');
+      if (!viewerUserId && authHdr.startsWith('Bearer ')) {
+        try {
+          const { data: vr } = await supabase.auth.getUser(authHdr.slice(7).trim());
+          viewerUserId = vr?.user?.id || null;
+        } catch {}
+      }
+      if (viewerUserId && profile.user_id && viewerUserId !== profile.user_id) {
+        const blocked = await SafetyEnforcementService.isBlockedBetween(viewerUserId, profile.user_id);
+        if (blocked) {
+          res.status(404).json({ error: 'Profile not found' });
+          return;
+        }
+      }
+
       res.status(200).json({
         id: profile.id,
+        user_id: profile.user_id,
         username: profile.username,
         display_name: profile.display_name,
         pioneer_grade: profile.pioneer_grade,
