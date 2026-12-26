@@ -76,3 +76,21 @@ Branch: `feature/huddles`
   - Frontend `npm run test -- --run`: 16 files, 102/102 passed
 - **Not tested yet:** Live Gemini chat/embedding responses (test suite verified grounded RAG retrieval + Postgres pgvector RPC without live `GEMINI_API_KEY`); live browser walkthrough & Parts 5–8 features.
 - **Next step:** Part 5 (Search with Explained Answers).
+
+## Part 5: Search with Explained Answers — DONE
+- **Done:**
+  24. Added single top search bar in `Navbar` (desktop + mobile) routing to `/search?q=...` and `SearchPage`.
+  25. Added `SearchService` (`GET /api/public/search`, `searchRateLimiter` 10 req/min) doing hybrid keyword + semantic search over published Spotlights, public Spotlight page content, and open Sparks only; strictly excludes drafts, banned founders, leads, chats, and private notes; added `projects.kb_searchable_in_search` (default `false`) opt-in toggle in `KnowledgeTab` / `ProjectController` (`20270109000000_part5_search.sql`).
+  26. Rendered matching startups first with explicit 1-line `whyMatched` reasons, followed by a concise cited AI answer with inline markdown links and citation pills.
+  27. Added weak-match fallback (`weakMatch: true`) with `"Post this as a Spark"` CTA linking to `/onboarding/founder?q=...` prefilling the Spark draft.
+  28. Added AI-down resilience (returns direct matches even when AI fails/is disabled), Postgres + in-memory response cache (`search_query_cache`, strict RLS, invalidated on opt-in change), and daily AI budget cap (`AI_SEARCH_DAILY_LIMIT` tracked in `search_ai_daily_usage` with strict RLS).
+  29. Added Domain and Type (`All` / `Spotlights` / `Sparks`) filters working completely logged-out.
+- **Tests run:**
+  - `npx --no-install supabase db reset --yes`: passed
+  - `src/__tests__/test_part5_search.ts`: 3/3 passed (with `DISABLE_EXTERNAL_AI=true` for deterministic cited summary + cache/RLS checks)
+  - `src/__tests__/test_part1_security.ts`: 5/5 passed
+  - Backend `npx --no-install tsc --noEmit`: 0 errors
+  - Frontend `npx --no-install tsc --noEmit -p tsconfig.app.json`: 0 errors
+  - Frontend `npx vitest run src/pages/__tests__/SearchPage.test.tsx`: 2/2 passed (prior full Vitest run had 16/17 passing before the single `getByRole` selector fix in `SearchPage.test.tsx`)
+- **Not tested yet:** Live Gemini search summary response (verified deterministic fallback + AI-down behavior); live browser walkthrough & Parts 6–8 features.
+- **Next step:** Part 6 (Grade Screens / Stage 5).

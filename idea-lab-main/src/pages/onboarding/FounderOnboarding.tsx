@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import Navbar from '@/components/Navbar';
 import FooterSection from '@/components/sections/FooterSection';
 import { DomainProofWidget } from '@/components/DomainProofWidget';
@@ -25,6 +25,7 @@ const DEFAULT_FOCUS_TAGS = [
 
 export const FounderOnboarding: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { user } = useAuth();
 
   // State machine: 1 = Domain Selection, 2 = Post Spark, 3 = Confirmation
@@ -36,7 +37,7 @@ export const FounderOnboarding: React.FC = () => {
   const [showAdvancedDomains, setShowAdvancedDomains] = useState(false);
   const [sparkTitle, setSparkTitle] = useState('');
   const [sparkType, setSparkType] = useState<'idea' | 'problem' | 'discussion'>('idea');
-  const [sparkBody, setSparkBody] = useState('');
+  const [sparkBody, setSparkBody] = useState(() => searchParams.get('q') || '');
   const [focusTags, setFocusTags] = useState<string[]>(DEFAULT_FOCUS_TAGS);
   const [customTagInput, setCustomTagInput] = useState('');
   const [createdSparkId, setCreatedSparkId] = useState<string | null>(null);

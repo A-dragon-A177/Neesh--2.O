@@ -8,6 +8,7 @@ import { AbuseCaseService } from '../services/AbuseCaseService';
 import { HuddleError } from '../services/HuddleService';
 import { sanitizeRichTextInput } from '../utils/htmlSanitizer';
 import { spotlightRagService } from '../services/SpotlightRagService';
+import { searchService } from '../services/SearchService';
 
 interface CreateProjectRequest {
     title: string;
@@ -63,6 +64,8 @@ export class ProjectController {
             elevatorPitchDuration: project.elevator_pitch_duration ? Number(project.elevator_pitch_duration) : null,
             elevator_pitch_duration: project.elevator_pitch_duration ? Number(project.elevator_pitch_duration) : null,
             earlyAccessPrice: project.early_access_price ? Number(project.early_access_price) : null,
+            kbSearchableInSearch: Boolean(project.kb_searchable_in_search),
+            kb_searchable_in_search: Boolean(project.kb_searchable_in_search),
             early_access_price: project.early_access_price ? Number(project.early_access_price) : null,
             timerDeadline: project.timer_deadline || null,
             timer_deadline: project.timer_deadline || null,
@@ -321,6 +324,12 @@ export class ProjectController {
                     updateData.elevator_pitch_duration = null;
                 }
             }
+            if (body.kbSearchableInSearch !== undefined || body.kb_searchable_in_search !== undefined) {
+                updateData.kb_searchable_in_search = Boolean(
+                    body.kbSearchableInSearch !== undefined ? body.kbSearchableInSearch : body.kb_searchable_in_search
+                );
+                searchService.clearCache();
+            }
             if (body.elevatorPitchThumbnail !== undefined || body.elevator_pitch_thumbnail !== undefined) {
                 const rawThumb = body.elevatorPitchThumbnail !== undefined ? body.elevatorPitchThumbnail : body.elevator_pitch_thumbnail;
                 updateData.elevator_pitch_thumbnail = rawThumb ? String(rawThumb) : null;
@@ -575,6 +584,8 @@ export class ProjectController {
             if (!project) return res.status(404).json({ error: 'Project not found' });
             return res.json({
                 earlyAccessPrice: project.early_access_price ? Number(project.early_access_price) : null,
+            kbSearchableInSearch: Boolean(project.kb_searchable_in_search),
+            kb_searchable_in_search: Boolean(project.kb_searchable_in_search),
                 projectTitle: project.title
             });
         } catch (error) {

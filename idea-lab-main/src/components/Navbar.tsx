@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Link, useLocation } from "react-router-dom";
-import { Home, Layers, Eye, CreditCard, LogIn, ArrowRight, Sparkles, PlusCircle, LayoutDashboard, Flame, Heart } from "lucide-react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Home, Layers, Eye, CreditCard, LogIn, ArrowRight, Sparkles, PlusCircle, LayoutDashboard, Flame, Heart, Search } from "lucide-react";
 import { BetaBadgeLight } from "./BetaBadge";
 import { NeeshLogo } from "./NeeshLogo";
 import { useAuth } from "@/hooks/useAuth";
@@ -18,9 +18,18 @@ const NAV_ITEMS = [
 
 export default function Navbar() {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [navQuery, setNavQuery] = useState("");
   const location = useLocation();
+
+  const handleNavSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = navQuery.trim();
+    navigate(trimmed ? `/search?q=${encodeURIComponent(trimmed)}` : "/search");
+    setMobileOpen(false);
+  };
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 40);
@@ -91,6 +100,17 @@ export default function Navbar() {
         </div>
 
         <div className="hidden md:flex items-center gap-2.5">
+          <form onSubmit={handleNavSearch} className="relative">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="search"
+              value={navQuery}
+              onChange={(e) => setNavQuery(e.target.value)}
+              placeholder="Search startups..."
+              aria-label="Search startups and Sparks"
+              className="h-8 w-44 lg:w-56 rounded-sm border border-slate-200 bg-slate-50/70 pl-8 pr-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#85CED1] focus:bg-white focus:outline-none"
+            />
+          </form>
           {user ? (
             <>
               <NotificationBell />
@@ -174,6 +194,25 @@ export default function Navbar() {
 
               {/* Navigation links */}
               <div className="px-5 pb-2">
+                <form onSubmit={handleNavSearch} className="pb-3 mb-2 border-b border-slate-100">
+                  <div className="relative flex gap-2">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="search"
+                      value={navQuery}
+                      onChange={(e) => setNavQuery(e.target.value)}
+                      placeholder="Search tools, startups..."
+                      aria-label="Search startups mobile"
+                      className="flex-1 h-10 rounded-sm border border-slate-200 bg-slate-50 pl-9 pr-3 text-sm text-slate-900 focus:border-[#85CED1] focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      className="px-3 h-10 rounded-sm bg-[#85CED1] text-slate-950 font-bold text-xs"
+                    >
+                      Go
+                    </button>
+                  </div>
+                </form>
                 {NAV_ITEMS.map((item) => {
                   const isActive = location.pathname === item.to;
                   const Icon = item.icon;

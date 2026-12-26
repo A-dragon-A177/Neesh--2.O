@@ -753,6 +753,19 @@ app.get('/api/notification-preferences', (req, res) => ConnectionsController.get
 app.put('/api/notification-preferences', (req, res) => ConnectionsController.updatePreferences(req, res));
 app.get('/api/public/unsubscribe', publicRateLimiter, (req, res) => ConnectionsController.publicUnsubscribe(req, res));
 app.post('/api/public/unsubscribe', publicRateLimiter, (req, res) => ConnectionsController.publicUnsubscribe(req, res));
+app.get('/api/public/search', searchRateLimiter, async (req, res) => {
+    try {
+        const q = typeof req.query.q === 'string' ? req.query.q : '';
+        const domain = typeof req.query.domain === 'string' ? req.query.domain : null;
+        const type = typeof req.query.type === 'string' ? req.query.type : 'all';
+        const { searchService } = await import('./services/SearchService');
+        const result = await searchService.search({ query: q, domain, type });
+        return res.json(result);
+    } catch (error) {
+        console.error('[Search] public search error:', error);
+        return res.status(500).json({ error: 'Search temporarily unavailable' });
+    }
+});
 app.post('/api/public/projects/:projectId/feedback', (req, res) => audienceController.submitPublicFeedback(req, res));
 app.post('/api/public/projects/:projectId/comments', (req, res) => audienceController.submitPublicFeedback(req, res));
 app.post('/api/public/projects/:projectId/interest', (req, res) => audienceController.recordInterest(req, res));

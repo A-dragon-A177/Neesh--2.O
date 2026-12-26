@@ -25,6 +25,7 @@ interface BackendProject {
   elevatorPitchThumbnail: string | null;
   elevatorPitchDuration: number | null;
   earlyAccessPrice: number | null;
+  kbSearchableInSearch?: boolean | null;
   timerDeadline: string | null;
   stage3Deadline?: string | null;
   audienceViewCount?: number | null;
@@ -55,6 +56,7 @@ export interface Project {
   elevator_pitch_thumbnail: string | null;
   elevator_pitch_duration: number | null;
   early_access_price: number | null;
+  kb_searchable_in_search: boolean;
   timer_deadline: string | null;
   stage3_deadline: string | null;
   audience_view_count?: number;
@@ -117,6 +119,7 @@ export interface UpdateProjectInput {
   elevator_pitch_thumbnail?: string | null;
   elevator_pitch_duration?: number | null;
   early_access_price?: number | null;
+  kb_searchable_in_search?: boolean;
 }
 
 export const computeEffectiveProjectStatus = (
@@ -162,6 +165,7 @@ const transformProject = (backendProject: BackendProject): Project => {
     elevator_pitch_thumbnail: backendProject.elevatorPitchThumbnail,
     elevator_pitch_duration: backendProject.elevatorPitchDuration,
     early_access_price: backendProject.earlyAccessPrice,
+    kb_searchable_in_search: Boolean(backendProject.kbSearchableInSearch),
     timer_deadline: backendProject.timerDeadline || null,
     stage3_deadline: backendProject.stage3Deadline || null,
     audience_view_count: backendProject.audienceViewCount ?? 0,
@@ -211,6 +215,7 @@ const transformUpdateInput = (input: UpdateProjectInput) => {
   // Use !== undefined (not !!) so that duration=0 is correctly preserved
   if (input.elevator_pitch_duration !== undefined) payload.elevatorPitchDuration = input.elevator_pitch_duration;
   if (input.early_access_price !== undefined) payload.earlyAccessPrice = input.early_access_price;
+  if (input.kb_searchable_in_search !== undefined) payload.kbSearchableInSearch = input.kb_searchable_in_search;
 
   return payload;
 };

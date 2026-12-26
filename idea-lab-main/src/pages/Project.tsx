@@ -813,7 +813,15 @@ const Project = () => {
 
           {activeTab === "knowledge" && (
             <div className="max-w-5xl mx-auto">
-              <KnowledgeTab projectId={id || "1"} />
+              <KnowledgeTab
+                projectId={id || "1"}
+                kbSearchableInSearch={Boolean(project?.kb_searchable_in_search)}
+                onToggleKbSearchable={async (enabled) => {
+                  if (!id) return;
+                  const updated = await updateProject(id, { kb_searchable_in_search: enabled });
+                  if (updated) setProject(updated);
+                }}
+              />
             </div>
           )}
 

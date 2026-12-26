@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { Switch } from "@/components/ui/switch";
 import {
   Database,
   Upload,
@@ -21,9 +22,11 @@ import { useDocuments } from "@/hooks/useDocuments";
 
 interface KnowledgeTabProps {
   projectId: string;
+  kbSearchableInSearch?: boolean;
+  onToggleKbSearchable?: (enabled: boolean) => Promise<void> | void;
 }
 
-export default function KnowledgeTab({ projectId }: KnowledgeTabProps) {
+export default function KnowledgeTab({ projectId, kbSearchableInSearch = false, onToggleKbSearchable }: KnowledgeTabProps) {
   const {
     documents,
     uploading,
@@ -191,6 +194,24 @@ export default function KnowledgeTab({ projectId }: KnowledgeTabProps) {
             </Button>
           </div>
         </div>
+
+        {onToggleKbSearchable && (
+          <div className="mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-border/50 bg-muted/20 px-4 py-3">
+            <div>
+              <p className="text-xs sm:text-sm font-semibold text-foreground">
+                Include Knowledge Base in Neesh Search
+              </p>
+              <p className="text-[11px] text-muted-foreground">
+                Off by default. Turn on only if uploaded docs may appear in public search answers.
+              </p>
+            </div>
+            <Switch
+              checked={Boolean(kbSearchableInSearch)}
+              onCheckedChange={(checked) => onToggleKbSearchable(checked)}
+              aria-label="Include Knowledge Base in Neesh Search"
+            />
+          </div>
+        )}
 
         {pasteMode ? (
           <div className="rounded-2xl border border-border/60 bg-muted/20 p-4 sm:p-6 space-y-4">
