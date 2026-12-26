@@ -166,7 +166,9 @@ app.use('/api/projects/:id', (req, res, next) => {
         req.path.startsWith('/public/') ||
         req.path === '/interest' ||
         req.path === '/request-access' ||
-        req.path === '/access-status'
+        req.path === '/access-status' ||
+        req.path === '/follow' ||
+        req.path === '/follow-status'
     ) {
         return next();
     }
@@ -191,6 +193,10 @@ import { InteractionBlogController } from './controllers/InteractionBlogControll
 import { DomainSsrController } from './controllers/DomainSsrController';
 import { SparkController } from './controllers/SparkController';
 import { SparkCommentController } from './controllers/SparkCommentController';
+import { ConnectionsController } from './controllers/ConnectionsController';
+import { AccessChatController } from './controllers/AccessChatController';
+import { HuddleService } from './services/HuddleService';
+import { InAppNotificationService } from './services/InAppNotificationService';
 import { DashboardController } from './controllers/DashboardController';
 import { HelpedController } from './controllers/HelpedController';
 import { HuddleSettingsController } from './controllers/HuddleSettingsController';
@@ -282,6 +288,23 @@ app.post('/api/huddles/:id/note/reject', requireHuddlesEnabled, requireRole('FOU
 
 // ── Huddles v2.1 Completion, Reviews & Showcase Consent (T10) ───────
 HuddleCompletionService.registerCompletionTransitionHook();
+HuddleService.registerTransitionHook(async ({ huddle, toState }) => {
+    const expUserId = await (async () => {
+        const { data } = await supabase.from('explorer_profiles').select('user_id').eq('id', huddle.explorer_id).maybeSingle();
+        return data?.user_id ? String(data.user_id) : null;
+    })();
+    const recipients = [huddle.founder_id, expUserId].filter(Boolean) as string[];
+    for (const uid of recipients) {
+        await InAppNotificationService.notify({
+            userId: uid,
+            kind: `HUDDLE_${toState}`,
+            title: `Huddle status updated: ${toState}`,
+            body: `Your Huddle session moved to ${toState}.`,
+            link: `/huddles/${huddle.id}`,
+            dedupKey: `huddle_${huddle.id}_${toState}_${uid}`,
+        });
+    }
+});
 app.post('/api/huddles/:id/review', requireHuddlesEnabled, requireRole('FOUNDER', 'ADMIN'), (req, res) => HuddleController.submitReview(req, res));
 app.put('/api/huddles/:id/showcase-consent', requireHuddlesEnabled, (req, res) => HuddleController.updateShowcaseConsent(req, res));
 app.put('/api/explorer/showcase/:huddleId/pin', requireHuddlesEnabled, requireRole('EXPLORER', 'ADMIN'), (req, res) => HuddleController.pinShowcase(req, res));
@@ -722,6 +745,27 @@ app.post('/api/projects/:id/interest', (req, res) => audienceController.recordIn
 app.post('/api/projects/:id/request-access', (req, res) => audienceController.requestAccess(req, res));
 app.get('/api/projects/:id/access-status', (req, res) => audienceController.getAccessStatus(req, res));
 app.post('/api/projects/:id/access-requests/:memberId/decide', (req, res) => audienceController.decideAccessRequest(req, res));
+app.put('/api/projects/:projectId/leads/:memberId/note', (req, res) => audienceController.saveLeadNote(req, res));
+app.get('/api/projects/:projectId/leads/export.csv', (req, res) => audienceController.exportLeadsCsv(req, res));
+app.post('/api/projects/:id/follow', (req, res) => ConnectionsController.followProject(req, res));
+app.delete('/api/projects/:id/follow', (req, res) => ConnectionsController.unfollowProject(req, res));
+app.post('/api/bookmarks', (req, res) => ConnectionsController.addBookmark(req, res));
+app.delete('/api/bookmarks/:targetType/:targetId', (req, res) => ConnectionsController.removeBookmark(req, res));
+app.get('/api/me/connections', (req, res) => ConnectionsController.getMyConnections(req, res));
+app.get('/api/me/following-feed', (req, res) => ConnectionsController.getFollowingFeed(req, res));
+app.get('/api/public/founders/:userId', publicRateLimiter, (req, res) => ConnectionsController.getPublicFounderProfile(req, res));
+app.get('/api/access-chats', (req, res) => AccessChatController.listChats(req, res));
+app.get('/api/access-chats/:chatId', (req, res) => AccessChatController.getChat(req, res));
+app.post('/api/access-chats/:chatId/messages', (req, res) => AccessChatController.sendMessage(req, res));
+app.post('/api/access-chats/:chatId/close', (req, res) => AccessChatController.closeOrBlockChat(req, res, 'CLOSED'));
+app.post('/api/access-chats/:chatId/block', (req, res) => AccessChatController.closeOrBlockChat(req, res, 'BLOCKED'));
+app.get('/api/notifications', (req, res) => ConnectionsController.listNotifications(req, res));
+app.post('/api/notifications/:id/read', (req, res) => ConnectionsController.markRead(req, res));
+app.post('/api/notifications/read-all', (req, res) => ConnectionsController.markAllRead(req, res));
+app.get('/api/notification-preferences', (req, res) => ConnectionsController.getPreferences(req, res));
+app.put('/api/notification-preferences', (req, res) => ConnectionsController.updatePreferences(req, res));
+app.get('/api/public/unsubscribe', publicRateLimiter, (req, res) => ConnectionsController.publicUnsubscribe(req, res));
+app.post('/api/public/unsubscribe', publicRateLimiter, (req, res) => ConnectionsController.publicUnsubscribe(req, res));
 app.post('/api/public/projects/:projectId/feedback', (req, res) => audienceController.submitPublicFeedback(req, res));
 app.post('/api/public/projects/:projectId/comments', (req, res) => audienceController.submitPublicFeedback(req, res));
 app.post('/api/public/projects/:projectId/interest', (req, res) => audienceController.recordInterest(req, res));

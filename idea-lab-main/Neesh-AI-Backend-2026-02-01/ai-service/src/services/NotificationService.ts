@@ -46,7 +46,9 @@ export type NotificationType =
   | 'IDENTITY_MATCH_REVIEW'
   | 'SPARK_SPOTLIGHT_ELIGIBLE'
   | 'ACCESS_REQUEST_RECEIVED'
-  | 'ACCESS_REQUEST_DECIDED';
+  | 'ACCESS_REQUEST_DECIDED'
+  | 'ACCESS_CHAT_MESSAGE'
+  | 'COMMENT_ADDED';
 
 export interface SendNotificationParams {
   userId?: string;
@@ -109,6 +111,17 @@ export class NotificationService {
       }
 
       const payload = this.buildEmailPayload(type, data);
+      const { InAppNotificationService } = await import('./InAppNotificationService');
+      const prefCheck = await InAppNotificationService.isEmailAllowedForType(params.userId, type);
+      if (!prefCheck.allowed) {
+        return { success: true, id: `skipped-pref-${Date.now()}` };
+      }
+
+      if (!prefCheck.mandatory && prefCheck.unsubscribeToken) {
+        const appUrl = (process.env.FRONTEND_URL || 'https://neesh.ai').replace(/\/+$/, '');
+        const unsubUrl = `${appUrl}/unsubscribe?token=${encodeURIComponent(prefCheck.unsubscribeToken)}&category=${encodeURIComponent(prefCheck.category)}`;
+        payload.html = `${payload.html}<hr style="border:none;border-top:1px solid #e2e8f0;margin-top:24px;"/><p style="font-size:11px;color:#64748b;">Don't want these emails? <a href="${unsubUrl}">Unsubscribe from this category</a> or <a href="${appUrl}/profile">manage notification settings</a>.</p>`;
+      }
 
       // Log notification event in memory
       this.sentNotificationsLog.push({
@@ -426,6 +439,20 @@ export class NotificationService {
           html: accepted
             ? `<h2>You were accepted!</h2><p>Your access request for <strong>${projectTitle}</strong> was accepted. Open Neesh to view the founder's message.</p>`
             : `<h2>Access Request Update</h2><p>The founder declined your access request for <strong>${projectTitle}</strong>.</p>`,
+        };
+      }
+
+      case 'ACCESS_CHAT_MESSAGE': {
+        return {
+          subject: `New message from ${data.senderName || 'a founder'} on ${data.projectTitle || 'Neesh'}`,
+          html: `<p><strong>${data.senderName || 'Someone'}</strong> sent you a private message regarding <strong>${data.projectTitle || 'your Spotlight access'}</strong>.</p><p>Open Neesh to read and reply.</p>`,
+        };
+      }
+
+      case 'COMMENT_ADDED': {
+        return {
+          subject: `New comment on ${data.sparkTitle || 'a Spark'}`,
+          html: `<p><strong>${data.authorName || 'Someone'}</strong> commented on a Spark discussion on Neesh.</p>`,
         };
       }
 

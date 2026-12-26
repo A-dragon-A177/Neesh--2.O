@@ -2,7 +2,7 @@ import { useParams, Link } from "react-router-dom";
 import { getSpotlightTitle } from "@/lib/spotlightTitles";
 import { buildSectionsFromValidationAnswers, isExcludedDataSection } from "@/lib/spotlightSections";
 import { Button } from "@/components/ui/button";
-import { ChevronLeft, Image, Share2, Clock, Send, MessageCircle, Copy, Check, Link2, Loader2, Sparkles, Volume2, VolumeX, ArrowRight, Clapperboard, Play, Pause, X, Flame, Star, Upload, Mail, Lock, Eye, EyeOff, AlertCircle, PenLine } from "lucide-react";
+import { ChevronLeft, Image, Share2, Clock, Send, MessageCircle, Copy, Check, Link2, Loader2, Sparkles, Volume2, VolumeX, ArrowRight, Clapperboard, Play, Pause, X, Flame, Star, Upload, Mail, Lock, Eye, EyeOff, AlertCircle, PenLine, Heart, Bookmark, User } from "lucide-react";
 import { NeeshLogo } from "@/components/NeeshLogo";
 import ReactMarkdown from 'react-markdown';
 import { useEffect, useState, useRef, useMemo, useCallback } from "react";
@@ -71,6 +71,7 @@ interface Section {
 interface BlogData {
   id?: string;
   title: string;
+  ownerId?: string | null;
   coverImage?: string;
   sections: Section[];
   elevatorPitchUrl?: string | null;
@@ -101,6 +102,8 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
   const { getPublicBlog, getBlog } = useBlogs();
   const { user, loading: authLoading, signIn, signInWithGoogle, signInWithGithub } = useAuth();
   const [showSignInGate, setShowSignInGate] = useState(false);
+  const [followingStartup, setFollowingStartup] = useState(false);
+  const [savedSpotlight, setSavedSpotlight] = useState(false);
 
   // Inline Email & Password Sign-In State for Spotlight Modal
   const [inlineEmail, setInlineEmail] = useState("");
@@ -919,6 +922,8 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
           const pitchDuration = project?.elevatorPitchDuration ?? project?.elevator_pitch_duration ?? null;
 
           setBlogData({
+            id: id,
+            ownerId: project?.ownerId || project?.owner_id || null,
             title: blog?.heading || project?.title || "Untitled",
             coverImage: finalCoverImage,
             sections,
@@ -1393,6 +1398,61 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
                 >
                   {linkCopied ? <Check className="w-10 h-10 text-green-500" /> : <Share2 className="w-10 h-10" />}
                 </Button>
+
+                {publicId && id && (
+                  <div className="flex items-center gap-1.5">
+                    {blogData.ownerId && (
+                      <Link
+                        to={`/founder/${blogData.ownerId}`}
+                        className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-border/50 bg-muted/40 text-xs font-semibold hover:border-primary"
+                      >
+                        <User className="w-3 h-3" /> Founder
+                      </Link>
+                    )}
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (!user) { setShowSignInGate(true); return; }
+                        try {
+                          if (followingStartup) {
+                            await apiClient.delete(`/api/projects/${id}/follow`);
+                            setFollowingStartup(false);
+                          } else {
+                            await apiClient.post(`/api/projects/${id}/follow`, {});
+                            setFollowingStartup(true);
+                          }
+                        } catch {}
+                      }}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-xs font-semibold transition-colors ${
+                        followingStartup ? 'bg-[#85CED1]/25 border-[#0E7C86] text-[#0E7C86]' : 'bg-muted/40 border-border/50'
+                      }`}
+                    >
+                      <Heart className={`w-3 h-3 ${followingStartup ? 'fill-[#0E7C86]' : ''}`} />
+                      <span className="hidden sm:inline">{followingStartup ? 'Following' : 'Follow'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (!user) { setShowSignInGate(true); return; }
+                        try {
+                          if (savedSpotlight) {
+                            await apiClient.delete(`/api/bookmarks/SPOTLIGHT/${id}`);
+                            setSavedSpotlight(false);
+                          } else {
+                            await apiClient.post('/api/bookmarks', { targetType: 'SPOTLIGHT', targetId: id });
+                            setSavedSpotlight(true);
+                          }
+                        } catch {}
+                      }}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-xs font-semibold transition-colors ${
+                        savedSpotlight ? 'bg-[#85CED1]/25 border-[#0E7C86] text-[#0E7C86]' : 'bg-muted/40 border-border/50'
+                      }`}
+                    >
+                      <Bookmark className={`w-3 h-3 ${savedSpotlight ? 'fill-[#0E7C86]' : ''}`} />
+                      <span className="hidden sm:inline">{savedSpotlight ? 'Saved' : 'Save'}</span>
+                    </button>
+                  </div>
+                )}
               </>
             )}
             {!publicId && (

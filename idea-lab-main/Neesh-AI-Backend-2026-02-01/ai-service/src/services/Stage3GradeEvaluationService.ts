@@ -465,6 +465,17 @@ export class Stage3GradeEvaluationService {
               dirty = true;
               return false;
             }
+            if (exp.userId) {
+              const { InAppNotificationService } = await import('./InAppNotificationService');
+              await InAppNotificationService.notify({
+                userId: exp.userId,
+                kind: emailType,
+                title: `Rating warning for ${grade}`,
+                body: `Rating is ${counts.rating} (needs ${GRADE_LADDER[grade].minRating} by ${demotionReviewDate}).`,
+                link: '/dashboard/explorer',
+                dedupKey: `warn_${emailType}_${exp.explorerId}_${demotionReviewDate}`,
+              }).catch(() => {});
+            }
             updatedState.email_retry_needed = false;
             updatedState.last_email_error = null;
             dirty = true;
@@ -1246,8 +1257,20 @@ export class Stage3GradeEvaluationService {
       .select('email')
       .eq('id', expRow.user_id)
       .maybeSingle();
+    if (expRow.user_id) {
+      const { InAppNotificationService } = await import('./InAppNotificationService');
+      await InAppNotificationService.notify({
+        userId: String(expRow.user_id),
+        kind: 'GRADE_CHANGED',
+        title: `Explorer grade updated to ${target}`,
+        body: histReason || `Your grade changed from ${item.current_grade} to ${target}.`,
+        link: '/dashboard/explorer',
+        dedupKey: `grade_${item.id}_${target}`,
+      }).catch(() => {});
+    }
     if (expUser?.email) {
       await NotificationService.send({
+        userId: String(expRow.user_id),
         type: 'PIONEER_GRADE_UPGRADED',
         recipientEmail: expUser.email,
         data: {

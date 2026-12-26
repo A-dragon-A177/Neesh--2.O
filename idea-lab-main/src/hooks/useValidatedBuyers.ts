@@ -19,6 +19,8 @@ export interface ValidatedBuyer {
   pilotEnrolledAt?: string | null;
   accessStatus?: "NONE" | "REQUESTED" | "ACCEPTED" | "DECLINED";
   accessNote?: string | null;
+  founderNote?: string | null;
+  accessChatId?: string | null;
   accessMessage?: string | null;
   accessLink?: string | null;
   accessRequestedAt?: string | null;
@@ -128,9 +130,54 @@ export const useValidatedBuyers = (projectId: string | undefined) => {
     }
   };
 
+  const saveLeadNote = async (memberId: string, note: string) => {
+    if (!projectId) return;
+    try {
+      const res = await apiClient.put<{ memberId: string; founderNote: string | null }>(
+        `/api/projects/${projectId}/leads/${memberId}/note`,
+        { note }
+      );
+      setData((prev) =>
+        prev
+          ? {
+              ...prev,
+              buyers: prev.buyers.map((b) =>
+                b.id === memberId ? { ...b, founderNote: res.founderNote } : b
+              ),
+            }
+          : prev
+      );
+      toast.success("Private lead note saved");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to save note");
+      throw err;
+    }
+  };
+
+  const exportLeadsCsv = async () => {
+    if (!projectId) return;
+    const session = await apiClient.safeGetSession();
+    const token = session?.access_token;
+    const baseUrl = import.meta.env.VITE_API_URL || import.meta.env.VITE_BACKEND_URL || "http://localhost:5000";
+    const res = await fetch(`${baseUrl}/api/projects/${projectId}/leads/export.csv`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!res.ok) {
+      toast.error("Failed to export leads CSV");
+      return;
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `leads-${projectId}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   useEffect(() => {
     fetchData();
   }, [fetchData]);
 
-  return { data, loading, error, refetch: fetchData, togglePilotCohort, decideAccessRequest };
+  return { data, loading, error, refetch: fetchData, togglePilotCohort, decideAccessRequest, saveLeadNote, exportLeadsCsv };
 };

@@ -19,6 +19,8 @@ import {
   MessageSquare,
   KeyRound,
   Check,
+  Heart,
+  Bookmark,
 } from "lucide-react";
 import { usePitches, type PitchFeedItem } from "@/hooks/usePitches";
 import { useAuth } from "@/hooks/useAuth";
@@ -50,6 +52,8 @@ const PitchCard = ({ pitch, isActive, onBlogOpen }: PitchCardProps) => {
   const [accessStatus, setAccessStatus] = useState<"NONE" | "REQUESTED" | "ACCEPTED" | "DECLINED">("NONE");
   const [requestingAccess, setRequestingAccess] = useState(false);
   const [showDetailsSheet, setShowDetailsSheet] = useState(false);
+  const [followingLocal, setFollowingLocal] = useState(false);
+  const [savedLocal, setSavedLocal] = useState(false);
   const [centerIconVisible, setCenterIconVisible] = useState(false);
   const hideIconTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -225,6 +229,42 @@ const PitchCard = ({ pitch, isActive, onBlogOpen }: PitchCardProps) => {
     } finally {
       setSubmittingInterest(false);
     }
+  };
+
+  const handleToggleFollow = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!user) {
+      navigate("/login");
+      return;
+    }
+    if (pitch.isSparkSpotlight) return;
+    try {
+      if (followingLocal) {
+        await apiClient.delete(`/api/projects/${pitch.projectId}/follow`);
+        setFollowingLocal(false);
+      } else {
+        await apiClient.post(`/api/projects/${pitch.projectId}/follow`, {});
+        setFollowingLocal(true);
+      }
+    } catch {}
+  };
+
+  const handleToggleSave = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!user) {
+      navigate("/login");
+      return;
+    }
+    const targetType = pitch.isSparkSpotlight && pitch.sparkId === pitch.projectId ? "SPARK" : "SPOTLIGHT";
+    try {
+      if (savedLocal) {
+        await apiClient.delete(`/api/bookmarks/${targetType}/${pitch.projectId}`);
+        setSavedLocal(false);
+      } else {
+        await apiClient.post("/api/bookmarks", { targetType, targetId: pitch.projectId });
+        setSavedLocal(true);
+      }
+    } catch {}
   };
 
   const handleRequestAccess = async (e?: React.MouseEvent) => {
@@ -479,6 +519,54 @@ const PitchCard = ({ pitch, isActive, onBlogOpen }: PitchCardProps) => {
           </button>
         )}
 
+        {!pitch.isSparkSpotlight && (
+          <button
+            onClick={handleToggleFollow}
+            className="flex flex-col items-center gap-0.5 group cursor-pointer"
+            title={followingLocal ? "Following" : "Follow startup"}
+          >
+            <div
+              className={`w-11 h-11 rounded-full backdrop-blur-md flex items-center justify-center border transition-all shadow-md group-hover:scale-110 active:scale-95 ${
+                followingLocal
+                  ? "bg-[#85CED1] border-[#0E7C86] text-slate-950"
+                  : "bg-white/95 hover:bg-white border-[#85CED1] text-[#0E7C86]"
+              }`}
+            >
+              <Heart className={`w-5 h-5 ${followingLocal ? "fill-slate-950" : ""}`} />
+            </div>
+            <span
+              className={`text-[10px] font-extrabold ${
+                pitch.elevatorPitchUrl ? "text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)]" : "text-slate-700"
+              }`}
+            >
+              {followingLocal ? "Following" : "Follow"}
+            </span>
+          </button>
+        )}
+
+        <button
+          onClick={handleToggleSave}
+          className="flex flex-col items-center gap-0.5 group cursor-pointer"
+          title={savedLocal ? "Saved" : "Save"}
+        >
+          <div
+            className={`w-11 h-11 rounded-full backdrop-blur-md flex items-center justify-center border transition-all shadow-md group-hover:scale-110 active:scale-95 ${
+              savedLocal
+                ? "bg-[#85CED1] border-[#0E7C86] text-slate-950"
+                : "bg-white/95 hover:bg-white border-[#85CED1] text-[#0E7C86]"
+            }`}
+          >
+            <Bookmark className={`w-5 h-5 ${savedLocal ? "fill-slate-950" : ""}`} />
+          </div>
+          <span
+            className={`text-[10px] font-extrabold ${
+              pitch.elevatorPitchUrl ? "text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)]" : "text-slate-700"
+            }`}
+          >
+            {savedLocal ? "Saved" : "Save"}
+          </span>
+        </button>
+
         <button
           id={`pitch-share-${pitch.projectId}`}
           onClick={handleShare}
@@ -540,9 +628,19 @@ const PitchCard = ({ pitch, isActive, onBlogOpen }: PitchCardProps) => {
             )}
           </div>
           <div className="text-left min-w-0">
-            <p className="text-slate-950 font-extrabold text-sm leading-tight truncate max-w-[140px] sm:max-w-[180px]">
-              {pitch.authorName}
-            </p>
+            {pitch.authorId ? (
+              <Link
+                to={`/founder/${pitch.authorId}`}
+                onClick={(e) => e.stopPropagation()}
+                className="text-slate-950 hover:text-[#0E7C86] hover:underline font-extrabold text-sm leading-tight truncate max-w-[140px] sm:max-w-[180px] block"
+              >
+                {pitch.authorName}
+              </Link>
+            ) : (
+              <p className="text-slate-950 font-extrabold text-sm leading-tight truncate max-w-[140px] sm:max-w-[180px]">
+                {pitch.authorName}
+              </p>
+            )}
             <p className="text-[#0E7C86] text-xs font-bold mt-0.5">Founder</p>
           </div>
         </div>

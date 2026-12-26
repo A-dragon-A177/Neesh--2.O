@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Crown, Gem, Medal, User, Link2, Briefcase, Sparkles, Clock, CheckCircle, HelpCircle } from "lucide-react";
+import { Crown, Gem, Medal, User, Link2, Briefcase, Sparkles, Clock, CheckCircle, HelpCircle, Download, StickyNote, MessageCircle } from "lucide-react";
 import type { ValidatedBuyer } from "@/hooks/useValidatedBuyers";
+import { AccessChatPanel } from "@/components/leads/AccessChatPanel";
 import {
   Dialog,
   DialogContent,
@@ -23,6 +24,8 @@ interface ValidatedBuyersListProps {
     decision: "ACCEPT" | "DECLINE",
     opts?: { message?: string; link?: string }
   ) => Promise<any>;
+  onSaveLeadNote?: (memberId: string, note: string) => Promise<void>;
+  onExportCsv?: () => Promise<void>;
 }
 
 const tierConfig = {
@@ -61,12 +64,17 @@ const tierConfig = {
   },
 };
 
-const ValidatedBuyersList = ({ buyers, earlyAccessPrice, compact = false, onDecideAccess }: ValidatedBuyersListProps) => {
+const ValidatedBuyersList = ({ buyers, earlyAccessPrice, compact = false, onDecideAccess, onSaveLeadNote, onExportCsv }: ValidatedBuyersListProps) => {
   const [acceptTarget, setAcceptTarget] = useState<ValidatedBuyer | null>(null);
   const [acceptMessage, setAcceptMessage] = useState("");
   const [acceptLink, setAcceptLink] = useState("");
   const [acceptError, setAcceptError] = useState<string | null>(null);
   const [submittingAccept, setSubmittingAccept] = useState(false);
+  const [leadFilter, setLeadFilter] = useState<"ALL" | "NEW" | "ACCEPTED" | "DECLINED">("ALL");
+  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
+  const [noteDraft, setNoteDraft] = useState("");
+  const [savingNote, setSavingNote] = useState(false);
+  const [openChatId, setOpenChatId] = useState<string | null>(null);
 
   const handleConfirmAccept = async () => {
     if (!acceptTarget || !onDecideAccess) return;
@@ -113,8 +121,16 @@ const ValidatedBuyersList = ({ buyers, earlyAccessPrice, compact = false, onDeci
     );
   }
 
+  const filteredByTab = buyers.filter((b) => {
+    const acc = b.accessStatus || "NONE";
+    if (leadFilter === "ACCEPTED") return acc === "ACCEPTED";
+    if (leadFilter === "DECLINED") return acc === "DECLINED";
+    if (leadFilter === "NEW") return acc === "NONE" || acc === "REQUESTED";
+    return true;
+  });
+
   // Sort by tier priority: Gold -> Silver -> Bronze
-  const sorted = [...buyers].sort((a, b) => {
+  const sorted = [...filteredByTab].sort((a, b) => {
     const order = { GOLD: 0, SILVER: 1, BRONZE: 2 };
     return (order[a.validationTier] ?? 3) - (order[b.validationTier] ?? 3);
   });
@@ -123,6 +139,40 @@ const ValidatedBuyersList = ({ buyers, earlyAccessPrice, compact = false, onDeci
 
   return (
     <div className="space-y-3 font-sans">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
+        <div className="flex flex-wrap gap-1.5">
+          {(["ALL", "NEW", "ACCEPTED", "DECLINED"] as const).map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => setLeadFilter(tab)}
+              className={`px-3 py-1 rounded-full text-xs font-bold border transition-colors ${
+                leadFilter === tab
+                  ? "bg-slate-950 text-white border-slate-950"
+                  : "bg-white text-slate-600 border-slate-200 hover:border-slate-400"
+              }`}
+            >
+              {tab === "ALL" ? "All" : tab === "NEW" ? "New" : tab === "ACCEPTED" ? "Accepted" : "Declined"}
+            </button>
+          ))}
+        </div>
+        {onExportCsv && (
+          <button
+            type="button"
+            onClick={onExportCsv}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-800"
+          >
+            <Download className="w-3.5 h-3.5 text-[#0E7C86]" /> Export CSV
+          </button>
+        )}
+      </div>
+
+      {sorted.length === 0 && (
+        <div className="text-center py-6 px-4 border border-dashed border-slate-200 rounded-xl bg-slate-50/40 text-xs text-slate-500">
+          No leads in this filter.
+        </div>
+      )}
+
       {sorted.map((buyer) => {
         const tier = tierConfig[buyer.validationTier];
         if (!tier) return null;
@@ -304,10 +354,77 @@ const ValidatedBuyersList = ({ buyers, earlyAccessPrice, compact = false, onDeci
                   </span>
                 </div>
               )}
-            </div>
-          </div>
-        );
-      })}
+                  {/* Private note & 1:1 access chat actions */}
+                  <div className="mt-2 pt-2 border-t border-slate-200/70 space-y-2 w-full">
+                    {editingNoteId === buyer.id ? (
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <Input
+                          value={noteDraft}
+                          onChange={(e) => setNoteDraft(e.target.value)}
+                          maxLength={1000}
+                          placeholder="Private note (only visible to you)..."
+                          className="h-8 text-xs bg-white"
+                        />
+                        <div className="flex gap-1.5 shrink-0">
+                          <Button
+                            size="sm"
+                            disabled={savingNote || !onSaveLeadNote}
+                            onClick={async () => {
+                              if (!onSaveLeadNote) return;
+                              setSavingNote(true);
+                              try {
+                                await onSaveLeadNote(buyer.id, noteDraft);
+                                setEditingNoteId(null);
+                              } finally {
+                                setSavingNote(false);
+                              }
+                            }}
+                            className="h-8 text-xs bg-[#0E7C86] text-white"
+                          >
+                            Save
+                          </Button>
+                          <Button size="sm" variant="outline" onClick={() => setEditingNoteId(null)} className="h-8 text-xs">
+                            Cancel
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap items-center gap-2">
+                        {onSaveLeadNote && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingNoteId(buyer.id);
+                              setNoteDraft(buyer.founderNote || "");
+                            }}
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 hover:text-[#0E7C86]"
+                          >
+                            <StickyNote className="w-3 h-3" />
+                            {buyer.founderNote ? `Note: ${buyer.founderNote}` : "Add private note"}
+                          </button>
+                        )}
+                        {buyer.accessStatus === "ACCEPTED" && buyer.accessChatId && (
+                          <button
+                            type="button"
+                            onClick={() => setOpenChatId(buyer.accessChatId || null)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold"
+                          >
+                            <MessageCircle className="w-3 h-3" /> Open Private Chat
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+
+      <Dialog open={Boolean(openChatId)} onOpenChange={(open) => !open && setOpenChatId(null)}>
+        <DialogContent className="sm:max-w-lg p-3">
+          {openChatId && <AccessChatPanel chatId={openChatId} />}
+        </DialogContent>
+      </Dialog>
 
       {/* H7: Accept Access Modal with required private message & optional https:// link */}
       <Dialog open={Boolean(acceptTarget)} onOpenChange={(open) => !open && setAcceptTarget(null)}>

@@ -24,6 +24,7 @@ import {
   MessageSquarePlus,
   Plus,
   X,
+  Bookmark,
 } from 'lucide-react';
 
 interface SparkData {
@@ -127,6 +128,24 @@ export const SparkPage: React.FC = () => {
     explorerId: string;
     interactionId: string;
   } | null>(null);
+
+  const [savedBookmark, setSavedBookmark] = useState(false);
+
+  const toggleSaveSpark = async () => {
+    if (!user || !spark?.id) {
+      navigate(`/login?returnTo=/spark/${id}`);
+      return;
+    }
+    try {
+      if (savedBookmark) {
+        await apiClient.delete(`/api/bookmarks/SPARK/${spark.id}`);
+        setSavedBookmark(false);
+      } else {
+        await apiClient.post('/api/bookmarks', { targetType: 'SPARK', targetId: spark.id });
+        setSavedBookmark(true);
+      }
+    } catch {}
+  };
 
   const loadSpark = async () => {
     if (!id) return;
@@ -381,10 +400,31 @@ export const SparkPage: React.FC = () => {
             </span>
           </div>
 
-          <span className="text-xs text-slate-600 font-semibold flex items-center gap-1.5">
-            <MessageSquare className="w-3.5 h-3.5 text-[#0E7C86]" />
-            {spark.interactionCount} Pioneer {spark.interactionCount === 1 ? 'Signal' : 'Signals'}
-          </span>
+          <div className="flex items-center gap-3 flex-wrap">
+            {spark.founder_id && (
+              <Link
+                to={`/founder/${spark.founder_id}`}
+                className="inline-flex items-center gap-1 text-xs font-bold text-[#0E7C86] hover:underline"
+              >
+                <User className="w-3.5 h-3.5" /> Founder Profile
+              </Link>
+            )}
+            <button
+              type="button"
+              onClick={toggleSaveSpark}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-sm border text-xs font-bold transition-colors ${
+                savedBookmark
+                  ? 'bg-[#85CED1]/25 border-[#0E7C86] text-[#0E7C86]'
+                  : 'bg-white border-slate-200 text-slate-700 hover:border-[#85CED1]'
+              }`}
+            >
+              <Bookmark className="w-3.5 h-3.5" /> {savedBookmark ? 'Saved' : 'Save'}
+            </button>
+            <span className="text-xs text-slate-600 font-semibold flex items-center gap-1.5">
+              <MessageSquare className="w-3.5 h-3.5 text-[#0E7C86]" />
+              {spark.interactionCount} Pioneer {spark.interactionCount === 1 ? 'Signal' : 'Signals'}
+            </span>
+          </div>
         </div>
 
         {/* Hero Concept Card */}

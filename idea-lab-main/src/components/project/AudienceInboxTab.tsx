@@ -60,7 +60,7 @@ const tierConfig = {
 
 const AudienceInboxTab = ({ projectId, earlyAccessPrice }: AudienceInboxTabProps) => {
   const [view, setView] = useState<"buyers" | "pilot" | "responses" | "notifications">("buyers");
-  const { data: buyersData, loading: buyersLoading, decideAccessRequest } = useValidatedBuyers(projectId);
+  const { data: buyersData, loading: buyersLoading, decideAccessRequest, saveLeadNote, exportLeadsCsv } = useValidatedBuyers(projectId);
 
   // Compute Pilot Cohort members
   const pilotCohortMembers = useMemo(() => {
@@ -240,6 +240,8 @@ const AudienceInboxTab = ({ projectId, earlyAccessPrice }: AudienceInboxTabProps
                 buyers={buyersData?.buyers || []}
                 earlyAccessPrice={earlyAccessPrice}
                 onDecideAccess={decideAccessRequest}
+                onSaveLeadNote={saveLeadNote}
+                onExportCsv={exportLeadsCsv}
               />
             </div>
           )

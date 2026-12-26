@@ -7,6 +7,7 @@ import { FoundingExplorerBadge } from '@/components/FoundingExplorerBadge';
 import apiClient from '@/lib/api';
 import { isHuddlesEnabled } from '@/lib/featureFlags';
 import { HuddlesInboxPanel } from '@/components/huddles/HuddlesInboxPanel';
+import { AccessChatPanel } from '@/components/leads/AccessChatPanel';
 import {
   MessageSquare,
   Clock,
@@ -55,6 +56,8 @@ interface ExplorerDashboardData {
 
 export const ExplorerDashboard: React.FC = () => {
   const [data, setData] = useState<ExplorerDashboardData | null>(null);
+  const [accessChats, setAccessChats] = useState<Array<{ id: string; projectTitle: string; counterpartyName: string; status: string }>>([]);
+  const [openChatId, setOpenChatId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -62,8 +65,12 @@ export const ExplorerDashboard: React.FC = () => {
 
     const fetchDashboard = async () => {
       try {
-        const json = await apiClient.get<ExplorerDashboardData>('/api/dashboard/explorer');
+        const [json, chatsRes] = await Promise.all([
+          apiClient.get<ExplorerDashboardData>('/api/dashboard/explorer'),
+          apiClient.get<{ chats: any[] }>('/api/access-chats').catch(() => ({ chats: [] })),
+        ]);
         setData(json);
+        setAccessChats(chatsRes?.chats || []);
       } catch {
         setData({
           pioneerGrade: 'RISING',
@@ -242,6 +249,35 @@ export const ExplorerDashboard: React.FC = () => {
                       </a>
                     )}
                   </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Private Access 1:1 Chats (Item 14) */}
+        {accessChats.length > 0 && (
+          <div className="mb-10 space-y-3">
+            <h2 className="text-lg font-extrabold text-slate-950 flex items-center gap-2">
+              <MessageSquare className="w-5 h-5 text-[#0E7C86]" /> Private Startup Chats
+            </h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {accessChats.map((c) => (
+                <div key={c.id} className="border border-slate-200 rounded-sm p-4 bg-white space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <div className="text-sm font-extrabold text-slate-950">{c.projectTitle}</div>
+                      <div className="text-xs text-slate-500">With {c.counterpartyName} · {c.status}</div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setOpenChatId((prev) => (prev === c.id ? null : c.id))}
+                      className="px-3 py-1.5 rounded-sm bg-slate-950 text-white text-xs font-bold"
+                    >
+                      {openChatId === c.id ? 'Hide Chat' : 'Open Chat'}
+                    </button>
+                  </div>
+                  {openChatId === c.id && <AccessChatPanel chatId={c.id} />}
                 </div>
               ))}
             </div>

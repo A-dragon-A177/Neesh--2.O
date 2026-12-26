@@ -39,3 +39,21 @@ Branch: `feature/huddles`
   - Frontend `npm run test -- --run`: 14 files, 98/98 passed
 - **Not tested yet:** Parts 3–8 features & full end-to-end browser verification.
 - **Next step:** Part 3 (Connections, Leads and Notifications).
+
+## Part 3: Connections, Leads and Notifications — DONE
+- **Done:**
+  12. Added `startup_follows` and `user_bookmarks` tables (`supabase/migrations/20270107000000_part3_connections_leads_notifications.sql`) with backend-only RLS; wired `POST/DELETE /api/projects/:id/follow`, `POST/DELETE /api/bookmarks`, `GET /api/me/connections`, and `GET /api/me/following-feed` in `ConnectionsController`, plus `FollowingFeed` page and Follow/Bookmark buttons on `SparkPage`, `PitchFeed`, and `BlogPreview`.
+  13. Added `users.bio` and public founder profile endpoint `GET /api/public/founders/:userId` returning only public fields (`id`, `name`, `profileImageUrl`, `bio`, open `sparks`, published `startups`) with zero `email`/`phone` or drafts, plus `FounderPublicProfile` (`/founders/:userId`) and bio editing in `ProfileSettings`.
+  14. Added lead filtering (`NEW`/`ACCEPTED`/`DECLINED`), private `founder_note` (`PUT /api/projects/:projectId/leads/:memberId/note`), and formula-safe CSV export (`GET /api/projects/:projectId/leads/export.csv`) in `AudienceController`, `ValidatedBuyersList`, and `AudienceInboxTab`.
+  15. Added 1:1 private access chat tables (`access_chats`, `access_chat_messages`) and `AccessChatController` spawned automatically when an Explorer's access request is accepted (reuses existing thread without touching `direct_requests`), with founder Close and Block controls and `AccessChatPanel` in `ExplorerDashboard` / `AudienceInboxTab`.
+  16. Added deduplicated `in_app_notifications` table + `InAppNotificationService`, wired triggers across Spark responses, Huddle state transitions, access requests/decisions, access chat messages, Abuse/Appeal notices, and Grade/Warning updates, plus `NotificationBell` in `Navbar`.
+  17. Added `notification_preferences` table with per-category email toggles (mandatory `ACCOUNT`, `PAYMENT`, `CASE` security/billing/case notices locked ON), one-click `GET/POST /api/public/unsubscribe?token=...` endpoint, `UnsubscribePage`, and `NotificationPreferencesTab` in `ProfileSettings`.
+- **Tests run:**
+  - `npx --no-install supabase db reset --yes`: passed
+  - `src/__tests__/test_part3_connections.ts`: 4/4 passed
+  - `src/__tests__/test_part1_security.ts`: 5/5 passed
+  - Backend `npx --no-install tsc --noEmit`: 0 errors
+  - Frontend `npx --no-install tsc --noEmit -p tsconfig.app.json`: 0 errors
+  - Frontend `npm run test -- --run`: 15 files, 99/99 passed
+- **Not tested yet:** Live browser walkthrough & Parts 4–8 features.
+- **Next step:** Part 4 (Spotlight, Chatbot and Reels).

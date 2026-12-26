@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -34,6 +34,7 @@ import { NeeshLogo } from "@/components/NeeshLogo";
 import { isHuddlesEnabled } from "@/lib/featureFlags";
 import { ExplorerHuddleSettingsTab } from "@/components/huddles/ExplorerHuddleSettingsTab";
 import { HUDDLE_COPY } from "@/components/huddles/copy";
+import { NotificationPreferencesTab } from "@/components/NotificationPreferencesTab";
 
 const ProfileSettings = () => {
     const { user, loading: authLoading, signOut } = useAuth();
@@ -42,7 +43,7 @@ const ProfileSettings = () => {
     const navigate = useNavigate();
 
     const [isEditing, setIsEditing] = useState(false);
-    const [activeSection, setActiveSection] = useState<"profile" | "huddles">("profile");
+    const [activeSection, setActiveSection] = useState<"profile" | "notifications" | "huddles">("profile");
     const profileImageInputRef = useRef<HTMLInputElement>(null);
     const logoInputRef = useRef<HTMLInputElement>(null);
     const [brandingLogoUrl, setBrandingLogoUrl] = useState("");
@@ -336,8 +337,8 @@ const ProfileSettings = () => {
 
             {/* Main Content */}
             <main className="container mx-auto px-4 sm:px-6 py-6 sm:py-8 max-w-3xl">
-                {isHuddlesEnabled() && (
-                    <div className="flex gap-2 mb-6 border-b border-border/50 pb-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-6 border-b border-border/50 pb-3">
+                    <div className="flex flex-wrap gap-2">
                         <button
                             type="button"
                             onClick={() => setActiveSection("profile")}
@@ -351,19 +352,42 @@ const ProfileSettings = () => {
                         </button>
                         <button
                             type="button"
-                            onClick={() => setActiveSection("huddles")}
+                            onClick={() => setActiveSection("notifications")}
                             className={`px-4 py-1.5 rounded text-xs font-bold transition-colors ${
-                                activeSection === "huddles"
-                                    ? "bg-[#85CED1] text-slate-950"
+                                activeSection === "notifications"
+                                    ? "bg-slate-950 text-white"
                                     : "bg-muted text-muted-foreground hover:text-foreground"
                             }`}
                         >
-                            {HUDDLE_COPY.huddles}
+                            Notifications
                         </button>
+                        {isHuddlesEnabled() && (
+                            <button
+                                type="button"
+                                onClick={() => setActiveSection("huddles")}
+                                className={`px-4 py-1.5 rounded text-xs font-bold transition-colors ${
+                                    activeSection === "huddles"
+                                        ? "bg-[#85CED1] text-slate-950"
+                                        : "bg-muted text-muted-foreground hover:text-foreground"
+                                }`}
+                            >
+                                {HUDDLE_COPY.huddles}
+                            </button>
+                        )}
                     </div>
-                )}
+                    {user && (
+                        <Link
+                            to={`/founder/${user.id}`}
+                            className="text-xs font-bold text-[#0E7C86] hover:underline"
+                        >
+                            View Public Founder Profile →
+                        </Link>
+                    )}
+                </div>
 
-                {isHuddlesEnabled() && activeSection === "huddles" ? (
+                {activeSection === "notifications" ? (
+                    <NotificationPreferencesTab />
+                ) : isHuddlesEnabled() && activeSection === "huddles" ? (
                     <ExplorerHuddleSettingsTab />
                 ) : (
                     <>

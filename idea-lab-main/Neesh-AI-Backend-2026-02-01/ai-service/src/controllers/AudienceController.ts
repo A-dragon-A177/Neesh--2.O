@@ -5,6 +5,8 @@ import { AbuseCaseService } from '../services/AbuseCaseService';
 import { NotificationService } from '../services/NotificationService';
 import { HuddleError } from '../services/HuddleService';
 import { PublicVisibilityService } from '../services/PublicVisibilityService';
+import { InAppNotificationService } from '../services/InAppNotificationService';
+import { AccessChatController } from './AccessChatController';
 
 async function resolveAuthenticatedUser(req: Request): Promise<{ id: string; email: string; name: string } | null> {
     const reqUser = (req as any).user;
@@ -312,6 +314,17 @@ export class AudienceController {
                 ...updatePayload
             });
 
+            if (project.owner_id && !alreadySubmitted) {
+                await InAppNotificationService.notify({
+                    userId: project.owner_id,
+                    kind: 'NEW_LEAD',
+                    title: `New interest in ${project.title || 'your Spotlight'}`,
+                    body: `${resolvedName} expressed interest (${tagLabel || 'Interested'}).`,
+                    link: `/project/${projectId}`,
+                    dedupKey: `new_lead_${memberId}`,
+                });
+            }
+
             return res.json({
                 memberId,
                 validationTier: tier,
@@ -492,8 +505,29 @@ export class AudienceController {
                 }
             });
 
-            const filtered = (members || [])
+            const filter = String(req.query.filter || 'ALL').toUpperCase().trim();
+            const rawFiltered = (members || [])
                 .filter(m => Boolean(m.interested_at || m.has_explicit_intent || m.feedback_text || (m.access_status && m.access_status !== 'NONE')));
+
+            const filtered = rawFiltered.filter((m: any) => {
+                const acc = String(m.access_status || 'NONE').toUpperCase();
+                if (filter === 'ACCEPTED') return acc === 'ACCEPTED';
+                if (filter === 'DECLINED') return acc === 'DECLINED';
+                if (filter === 'NEW') return acc === 'NONE' || acc === 'REQUESTED';
+                return true;
+            });
+
+            const memberIds = filtered.map((m: any) => m.id);
+            const chatMap = new Map<string, string>();
+            if (memberIds.length > 0) {
+                const { data: chats } = await supabase
+                    .from('access_chats')
+                    .select('id, audience_member_id')
+                    .in('audience_member_id', memberIds);
+                for (const c of chats || []) {
+                    chatMap.set(String(c.audience_member_id), String(c.id));
+                }
+            }
 
             const requesterIds = Array.from(
                 new Set(filtered.map((m: any) => m.requester_user_id).filter(Boolean))
@@ -550,6 +584,8 @@ export class AudienceController {
                         pilotEnrolledAt: m.pilot_enrolled_at || null,
                         accessStatus: m.access_status || 'NONE',
                         accessNote: m.access_note || null,
+                        founderNote: m.founder_note || null,
+                        accessChatId: chatMap.get(String(m.id)) || null,
                         accessMessage: m.access_status === 'ACCEPTED' ? (m.access_message || null) : null,
                         accessLink: m.access_status === 'ACCEPTED' ? (m.access_link || null) : null,
                         accessRequestedAt: m.access_requested_at || null,
@@ -709,6 +745,14 @@ export class AudienceController {
                             },
                         });
                     }
+                    await InAppNotificationService.notify({
+                        userId: project.owner_id,
+                        kind: 'ACCESS_REQUEST_RECEIVED',
+                        title: `${authUser.name} requested access to ${project.title || 'your Spotlight'}`,
+                        body: note ? String(note).slice(0, 140) : 'Open Audience Inbox to accept or decline.',
+                        link: `/project/${projectId}`,
+                        dedupKey: `access_req_${memberId}`,
+                    });
                 }
             } catch (notifyErr) {
                 console.warn('[AudienceController] Access request email failed (non-blocking):', notifyErr);
@@ -861,7 +905,26 @@ export class AudienceController {
                 return res.status(404).json({ error: 'Access request record not found' });
             }
 
+            let accessChatId: string | null = null;
+            if (nextStatus === 'ACCEPTED') {
+                accessChatId = await AccessChatController.ensureChatForAcceptedMember(updated, project);
+            }
+
             try {
+                if (updated.requester_user_id) {
+                    await InAppNotificationService.notify({
+                        userId: updated.requester_user_id,
+                        kind: 'ACCESS_REQUEST_DECIDED',
+                        title: nextStatus === 'ACCEPTED'
+                            ? `Access accepted for ${project.title}`
+                            : `Access update for ${project.title}`,
+                        body: nextStatus === 'ACCEPTED'
+                            ? 'The founder accepted your request. Open chat to connect.'
+                            : 'Your access request was declined.',
+                        link: '/dashboard/explorer',
+                        dedupKey: `access_dec_${updated.id}_${nextStatus}`,
+                    });
+                }
                 if (updated.email) {
                     await NotificationService.send({
                         userId: updated.requester_user_id || undefined,
@@ -884,9 +947,118 @@ export class AudienceController {
                 accessMessage: updated.access_message || null,
                 accessLink: updated.access_link || null,
                 accessDecidedAt: updated.access_decided_at,
+                accessChatId,
             });
         } catch (error) {
             console.error('[AudienceController] decideAccessRequest error:', error);
+            return res.status(500).json({ error: 'Internal server error' });
+        }
+    }
+
+    /**
+     * PUT /api/projects/:projectId/leads/:memberId/note
+     * Item 15: Founder adds/edits a private note on a lead.
+     */
+    async saveLeadNote(req: Request, res: Response) {
+        try {
+            const { projectId, memberId } = req.params;
+            const authUser = await resolveAuthenticatedUser(req);
+            if (!authUser) {
+                return res.status(401).json({ error: 'Authentication required' });
+            }
+
+            const { data: proj } = await supabase
+                .from('projects')
+                .select('id, owner_id')
+                .eq('id', projectId)
+                .maybeSingle();
+
+            if (!proj) return res.status(404).json({ error: 'Project not found' });
+            if (proj.owner_id !== authUser.id) {
+                return res.status(403).json({ error: 'Forbidden: Only project owner can update lead notes' });
+            }
+
+            const note = String(req.body?.note || '').trim().slice(0, 1000);
+            const { data: updated, error } = await supabase
+                .from('audience_members')
+                .update({ founder_note: note || null, last_interaction_at: new Date().toISOString() })
+                .eq('id', memberId)
+                .eq('project_id', projectId)
+                .select('id, founder_note')
+                .maybeSingle();
+
+            if (error || !updated) {
+                return res.status(404).json({ error: 'Lead record not found' });
+            }
+
+            return res.json({ memberId: updated.id, founderNote: updated.founder_note || null });
+        } catch (err) {
+            console.error('[AudienceController] saveLeadNote error:', err);
+            return res.status(500).json({ error: 'Internal server error' });
+        }
+    }
+
+    /**
+     * GET /api/projects/:projectId/leads/export.csv
+     * Item 15: Formula-safe CSV export of the founder's own leads.
+     */
+    async exportLeadsCsv(req: Request, res: Response) {
+        try {
+            const { projectId } = req.params;
+            const authUser = await resolveAuthenticatedUser(req);
+            if (!authUser) {
+                return res.status(401).json({ error: 'Authentication required' });
+            }
+
+            const { data: proj } = await supabase
+                .from('projects')
+                .select('id, owner_id, slug')
+                .eq('id', projectId)
+                .maybeSingle();
+
+            if (!proj) return res.status(404).json({ error: 'Project not found' });
+            if (proj.owner_id !== authUser.id) {
+                return res.status(403).json({ error: 'Forbidden: Only project owner can export leads' });
+            }
+
+            const { data: members, error } = await supabase
+                .from('audience_members')
+                .select('*')
+                .eq('project_id', projectId)
+                .order('last_interaction_at', { ascending: false });
+
+            if (error) {
+                return res.status(500).json({ error: 'Failed to export leads' });
+            }
+
+            const neutralizeCsvCell = (raw: unknown): string => {
+                let s = String(raw ?? '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+                // Neutralize spreadsheet formula triggers (=, +, -, @, tab, CR) even after leading whitespace
+                if (/^[\s]*[=+\-@\t\r]/.test(s)) {
+                    s = `'${s}`;
+                }
+                return `"${s.replace(/"/g, '""')}"`;
+            };
+
+            const header = ['Name', 'Email', 'Tier', 'Interest', 'Access Status', 'Founder Note', 'Last Interaction'];
+            const rows = (members || [])
+                .filter((m: any) => Boolean(m.interested_at || m.has_explicit_intent || m.feedback_text || (m.access_status && m.access_status !== 'NONE')))
+                .map((m: any) => [
+                    neutralizeCsvCell(m.name || 'Neesh Explorer'),
+                    neutralizeCsvCell(m.email || ''),
+                    neutralizeCsvCell(computeValidationTier(m)),
+                    neutralizeCsvCell(m.interest_tag_label || m.interest_other_text || ''),
+                    neutralizeCsvCell(m.access_status || 'NONE'),
+                    neutralizeCsvCell(m.founder_note || ''),
+                    neutralizeCsvCell(m.last_interaction_at || m.interested_at || ''),
+                ].join(','));
+
+            const csvContent = [header.join(','), ...rows].join('\r\n');
+            res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+            res.setHeader('Content-Disposition', `attachment; filename="leads-${proj.slug || projectId}.csv"`);
+            return res.status(200).send(csvContent);
+        } catch (err) {
+            console.error('[AudienceController] exportLeadsCsv error:', err);
             return res.status(500).json({ error: 'Internal server error' });
         }
     }

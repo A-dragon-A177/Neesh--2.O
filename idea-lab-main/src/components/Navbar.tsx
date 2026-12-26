@@ -1,10 +1,11 @@
 import { useState, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Link, useLocation } from "react-router-dom";
-import { Home, Layers, Eye, CreditCard, Rocket, LogIn, ArrowRight, Sparkles, PlusCircle, LayoutDashboard, Flame } from "lucide-react";
+import { Home, Layers, Eye, CreditCard, LogIn, ArrowRight, Sparkles, PlusCircle, LayoutDashboard, Flame, Heart } from "lucide-react";
 import { BetaBadgeLight } from "./BetaBadge";
 import { NeeshLogo } from "./NeeshLogo";
 import { useAuth } from "@/hooks/useAuth";
+import { NotificationBell } from "./NotificationBell";
 
 const NAV_ITEMS = [
   { label: "Home", to: "/", icon: Home },
@@ -89,9 +90,17 @@ export default function Navbar() {
           })}
         </div>
 
-        <div className="hidden md:flex items-center gap-3">
+        <div className="hidden md:flex items-center gap-2.5">
           {user ? (
             <>
+              <NotificationBell />
+              <Link
+                to="/following"
+                className="flex items-center gap-1 px-2.5 py-2 rounded-sm border border-slate-200 bg-white text-slate-700 hover:border-[#85CED1] font-semibold text-xs transition-colors"
+                title="Following & Saved"
+              >
+                <Heart className="w-3.5 h-3.5 text-[#0E7C86]" /> Following
+              </Link>
               <Link
                 to="/onboarding/founder"
                 className="flex items-center gap-1.5 px-4 py-2 rounded-sm bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 font-extrabold text-xs shadow-sm transition-all"
@@ -120,16 +129,19 @@ export default function Navbar() {
           )}
         </div>
 
-        {/* Mobile hamburger */}
-        <button
-          className="md:hidden text-slate-800 w-10 h-10 flex flex-col items-center justify-center gap-1.5 focus:outline-none"
-          onClick={() => setMobileOpen(!mobileOpen)}
-          aria-label="Toggle Menu"
-        >
+        {/* Mobile bell + hamburger */}
+        <div className="md:hidden flex items-center gap-1.5">
+          {user && <NotificationBell />}
+          <button
+            className="text-slate-800 w-10 h-10 flex flex-col items-center justify-center gap-1.5 focus:outline-none"
+            onClick={() => setMobileOpen(!mobileOpen)}
+            aria-label="Toggle Menu"
+          >
           <div className={`w-6 h-0.5 bg-slate-900 transition-all duration-300 ${mobileOpen ? "rotate-45 translate-y-2" : ""}`} />
           <div className={`w-6 h-0.5 bg-slate-900 transition-all duration-300 ${mobileOpen ? "opacity-0" : ""}`} />
           <div className={`w-6 h-0.5 bg-slate-900 transition-all duration-300 ${mobileOpen ? "-rotate-45 -translate-y-2" : ""}`} />
         </button>
+        </div>
       </div>
 
       {/* ── Mobile Bottom Sheet Menu ── */}

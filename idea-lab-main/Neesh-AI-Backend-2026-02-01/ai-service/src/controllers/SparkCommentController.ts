@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { supabase } from '../config/supabase';
 import { AbuseCaseService } from '../services/AbuseCaseService';
 import { PublicVisibilityService } from '../services/PublicVisibilityService';
+import { InAppNotificationService } from '../services/InAppNotificationService';
 import { HuddleError } from '../services/HuddleService';
 
 export interface SparkCommentDTO {
@@ -274,6 +275,27 @@ export class SparkCommentController {
         createdAt: inserted.created_at,
         replies: [],
       };
+
+      const recipientIds = new Set<string>();
+      if (spark.founder_id && spark.founder_id !== userId) {
+        recipientIds.add(String(spark.founder_id));
+      }
+      if (parentId) {
+        const { data: pRow } = await supabase.from('spark_comments').select('author_id').eq('id', parentId).maybeSingle();
+        if (pRow?.author_id && pRow.author_id !== userId) {
+          recipientIds.add(String(pRow.author_id));
+        }
+      }
+      for (const recId of recipientIds) {
+        await InAppNotificationService.notify({
+          userId: recId,
+          kind: parentId ? 'COMMENT_REPLY' : 'COMMENT_ADDED',
+          title: `${dto.authorName} ${parentId ? 'replied to your comment' : 'commented on your Spark'}`,
+          body: body.slice(0, 120),
+          link: `/spark/${sparkId}`,
+          dedupKey: `comment_${inserted.id}_${recId}`,
+        });
+      }
 
       res.status(201).json({ comment: dto });
     } catch (err: any) {

@@ -20,6 +20,7 @@ import { NotificationService } from './NotificationService';
 import { DirectRequestService } from './DirectRequestService';
 import { LedgerService } from './LedgerService';
 import { AbuseCaseService } from './AbuseCaseService';
+import { InAppNotificationService } from './InAppNotificationService';
 
 export interface SubmitInteractionInput {
   founderId: string;
@@ -204,10 +205,19 @@ export class InteractionService {
       });
     }
 
-    // 7. Non-blocking SPARK_FIRST_INTERACTION notification
+    // 7. Non-blocking SPARK_FIRST_INTERACTION & in-app notifications
     try {
+      await InAppNotificationService.notify({
+        userId: founderId,
+        kind: 'EXPLORER_RESPONSE',
+        title: 'New Explorer review on your Spark',
+        body: trimmedContent.slice(0, 140),
+        link: sparkId ? `/spark/${sparkId}` : '/dashboard/founder',
+        dedupKey: `int_resp_${interaction.id}`,
+      });
       if (sparkId) {
         await NotificationService.send({
+          userId: founderId,
           type: 'SPARK_FIRST_INTERACTION',
           data: {
             sparkId,
@@ -371,6 +381,25 @@ export class InteractionService {
       const { SparkSpotlightService } = await import('./SparkSpotlightService');
       await SparkSpotlightService.evaluateSparkEligibility(updated.spark_id);
     }
+
+    // 4. Notify Explorer that founder rated their response
+    try {
+      const { data: epRow } = await supabase
+        .from('explorer_profiles')
+        .select('user_id')
+        .eq('id', interaction.explorer_id)
+        .maybeSingle();
+      if (epRow?.user_id) {
+        await InAppNotificationService.notify({
+          userId: String(epRow.user_id),
+          kind: 'RATING_RECEIVED',
+          title: `Founder rated your review ${rating}/5`,
+          body: cleanReason ? cleanReason.slice(0, 120) : 'View your updated Explorer progress.',
+          link: interaction.spark_id ? `/spark/${interaction.spark_id}` : '/dashboard/explorer',
+          dedupKey: `int_rate_${interactionId}`,
+        });
+      }
+    } catch {}
 
     return updated;
   }

@@ -6,6 +6,7 @@ import {
   SPARK_STATES,
 } from '../constants/sparkStates';
 import { NotificationService } from './NotificationService';
+import { InAppNotificationService } from './InAppNotificationService';
 import { ValidationEngine } from './ValidationEngine';
 import { mergeCustomFieldsWithAnswers } from '../controllers/BlogController';
 
@@ -122,6 +123,14 @@ export class SparkSpotlightService {
           },
         });
       }
+      await InAppNotificationService.notify({
+        userId: spark.founder_id,
+        kind: 'SPOTLIGHT_UNLOCKED',
+        title: `${spark.startup_name || 'Your Spark'} unlocked Spotlight!`,
+        body: '5 Explorers have reviewed your Spark. Create your Spotlight workspace.',
+        link: `/spark/${sparkId}`,
+        dedupKey: `spotlight_unlocked_${sparkId}`,
+      });
     } catch (notifyErr) {
       console.warn('[SparkSpotlightService] Notification failed (non-blocking):', notifyErr);
     }

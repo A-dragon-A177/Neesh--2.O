@@ -105,7 +105,17 @@ export class AbuseCaseService {
     }
 
     try {
+      const { InAppNotificationService } = await import('./InAppNotificationService');
+      await InAppNotificationService.notify({
+        userId,
+        kind: type,
+        title: `Case update: ${type.replace(/_/g, ' ').toLowerCase()}`,
+        body: String(data?.reason || data?.status || 'Account standing updated.').slice(0, 200),
+        link: '/cases',
+        dedupKey: data?.caseId ? `case_${type}_${data.caseId}_${data.status || ''}` : undefined,
+      });
       await NotificationService.send({
+        userId,
         type,
         recipientEmail: email,
         data,
