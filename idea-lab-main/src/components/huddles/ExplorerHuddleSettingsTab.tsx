@@ -12,7 +12,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { isHuddlesEnabled } from '@/lib/featureFlags';
+import { isHuddlesEnabled, isPaidHuddlesEnabled } from '@/lib/featureFlags';
 import {
   getExplorerHuddleSettings,
   getExplorerPanStatus,
@@ -146,6 +146,17 @@ export const ExplorerHuddleSettingsTab: React.FC = () => {
   }, []);
 
   if (!isHuddlesEnabled()) return null;
+
+  if (!isPaidHuddlesEnabled()) {
+    return (
+      <div className="p-6 rounded-sm border border-slate-200 bg-slate-50 space-y-2 text-sm">
+        <h3 className="font-bold text-slate-900">Free Huddles Only</h3>
+        <p className="text-xs text-slate-600">
+          Paid Huddle pricing, PAN KYC, and payout settings are hidden while paid Huddles are turned off.
+        </p>
+      </div>
+    );
+  }
 
   if (loading) {
     return (

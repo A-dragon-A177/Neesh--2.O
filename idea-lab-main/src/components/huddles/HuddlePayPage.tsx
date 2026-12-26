@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { AlertCircle, CheckCircle2, Clock, CreditCard, Loader2, RefreshCw } from 'lucide-react';
 import Navbar from '@/components/Navbar';
 import FooterSection from '@/components/sections/FooterSection';
-import { isHuddlesEnabled } from '@/lib/featureFlags';
+import { isHuddlesEnabled, isPaidHuddlesEnabled } from '@/lib/featureFlags';
 import {
   getHuddleDetails,
   initiateHuddlePayment,
@@ -71,6 +71,24 @@ export const HuddlePayPage: React.FC = () => {
   }, [polling, id, fetchState]);
 
   if (!isHuddlesEnabled()) return null;
+
+  if (!isPaidHuddlesEnabled()) {
+    return (
+      <div className="min-h-screen bg-white flex flex-col">
+        <Navbar />
+        <main className="flex-1 pt-28 pb-16 px-4 max-w-xl mx-auto text-center space-y-4">
+          <h1 className="text-2xl font-extrabold text-slate-950">Paid Huddles are not available</h1>
+          <p className="text-sm text-slate-600">
+            Free Huddles are active during this launch phase. No payment is required.
+          </p>
+          <Link to="/dashboard/founder" className="inline-block text-sm font-bold text-[#0E7C86] hover:underline">
+            Back to Dashboard
+          </Link>
+        </main>
+        <FooterSection />
+      </div>
+    );
+  }
 
   const pricePaise = BigInt(huddle?.agreed_price_paise || 0);
   const feePaise = founderFee(pricePaise);

@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import apiClient from "@/lib/api";
 import { ReportButton } from "@/components/safety/ReportButton";
+import { isPaidHuddlesEnabled } from "@/lib/featureFlags";
 
 const GRADE_COLORS: Record<string, string> = {
   SCOUT: "bg-gray-100 text-gray-700",
@@ -157,14 +158,16 @@ const ExplorerProfilePage = () => {
                 <p className="text-2xl font-bold">{Number(profile.avg_rating).toFixed(2)}</p>
               </div>
             )}
-            <div className="rounded-lg border p-4 text-center col-span-2 sm:col-span-1">
-              <div className="flex items-center justify-center gap-1 text-muted-foreground mb-1">
-                <span className="text-xs">Fee Range</span>
+            {isPaidHuddlesEnabled() && (
+              <div className="rounded-lg border p-4 text-center col-span-2 sm:col-span-1">
+                <div className="flex items-center justify-center gap-1 text-muted-foreground mb-1">
+                  <span className="text-xs">Fee Range</span>
+                </div>
+                <p className="text-sm font-semibold text-emerald-600">
+                  {formatFeeRange(profile.fee_min_paise, profile.fee_max_paise)}
+                </p>
               </div>
-              <p className="text-sm font-semibold text-emerald-600">
-                {formatFeeRange(profile.fee_min_paise, profile.fee_max_paise)}
-              </p>
-            </div>
+            )}
           </div>
         </div>
       </div>

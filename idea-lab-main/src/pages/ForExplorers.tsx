@@ -6,6 +6,7 @@ import FooterSection from '@/components/sections/FooterSection';
 import { DomainProofWidget } from '@/components/DomainProofWidget';
 import { PioneerGradeBadge } from '@/components/pioneer/PioneerGradeBadge';
 import { VISIBLE_GRADE_ROWS } from '@/constants/gradeLadder';
+import { isPaidHuddlesEnabled } from '@/lib/featureFlags';
 
 export const ForExplorers: React.FC = () => {
   useEffect(() => {
@@ -132,7 +133,7 @@ export const ForExplorers: React.FC = () => {
                   <th className="py-3 px-4 font-bold">Huddles</th>
                   <th className="py-3 px-4 font-bold">Rating</th>
                   <th className="py-3 px-4 font-bold">Days / Streak</th>
-                  <th className="py-3 px-4 font-bold">Max Huddle Price</th>
+                  {isPaidHuddlesEnabled() && <th className="py-3 px-4 font-bold">Max Huddle Price</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200/80">
@@ -151,9 +152,11 @@ export const ForExplorers: React.FC = () => {
                     <td className="py-3 px-4 text-slate-700 font-medium">
                       {tier.days}d / {tier.streak}d
                     </td>
-                    <td className="py-3 px-4 text-[#0E7C86] font-bold">
-                      {tier.priceLabel}
-                    </td>
+                    {isPaidHuddlesEnabled() && (
+                      <td className="py-3 px-4 text-[#0E7C86] font-bold">
+                        {tier.priceLabel}
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

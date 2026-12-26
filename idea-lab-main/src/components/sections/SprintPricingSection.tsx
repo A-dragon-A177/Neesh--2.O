@@ -34,7 +34,7 @@ export default function SprintPricingSection() {
             Sprint pricing
           </span>
           <h2 className="text-3xl md:text-4xl font-extrabold text-slate-950 tracking-tight">
-            <span className="text-[#0E7C86]">$1/day.</span> No hidden fees.
+            Flexible validation <span className="text-[#0E7C86]">Sprints.</span>
           </h2>
           <p className="text-slate-600 mt-3 max-w-xl mx-auto font-medium">
             Pick the duration that fits your validation window. 7-day and longer sprints are eligible for the
@@ -44,7 +44,6 @@ export default function SprintPricingSection() {
 
         <div className="grid gap-4 sm:grid-cols-5">
           {DAYS.map((tier, i) => {
-            const total = tier.days * DAY_PRICE_USD;
             return (
               <motion.div
                 key={tier.days}
@@ -64,13 +63,10 @@ export default function SprintPricingSection() {
                   </span>
                 )}
                 <div className="text-center">
-                  <p className="text-2xl font-extrabold text-slate-950">${total}</p>
-                  <p className="text-xs text-slate-500 font-medium mt-0.5">{tier.label}</p>
+                  <p className="text-xl font-extrabold text-slate-950">{tier.label}</p>
+                  <p className="text-xs text-slate-500 font-medium mt-0.5">Validation Sprint</p>
                 </div>
                 <div className="text-center">
-                  <p className="text-xs text-[#0E7C86] font-bold">
-                    ${DAY_PRICE_USD}/day
-                  </p>
                   {tier.days >= 7 && (
                     <span className="inline-flex items-center gap-1 text-xs text-emerald-700 font-semibold mt-1">
                       <ShieldCheck className="w-3 h-3" /> Guarantee eligible
