@@ -4,7 +4,7 @@ import { Shield, Lock, Loader2, ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { adminLogin } from "@/lib/adminApi";
+import { adminLogin as adminLoginRequest } from "@/lib/adminApi";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
 import { toast } from "sonner";
 
@@ -14,7 +14,7 @@ import { toast } from "sonner";
  */
 export default function AdminLoginPage() {
   const navigate = useNavigate();
-  const { setAdminSession } = useAdminAuth();
+  const { adminLogin: setAdminSession } = useAdminAuth();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -29,7 +29,7 @@ export default function AdminLoginPage() {
     setSubmitting(true);
     setError(null);
     try {
-      const res = await adminLogin(username.trim(), password);
+      const res = await adminLoginRequest(username.trim(), password);
       if (!res?.token) {
         setError("Admin login did not return a valid session token.");
         return;
