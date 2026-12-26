@@ -15,6 +15,7 @@ import { runGuaranteeWindowCloseJob } from './GuaranteeWindowCloseJob';
 import { runSitemapGenerationJob } from './SitemapGenerationJob';
 import { runDepthScoreJob } from './DepthScoreJob';
 import { runHuddleTimersJob, reconcileMissedHuddleOrders } from './HuddleTimersJob';
+import { runFounderRatingReminderJob } from './FounderRatingReminderJob';
 
 export interface JobDefinition {
   readonly name: string;
@@ -73,6 +74,11 @@ export const V19_JOB_DEFINITIONS: readonly JobDefinition[] = [
     schedule: '*/5 * * * *', // every 5 minutes
     description: 'Polls Cashfree for missed PAID orders (including on cancelled Huddles) and retries failed payouts',
   },
+  {
+    name: 'FounderRatingReminderJob',
+    schedule: '0 9 * * *', // daily 09:00 IST
+    description: 'Sends Day 2 and Day 5 founder reminders to rate Explorer responses and tap Helped (+1 Signature)',
+  },
 ] as const;
 
 export function runJobStub(jobName: string): void {
@@ -110,6 +116,8 @@ export async function executeJob(jobName: string): Promise<void> {
     await runHuddleTimersJob();
   } else if (jobName === 'HuddleReconcileJob') {
     await reconcileMissedHuddleOrders();
+  } else if (jobName === 'FounderRatingReminderJob') {
+    await runFounderRatingReminderJob();
   } else {
     runJobStub(jobName);
   }

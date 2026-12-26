@@ -5,6 +5,7 @@ import Navbar from '@/components/Navbar';
 import FooterSection from '@/components/sections/FooterSection';
 import { DomainProofWidget } from '@/components/DomainProofWidget';
 import { PioneerGradeBadge } from '@/components/pioneer/PioneerGradeBadge';
+import { VISIBLE_GRADE_ROWS } from '@/constants/gradeLadder';
 
 export const ForExplorers: React.FC = () => {
   const [eliteEmail, setEliteEmail] = useState('');
@@ -52,15 +53,8 @@ export const ForExplorers: React.FC = () => {
     },
   ];
 
-  // V20 Phase 1: Grade progression table with Scout unpaid entry tier
-  const gradeRoadmap = [
-    { grade: 'SCOUT', interactions: 0, war: '—', range: 'Free' },
-    { grade: 'SEED', interactions: 3, war: '3.50+', range: '₹100–₹500' },
-    { grade: 'RISING', interactions: 3, war: '3.80+', range: '₹300–₹1,500' },
-    { grade: 'PRO', interactions: 10, war: '4.00+', range: '₹800–₹3,000' },
-    { grade: 'MASTER', interactions: 25, war: '4.30+', range: '₹1,500–₹6,000' },
-    { grade: 'ELITE', interactions: 50, war: '4.50+', range: '₹3,000–₹10,000' },
-  ];
+  // Canonical v3 Explorer grade ladder read from shared config
+  const gradeRoadmap = VISIBLE_GRADE_ROWS;
 
   return (
     <div className="min-h-screen bg-white text-slate-950 flex flex-col relative overflow-hidden">
@@ -134,19 +128,21 @@ export const ForExplorers: React.FC = () => {
           <div className="flex items-center gap-2 mb-2 text-[#0E7C86] font-bold text-xs uppercase tracking-wider">
             <TrendingUp className="w-4 h-4" /> Grade Progression
           </div>
-          <h2 className="text-2xl font-extrabold text-slate-950 mb-3">Pioneer Grade Progression & Fee Ceilings</h2>
+          <h2 className="text-2xl font-extrabold text-slate-950 mb-3">Explorer Grade Ladder &amp; Huddle Price Caps</h2>
           <p className="text-slate-600 text-sm mb-6 leading-relaxed">
-            Your Pioneer grade grows with every interaction. All new Explorers start at Scout (free entry tier). Completing 3 free interactions with 3.50+ WAR graduates you to Seed Pioneer (₹100–₹500/interaction). Elite grade (50 completed paid interactions, 4.5+ average rating) unlocks ₹10,000/interaction and direct outreach from top-tier founders.
+            Every new Explorer starts at <strong>New Explorer</strong> (free only). Earn Signatures, complete Huddles, keep a strong rating and active streak to advance through Scout, Seed, Rising, and Pro.
           </p>
 
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm border-collapse">
               <thead>
                 <tr className="border-b border-[#85CED1]/50 text-slate-600 text-xs uppercase">
-                  <th className="py-3 px-4 font-bold">Pioneer Grade</th>
-                  <th className="py-3 px-4 font-bold">Interactions Required</th>
-                  <th className="py-3 px-4 font-bold">WAR Required</th>
-                  <th className="py-3 px-4 font-bold">Allowed Fee Range</th>
+                  <th className="py-3 px-4 font-bold">Grade</th>
+                  <th className="py-3 px-4 font-bold">Signatures</th>
+                  <th className="py-3 px-4 font-bold">Huddles</th>
+                  <th className="py-3 px-4 font-bold">Rating</th>
+                  <th className="py-3 px-4 font-bold">Days / Streak</th>
+                  <th className="py-3 px-4 font-bold">Max Huddle Price</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200/80">
@@ -155,18 +151,18 @@ export const ForExplorers: React.FC = () => {
                     <td className="py-3 px-4 font-semibold">
                       <PioneerGradeBadge grade={tier.grade} size="sm" />
                     </td>
+                    <td className="py-3 px-4 text-slate-700 font-medium">{tier.founders}</td>
                     <td className="py-3 px-4 text-slate-700 font-medium">
-                      {tier.grade === 'SCOUT'
-                        ? '0 (Entry)'
-                        : tier.grade === 'SEED'
-                        ? '3 free interactions'
-                        : `${tier.interactions}+ verified`}
+                      {tier.huddles}{tier.paidHuddles > 0 ? ` (${tier.paidHuddles} paid)` : ''}
                     </td>
                     <td className="py-3 px-4 text-slate-700 font-medium">
-                      {tier.war}
+                      {tier.minRating !== null ? `${tier.minRating.toFixed(2)}+` : '—'}
+                    </td>
+                    <td className="py-3 px-4 text-slate-700 font-medium">
+                      {tier.days}d / {tier.streak}d
                     </td>
                     <td className="py-3 px-4 text-[#0E7C86] font-bold">
-                      {tier.range}
+                      {tier.priceLabel}
                     </td>
                   </tr>
                 ))}

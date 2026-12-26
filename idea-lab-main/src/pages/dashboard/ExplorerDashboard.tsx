@@ -41,10 +41,45 @@ interface AcceptedAccessGrant {
   accessDecidedAt: string | null;
 }
 
+interface GradeProgressSummary {
+  currentGrade: string;
+  nextGrade: string | null;
+  nextGradeLabel: string | null;
+  progressPercent: number;
+  nextMissingLine: string;
+  underReview: boolean;
+  uncountedSignatures: number;
+  metrics: {
+    signatures: number;
+    signaturesRequired: number;
+    huddles: number;
+    huddlesRequired: number;
+    paidHuddles: number;
+    paidHuddlesRequired: number;
+    rating: number;
+    ratingRequired: number | null;
+    daysOnNeesh: number;
+    daysRequired: number;
+    streakDays: number;
+    streakRequired: number;
+    missesLeft: number;
+  };
+}
+
+interface WarningBannerData {
+  active: boolean;
+  currentRating: number | null;
+  requiredRating: number | null;
+  reviewDate: string | null;
+  recentFeedback: string[];
+}
+
 interface ExplorerDashboardData {
   pioneerGrade: PioneerGrade;
   pioneerPoints: number;
   gradeProgressPercent: number;
+  gradeProgress?: GradeProgressSummary;
+  warningBanner?: WarningBannerData;
   activeInteractions: ActiveInteraction[];
   pendingDirectRequests: PendingDirectRequest[];
   acceptedAccessGrants?: AcceptedAccessGrant[];
@@ -56,38 +91,31 @@ interface ExplorerDashboardData {
 
 export const ExplorerDashboard: React.FC = () => {
   const [data, setData] = useState<ExplorerDashboardData | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [accessChats, setAccessChats] = useState<Array<{ id: string; projectTitle: string; counterpartyName: string; status: string }>>([]);
   const [openChatId, setOpenChatId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const fetchDashboard = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [json, chatsRes] = await Promise.all([
+        apiClient.get<ExplorerDashboardData>('/api/dashboard/explorer'),
+        apiClient.get<{ chats: any[] }>('/api/access-chats').catch(() => ({ chats: [] })),
+      ]);
+      setData(json);
+      setAccessChats(chatsRes?.chats || []);
+    } catch (err: any) {
+      setError(err?.message || 'Could not load your Explorer dashboard. Please try again.');
+      setData(null);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
     document.title = "Explorer Dashboard — Pioneer Operations | Neesh";
-
-    const fetchDashboard = async () => {
-      try {
-        const [json, chatsRes] = await Promise.all([
-          apiClient.get<ExplorerDashboardData>('/api/dashboard/explorer'),
-          apiClient.get<{ chats: any[] }>('/api/access-chats').catch(() => ({ chats: [] })),
-        ]);
-        setData(json);
-        setAccessChats(chatsRes?.chats || []);
-      } catch {
-        setData({
-          pioneerGrade: 'RISING',
-          pioneerPoints: 145,
-          gradeProgressPercent: 62,
-          activeInteractions: [],
-          pendingDirectRequests: [],
-          totalEarningsPaise: 0,
-          totalEarningsRupees: 0,
-          commissionFreeUntil: null,
-          isFoundingExplorer: false,
-        });
-      } finally {
-        setLoading(false);
-      }
-    };
-
     fetchDashboard();
   }, []);
 
@@ -136,11 +164,50 @@ export const ExplorerDashboard: React.FC = () => {
           </div>
         </div>
 
-        {/* Pioneer Grade & Status Card */}
-        <div className="mb-10 bg-white border border-[#85CED1]/70 rounded-sm p-6 sm:p-8 shadow-sm">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-            <div className="flex items-center gap-4 flex-wrap">
-              <PioneerGradeBadge grade={data?.pioneerGrade || 'SEED'} size="md" />
+        {/* Warning Banner (Item 31) */}
+        {data?.warningBanner?.active && (
+          <div className="mb-8 rounded-sm border border-amber-400 bg-amber-50 p-5 text-amber-950 space-y-2">
+            <div className="font-extrabold text-sm">Rating warning — action needed before review</div>
+            <p className="text-sm">
+              Current rating: <strong>{data.warningBanner.currentRating?.toFixed(2) ?? '—'}</strong> ·
+              Rating needed: <strong>{data.warningBanner.requiredRating?.toFixed(2) ?? '—'}</strong>
+              {data.warningBanner.reviewDate ? ` · Review date: ${data.warningBanner.reviewDate}` : ''}
+            </p>
+            {data.warningBanner.recentFeedback.length > 0 && (
+              <div className="pt-1 text-xs space-y-1">
+                <div className="font-bold uppercase tracking-wider text-amber-800">Recent anonymized feedback:</div>
+                {data.warningBanner.recentFeedback.map((fb, idx) => (
+                  <p key={idx} className="italic">“{fb}”</p>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Honest Error State */}
+        {!loading && error && (
+          <div className="mb-8 p-6 rounded-sm border border-rose-200 bg-rose-50 text-center space-y-3">
+            <p className="text-sm font-medium text-rose-900">{error}</p>
+            <button
+              type="button"
+              onClick={fetchDashboard}
+              className="px-4 py-2 rounded-sm bg-white border border-rose-300 text-xs font-bold text-rose-800 hover:bg-rose-100"
+            >
+              Try again
+            </button>
+          </div>
+        )}
+
+        {/* Explorer Grade & Progress Card (Item 30) */}
+        <div className="mb-10 bg-white border border-[#85CED1]/70 rounded-sm p-6 sm:p-8 shadow-sm space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-3 flex-wrap">
+              <PioneerGradeBadge grade={data?.pioneerGrade || 'NEW'} size="md" />
+              {data?.gradeProgress?.underReview && (
+                <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-indigo-100 text-indigo-800">
+                  Under review
+                </span>
+              )}
               {data?.isFoundingExplorer && (
                 <FoundingExplorerBadge
                   position={12}
@@ -149,23 +216,75 @@ export const ExplorerDashboard: React.FC = () => {
               )}
             </div>
 
-            <div className="text-sm text-slate-600 font-medium">
-              Pioneer Points: <strong className="text-slate-950 text-base">{data?.pioneerPoints || 0}</strong>
-            </div>
+            <Link
+              to="/sparks"
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-sm bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 font-extrabold text-xs transition-colors"
+            >
+              Do today&apos;s action <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+
+          <div className="text-lg sm:text-xl font-extrabold text-slate-950">
+            {loading ? 'Loading progress...' : (data?.gradeProgress?.nextMissingLine || 'Respond to a Spark to get started.')}
           </div>
 
           <div>
             <div className="flex items-center justify-between text-xs mb-2">
-              <span className="text-slate-600 font-semibold">Progression to Next Pioneer Grade</span>
-              <span className="font-bold text-[#0E7C86]">{data?.gradeProgressPercent || 0}% Complete</span>
+              <span className="text-slate-600 font-semibold">
+                {data?.gradeProgress?.nextGradeLabel ? `Progress to ${data.gradeProgress.nextGradeLabel}` : 'Grade Progress'}
+              </span>
+              <span className="font-bold text-[#0E7C86]">{data?.gradeProgressPercent ?? 0}% Complete</span>
             </div>
             <div className="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden">
               <div
                 className="h-full bg-[#85CED1] transition-all duration-500"
-                style={{ width: `${data?.gradeProgressPercent || 0}%` }}
+                style={{ width: `${data?.gradeProgressPercent ?? 0}%` }}
               />
             </div>
           </div>
+
+          {data?.gradeProgress?.metrics && (
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 pt-1">
+              <div className="p-3 rounded-sm border border-slate-200 bg-slate-50">
+                <div className="text-[11px] font-bold text-slate-500 uppercase">Signatures</div>
+                <div className="text-base font-black text-slate-950">
+                  {data.gradeProgress.metrics.signatures} / {data.gradeProgress.metrics.signaturesRequired}
+                </div>
+              </div>
+              <div className="p-3 rounded-sm border border-slate-200 bg-slate-50">
+                <div className="text-[11px] font-bold text-slate-500 uppercase">Huddles</div>
+                <div className="text-base font-black text-slate-950">
+                  {data.gradeProgress.metrics.huddles} / {data.gradeProgress.metrics.huddlesRequired}
+                </div>
+              </div>
+              <div className="p-3 rounded-sm border border-slate-200 bg-slate-50">
+                <div className="text-[11px] font-bold text-slate-500 uppercase">Rating</div>
+                <div className="text-base font-black text-slate-950">
+                  {data.gradeProgress.metrics.rating > 0 ? data.gradeProgress.metrics.rating.toFixed(2) : '—'}
+                  {data.gradeProgress.metrics.ratingRequired ? ` / ${data.gradeProgress.metrics.ratingRequired.toFixed(2)}` : ''}
+                </div>
+              </div>
+              <div className="p-3 rounded-sm border border-slate-200 bg-slate-50">
+                <div className="text-[11px] font-bold text-slate-500 uppercase">Days</div>
+                <div className="text-base font-black text-slate-950">
+                  {data.gradeProgress.metrics.daysOnNeesh} / {data.gradeProgress.metrics.daysRequired}
+                </div>
+              </div>
+              <div className="p-3 rounded-sm border border-slate-200 bg-slate-50">
+                <div className="text-[11px] font-bold text-slate-500 uppercase">Streak</div>
+                <div className="text-base font-black text-slate-950">
+                  {data.gradeProgress.metrics.streakDays} / {data.gradeProgress.metrics.streakRequired}d
+                </div>
+                <div className="text-[11px] text-slate-600">{data.gradeProgress.metrics.missesLeft} misses left</div>
+              </div>
+            </div>
+          )}
+
+          {Boolean(data?.gradeProgress?.uncountedSignatures && data.gradeProgress.uncountedSignatures > 0) && (
+            <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-sm px-3 py-2">
+              {data?.gradeProgress?.uncountedSignatures} Signature(s) pending — Counts once this founder is verified.
+            </p>
+          )}
         </div>
 
         {/* Huddles Inbox (S10) */}

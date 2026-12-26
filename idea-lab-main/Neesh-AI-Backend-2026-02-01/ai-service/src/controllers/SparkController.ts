@@ -812,6 +812,39 @@ export class SparkController {
         );
       }
 
+      // Item 33: SCOUT and above see new Sparks 12 hours earlier than NEW / logged-out visitors
+      let hasEarlyAccess = false;
+      const viewerRole = String((req as any).user?.role || '').toUpperCase();
+      if (viewerRole === 'ADMIN') {
+        hasEarlyAccess = true;
+      } else if (viewerUserId) {
+        const { data: viewerProfile } = await supabase
+          .from('explorer_profiles')
+          .select('pioneer_grade')
+          .eq('user_id', viewerUserId)
+          .maybeSingle();
+        const vg = String(viewerProfile?.pioneer_grade || 'NEW').toUpperCase();
+        if (['SCOUT', 'SEED', 'RISING', 'PRO', 'MASTER', 'ELITE'].includes(vg)) {
+          hasEarlyAccess = true;
+        }
+      }
+
+      let earlyAccessLockedCount = 0;
+      if (!hasEarlyAccess) {
+        const cutoffMs = Date.now() - 12 * 60 * 60 * 1000;
+        const filtered: typeof results = [];
+        for (const s of results) {
+          const isOwn = Boolean(viewerUserId && s.founder_id === viewerUserId);
+          const createdMs = new Date(s.created_at || 0).getTime();
+          if (isOwn || createdMs <= cutoffMs) {
+            filtered.push(s);
+          } else {
+            earlyAccessLockedCount++;
+          }
+        }
+        results = filtered;
+      }
+
       if (domainSlug) {
         const canonicalFilter = findCanonicalDomain(domainSlug);
         const matchSlugs = new Set([

@@ -13,6 +13,7 @@ import { supabase } from '../config/supabase';
 import { LedgerService } from '../services/LedgerService';
 import { LocalV19Store } from '../services/LocalV19Store';
 import { isLocalStoreEnabled } from '../config/featureFlags';
+import { GRADE_LADDER, GRADE_ORDER, type ExplorerGrade } from '../constants/gradeRules';
 
 export class DashboardController {
   /**
@@ -166,31 +167,188 @@ export class DashboardController {
         .eq('user_id', userId)
         .maybeSingle();
 
-      const explorerId = profile?.id || 'exp-default';
-      const pioneerGrade = profile?.pioneer_grade || 'NEW';
-      const points = profile?.pioneer_points || 0;
+      const explorerId = profile?.id || null;
+      const pioneerGrade = String(profile?.pioneer_grade || 'NEW').toUpperCase();
+      const points = Number(profile?.pioneer_points || 0);
 
-      // Grade Progress calculation
-      let gradeProgressPercent = 50;
-      if (pioneerGrade === 'SEED') {
-        gradeProgressPercent = Math.min(100, Math.round((points / 30) * 100));
-      } else if (pioneerGrade === 'RISING') {
-        gradeProgressPercent = Math.min(100, Math.round(((points - 30) / 70) * 100));
-      } else if (pioneerGrade === 'PRO') {
-        gradeProgressPercent = Math.min(100, Math.round(((points - 100) / 150) * 100));
-      } else if (pioneerGrade === 'MASTER') {
-        gradeProgressPercent = Math.min(100, Math.round(((points - 250) / 250) * 100));
-      } else {
-        gradeProgressPercent = 100;
+      // Item 30: Honest v3 grade progress computation (fixes NEW 0-activity showing 100% Complete)
+      const currentIdx = GRADE_ORDER.indexOf(pioneerGrade as ExplorerGrade);
+      const nextGrade: ExplorerGrade | null =
+        currentIdx >= 0 && currentIdx < GRADE_ORDER.length - 1
+          ? GRADE_ORDER[currentIdx + 1]
+          : null;
+      const targetBar = nextGrade ? GRADE_LADDER[nextGrade] : null;
+      const currentBar = GRADE_LADDER[(currentIdx >= 0 ? pioneerGrade : 'NEW') as ExplorerGrade];
+
+      const signaturesCount = Number(profile?.assists_count || 0);
+      const huddlesCount = Number(profile?.huddles_count || 0);
+      const ratingVal = Number(profile?.avg_founder_rating || 0);
+      const createdMs = profile?.created_at ? new Date(profile.created_at).getTime() : Date.now();
+      const daysOnNeesh = Math.max(0, Math.floor((Date.now() - createdMs) / (24 * 60 * 60 * 1000)));
+      const streakDays = Number(profile?.current_streak || 0);
+      const missedWeekdays = Number(profile?.missed_weekdays_30d || 0);
+      const missesLeft = Math.max(0, 5 - missedWeekdays);
+
+      let paidHuddlesCount = 0;
+      let uncountedSignatures = 0;
+      let underReview = false;
+      let warningBanner: {
+        active: boolean;
+        currentRating: number | null;
+        requiredRating: number | null;
+        reviewDate: string | null;
+        recentFeedback: string[];
+      } = {
+        active: false,
+        currentRating: null,
+        requiredRating: currentBar?.demotionLine ?? null,
+        reviewDate: null,
+        recentFeedback: [],
+      };
+
+      if (explorerId) {
+        try {
+          const [paidRes, pendingQueueRes, warnRes, lowNotesRes, uncountedRes] = await Promise.all([
+            supabase
+              .from('direct_requests')
+              .select('id', { count: 'exact', head: true })
+              .eq('explorer_id', explorerId)
+              .eq('kind', 'HUDDLE')
+              .eq('state', 'COMPLETED')
+              .eq('is_free', false),
+            supabase
+              .from('grade_review_queue')
+              .select('id')
+              .eq('explorer_id', explorerId)
+              .eq('status', 'PENDING')
+              .limit(1)
+              .maybeSingle(),
+            supabase
+              .from('demotion_warnings')
+              .select('current_rating, required_rating, review_date, status')
+              .eq('explorer_id', explorerId)
+              .eq('status', 'ACTIVE')
+              .order('created_at', { ascending: false })
+              .limit(1)
+              .maybeSingle(),
+            supabase
+              .from('interactions')
+              .select('low_rating_reason, founder_rating')
+              .eq('explorer_id', explorerId)
+              .lte('founder_rating', 2)
+              .not('low_rating_reason', 'is', null)
+              .order('created_at', { ascending: false })
+              .limit(3),
+            supabase
+              .from('interactions')
+              .select('id', { count: 'exact', head: true })
+              .eq('explorer_id', explorerId)
+              .eq('counts_toward_record', false),
+          ]);
+          paidHuddlesCount = paidRes.count || 0;
+          underReview = Boolean(pendingQueueRes.data);
+          uncountedSignatures = uncountedRes.count || 0;
+
+          if (warnRes.data) {
+            warningBanner = {
+              active: true,
+              currentRating: warnRes.data.current_rating !== null ? Number(warnRes.data.current_rating) : ratingVal,
+              requiredRating: warnRes.data.required_rating !== null ? Number(warnRes.data.required_rating) : (currentBar?.demotionLine ?? null),
+              reviewDate: warnRes.data.review_date || null,
+              recentFeedback: (lowNotesRes.data || [])
+                .map((r: any) => String(r.low_rating_reason || '').trim())
+                .filter(Boolean),
+            };
+          }
+        } catch {
+          // safe fallback if optional warning rows absent
+        }
       }
 
+      const missingParts: string[] = [];
+      let ratioParts: number[] = [];
+
+      if (targetBar) {
+        const sigReq = Math.max(1, targetBar.founders);
+        const hudReq = Math.max(1, targetBar.huddles);
+        const dayReq = Math.max(1, targetBar.days);
+        const strReq = Math.max(1, targetBar.streak);
+        ratioParts = [
+          Math.min(1, signaturesCount / sigReq),
+          Math.min(1, huddlesCount / hudReq),
+          Math.min(1, daysOnNeesh / dayReq),
+          Math.min(1, streakDays / strReq),
+        ];
+        if (targetBar.paidHuddles > 0) {
+          ratioParts.push(Math.min(1, paidHuddlesCount / targetBar.paidHuddles));
+        }
+
+        if (signaturesCount < targetBar.founders) {
+          missingParts.push(`${targetBar.founders - signaturesCount} more Signatures`);
+        }
+        if (huddlesCount < targetBar.huddles) {
+          missingParts.push(`${targetBar.huddles - huddlesCount} more Huddles`);
+        }
+        if (targetBar.paidHuddles > 0 && paidHuddlesCount < targetBar.paidHuddles) {
+          missingParts.push(`${targetBar.paidHuddles - paidHuddlesCount} more paid Huddles`);
+        }
+        if (targetBar.minRating !== null && ratingVal < targetBar.minRating) {
+          missingParts.push(`rating ${targetBar.minRating.toFixed(2)}+`);
+        }
+        if (daysOnNeesh < targetBar.days) {
+          missingParts.push(`${targetBar.days - daysOnNeesh} more days on Neesh`);
+        }
+        if (streakDays < targetBar.streak) {
+          missingParts.push(`${targetBar.streak - streakDays} more streak days`);
+        }
+      }
+
+      const gradeProgressPercent = targetBar
+        ? Math.min(100, Math.round((ratioParts.reduce((a, b) => a + b, 0) / Math.max(1, ratioParts.length)) * 100))
+        : (['PRO', 'MASTER', 'ELITE'].includes(pioneerGrade) ? 100 : 0);
+
+      const nextMissingLine = underReview
+        ? `Under review for ${targetBar?.label || 'promotion'}`
+        : !targetBar
+        ? `You are at ${currentBar?.label || pioneerGrade}. Keep helping founders to maintain your standing.`
+        : missingParts.length === 0
+        ? `All bars met for ${targetBar.label} — under review`
+        : `Need ${missingParts.slice(0, 2).join(' and ')} for ${targetBar.label}`;
+
+      const gradeProgress = {
+        currentGrade: pioneerGrade,
+        nextGrade,
+        nextGradeLabel: targetBar?.label || null,
+        progressPercent: gradeProgressPercent,
+        nextMissingLine,
+        underReview: underReview || (Boolean(targetBar) && missingParts.length === 0),
+        uncountedSignatures,
+        metrics: {
+          signatures: signaturesCount,
+          signaturesRequired: targetBar?.founders ?? currentBar.founders,
+          huddles: huddlesCount,
+          huddlesRequired: targetBar?.huddles ?? currentBar.huddles,
+          paidHuddles: paidHuddlesCount,
+          paidHuddlesRequired: targetBar?.paidHuddles ?? currentBar.paidHuddles,
+          rating: ratingVal,
+          ratingRequired: targetBar?.minRating ?? null,
+          daysOnNeesh,
+          daysRequired: targetBar?.days ?? currentBar.days,
+          streakDays,
+          streakRequired: targetBar?.streak ?? currentBar.streak,
+          missesLeft,
+        },
+      };
+
       // 2. Fetch Active Interactions (Supabase + LocalV19Store merged)
-      const { data: rawInteractions } = await supabase
-        .from('interactions')
-        .select('id, state, content, founder_rating, created_at, spotlights (domain)')
-        .eq('explorer_id', explorerId)
-        .order('created_at', { ascending: false })
-        .limit(10);
+      const { data: rawInteractions } = explorerId
+        ? await supabase
+            .from('interactions')
+            .select('id, state, content, founder_rating, created_at, spotlights (domain)')
+            .eq('explorer_id', explorerId)
+            .order('created_at', { ascending: false })
+            .limit(10)
+        : { data: [] as any[] };
 
       const activeInteractions = (rawInteractions || []).map((i) => ({
         id: i.id,
@@ -221,11 +379,13 @@ export class DashboardController {
       }
 
       // 3. Fetch Pending Direct Requests
-      const { data: rawRequests } = await supabase
-        .from('direct_requests')
-        .select('id, fee_paise, expires_at, state')
-        .eq('explorer_id', explorerId)
-        .eq('state', 'PENDING');
+      const { data: rawRequests } = explorerId
+        ? await supabase
+            .from('direct_requests')
+            .select('id, fee_paise, expires_at, state')
+            .eq('explorer_id', explorerId)
+            .eq('state', 'PENDING')
+        : { data: [] as any[] };
 
       const pendingDirectRequests = (rawRequests || []).map((r) => ({
         id: r.id,
@@ -234,11 +394,13 @@ export class DashboardController {
       }));
 
       // 4. Founding Explorer Status
-      const { data: founding } = await supabase
-        .from('founding_explorer_registrations')
-        .select('id, enrollment_order, commission_free_until')
-        .eq('explorer_id', explorerId)
-        .maybeSingle();
+      const { data: founding } = explorerId
+        ? await supabase
+            .from('founding_explorer_registrations')
+            .select('id, enrollment_order, commission_free_until')
+            .eq('explorer_id', explorerId)
+            .maybeSingle()
+        : { data: null };
 
       const isFoundingExplorer = Boolean(founding);
       const commissionFreeUntil = founding?.commission_free_until || null;
@@ -310,6 +472,8 @@ export class DashboardController {
         pioneerGrade,
         pioneerPoints: points,
         gradeProgressPercent,
+        gradeProgress,
+        warningBanner,
         activeInteractions,
         pendingDirectRequests,
         acceptedAccessGrants,

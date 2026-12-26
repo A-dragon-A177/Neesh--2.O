@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import PageLayout from "../components/PageLayout";
 import { useInView } from "../hooks/useScrollProgress";
 import { SeoHead } from "../components/SeoHead";
+import { VISIBLE_GRADE_ROWS } from "../constants/gradeLadder";
 
 const SPRINT_DAY_PRICE = 1; // $1/day
 const SPRINT_DURATIONS = [1, 3, 7, 14, 30] as const;
@@ -11,14 +12,22 @@ function sprintTotal(days: number) {
   return SPRINT_DAY_PRICE * days;
 }
 
-const gradeRows = [
-  { grade: "SCOUT", badge: "bg-slate-100 text-slate-600", range: "Free", interactions: "0", war: "—", note: "Every new Pioneer starts here. All interactions are free." },
-  { grade: "SEED",  badge: "bg-green-100 text-green-700", range: "₹100–₹500", interactions: "3+", war: "3.50+", note: "" },
-  { grade: "RISING", badge: "bg-blue-100 text-blue-700", range: "₹300–₹1,500", interactions: "3+", war: "3.80+", note: "" },
-  { grade: "PRO",   badge: "bg-purple-100 text-purple-700", range: "₹800–₹3,000", interactions: "10+", war: "4.00+", note: "" },
-  { grade: "MASTER", badge: "bg-amber-100 text-amber-700", range: "₹1,500–₹6,000", interactions: "25+", war: "4.30+", note: "" },
-  { grade: "ELITE", badge: "bg-rose-100 text-rose-700", range: "₹3,000–₹10,000", interactions: "50+", war: "4.50+", note: "Admin-approved. LinkedIn re-verified within 365 days." },
-] as const;
+const BADGE_CLASS_BY_GRADE: Record<string, string> = {
+  NEW: "bg-slate-100 text-slate-700",
+  SCOUT: "bg-sky-100 text-sky-700",
+  SEED: "bg-green-100 text-green-700",
+  RISING: "bg-blue-100 text-blue-700",
+  PRO: "bg-emerald-100 text-emerald-700",
+};
+
+const gradeRows = VISIBLE_GRADE_ROWS.map((g) => ({
+  grade: g.grade,
+  badge: BADGE_CLASS_BY_GRADE[g.grade] || "bg-slate-100 text-slate-700",
+  range: g.priceLabel,
+  interactions: `${g.founders} Signatures · ${g.huddles} Huddles${g.paidHuddles > 0 ? ` (${g.paidHuddles} paid)` : ""}`,
+  war: g.minRating !== null ? `${g.minRating.toFixed(2)}+` : "—",
+  note: g.note,
+}));
 
 export default function PricingPage() {
   const { ref, inView } = useInView(0.1);

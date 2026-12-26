@@ -396,19 +396,20 @@ async function run() {
 
     // Item 10: Tabs (New, Active, My domain) + pagination (limit/offset/hasMore)
     await check('Item 10: Sparks feed tabs (new, active, my_domain) and pagination (limit, offset, hasMore)', async () => {
-      const p1 = await httpJson(`${baseUrl}/api/sparks?tab=new&limit=2&offset=0`);
+      const authHeaders = { Authorization: `Bearer ${founder.token}` };
+      const p1 = await httpJson(`${baseUrl}/api/sparks?tab=new&limit=2&offset=0`, { headers: authHeaders });
       assert.strictEqual(p1.status, 200);
       assert.strictEqual(p1.body?.sparks?.length, 2, 'Expected 2 sparks on page 1');
       assert.strictEqual(p1.body?.hasMore, true, 'Expected hasMore=true');
 
-      const p2 = await httpJson(`${baseUrl}/api/sparks?tab=new&limit=2&offset=2`);
+      const p2 = await httpJson(`${baseUrl}/api/sparks?tab=new&limit=2&offset=2`, { headers: authHeaders });
       assert.strictEqual(p2.status, 200);
       const ids1 = new Set((p1.body?.sparks || []).map((s: any) => s.id));
       for (const s of p2.body?.sparks || []) {
         assert.ok(!ids1.has(s.id), 'Page 2 must not overlap Page 1');
       }
 
-      const activeTab = await httpJson(`${baseUrl}/api/sparks?tab=active&limit=10`);
+      const activeTab = await httpJson(`${baseUrl}/api/sparks?tab=active&limit=10`, { headers: authHeaders });
       assert.strictEqual(activeTab.status, 200);
       const activeIds = (activeTab.body?.sparks || []).map((s: any) => s.id);
       assert.strictEqual(activeIds[0], sparkProblemId, 'Spark with discussions + reviews should rank first on Active tab');
