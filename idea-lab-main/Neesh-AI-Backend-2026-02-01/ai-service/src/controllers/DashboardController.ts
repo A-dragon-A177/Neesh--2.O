@@ -260,12 +260,59 @@ export class DashboardController {
         }
       } catch (e) {}
 
+      // 6. Accepted Spotlight access grants (H7) for this signed-in Explorer
+      let acceptedAccessGrants: Array<{
+        projectId: string;
+        projectTitle: string;
+        projectSlug: string | null;
+        accessMessage: string | null;
+        accessLink: string | null;
+        accessDecidedAt: string | null;
+      }> = [];
+      try {
+        const { data: acceptedRows } = await supabase
+          .from('audience_members')
+          .select('project_id, access_message, access_link, access_decided_at')
+          .eq('requester_user_id', userId)
+          .eq('access_status', 'ACCEPTED')
+          .order('access_decided_at', { ascending: false });
+
+        const grantProjectIds = Array.from(
+          new Set((acceptedRows || []).map((r: any) => r.project_id).filter(Boolean))
+        ) as string[];
+        if (grantProjectIds.length > 0) {
+          const { data: grantProjects } = await supabase
+            .from('projects')
+            .select('id, title, slug, deleted, status')
+            .in('id', grantProjectIds);
+          const projMap = new Map<string, any>(
+            (grantProjects || [])
+              .filter((p: any) => !p.deleted && String(p.status || '').toLowerCase() === 'published')
+              .map((p: any) => [p.id, p])
+          );
+          acceptedAccessGrants = (acceptedRows || [])
+            .filter((r: any) => projMap.has(r.project_id))
+            .map((r: any) => {
+              const gp = projMap.get(r.project_id);
+              return {
+                projectId: r.project_id,
+                projectTitle: gp?.title || 'Spotlight',
+                projectSlug: gp?.slug || null,
+                accessMessage: r.access_message || null,
+                accessLink: r.access_link || null,
+                accessDecidedAt: r.access_decided_at || null,
+              };
+            });
+        }
+      } catch (e) {}
+
       res.status(200).json({
         pioneerGrade,
         pioneerPoints: points,
         gradeProgressPercent,
         activeInteractions,
         pendingDirectRequests,
+        acceptedAccessGrants,
         totalEarningsPaise: Number(totalEarningsPaise),
         totalEarningsRupees: Number(totalEarningsPaise) / 100,
         commissionFreeUntil,

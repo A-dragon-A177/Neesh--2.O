@@ -37,8 +37,6 @@ import { useAuth } from "@/hooks/useAuth";
 import { useProfile } from "@/hooks/useProfile";
 import { uploadFileToStorage, migrateBase64ToStorage, isBase64 } from "@/lib/storage";
 import GuidedProductTour from "@/components/project/GuidedProductTour";
-import { ProjectTimer } from "@/components/project/ProjectTimer";
-import { ProjectLockedOverlay } from "@/components/project/ProjectLockedOverlay";
 import { useValidatedBuyers } from "@/hooks/useValidatedBuyers";
 
 const Project = () => {
@@ -47,45 +45,31 @@ const Project = () => {
   const [searchParams] = useSearchParams();
   const { user, loading: authLoading } = useAuth();
   const { profile } = useProfile();
-  const { getProject, updateProject, deleteProject, unlockProject, lockProject, closeProject } = useProjects();
+  const { getProject, updateProject, deleteProject, publishProject, unpublishProject } = useProjects();
   const { getBlog, upsertBlog } = useBlogs();
-  const { data: buyersData, refetch: refetchBuyers } = useValidatedBuyers(id);
+  const { data: buyersData } = useValidatedBuyers(id);
 
   const [project, setProject] = useState<ProjectType | null>(null);
   const [projectLoading, setProjectLoading] = useState(true);
+  const [isTogglingPublish, setIsTogglingPublish] = useState(false);
 
-  // Compute effective locked/closed states based on timer deadlines
-  const isStage3 = project?.status?.toUpperCase() === "STAGE3_ACTIVE";
-  const meetsRequirements = (buyersData?.goldCount || 0) >= 5 && (buyersData?.silverCount || 0) >= 10 && (buyersData?.bronzeCount || 0) >= 15;
-  const isTimerExpired = Boolean(project?.timer_deadline && new Date(project.timer_deadline).getTime() <= Date.now());
-  const isStage3Expired = Boolean(project?.stage3_deadline && new Date(project.stage3_deadline).getTime() <= Date.now());
+  const isPublished = String(project?.status || "").toLowerCase() === "published";
 
-  const isEffectivelyClosed = project?.status?.toUpperCase() === "CLOSED" || (isStage3 && isStage3Expired);
-  const isEffectivelyLocked = project?.status?.toUpperCase() === "LOCKED" || (!isStage3 && !isEffectivelyClosed && isTimerExpired && !meetsRequirements);
-  const isAccessBlocked = isEffectivelyLocked || isEffectivelyClosed;
-
-  const handleTimerExpired = useCallback(async () => {
-    if (!project || !id) return;
-    const isStage3Proj = project.status?.toUpperCase() === "STAGE3_ACTIVE";
-    const passed = (buyersData?.goldCount || 0) >= 5 && (buyersData?.silverCount || 0) >= 10 && (buyersData?.bronzeCount || 0) >= 15;
-
-    if (isStage3Proj) {
-      setProject(prev => prev ? { ...prev, status: "CLOSED" } : null);
-      await closeProject(id);
-    } else if (!passed) {
-      setProject(prev => prev ? { ...prev, status: "LOCKED" } : null);
-      await lockProject(id);
+  const handleTogglePublish = async () => {
+    if (!project || !id || isTogglingPublish) return;
+    setIsTogglingPublish(true);
+    try {
+      const updated = isPublished ? await unpublishProject(id) : await publishProject(id);
+      if (updated) {
+        setProject(updated);
+        toast.success(
+          isPublished ? "Spotlight moved to Draft (hidden from public)." : "Spotlight published! Now live in public reels & pages."
+        );
+      }
+    } finally {
+      setIsTogglingPublish(false);
     }
-  }, [project, id, buyersData, closeProject, lockProject]);
-
-  useEffect(() => {
-    if (!project || !id) return;
-    if (isEffectivelyLocked && project.status?.toUpperCase() !== "LOCKED") {
-      lockProject(id);
-    } else if (isEffectivelyClosed && project.status?.toUpperCase() !== "CLOSED") {
-      closeProject(id);
-    }
-  }, [project?.status, id, isEffectivelyLocked, isEffectivelyClosed, lockProject, closeProject]);
+  };
 
   const [activeTab, setActiveTab] = useState<"overview" | "blog" | "knowledge" | "inbox" | "elevator-pitch" | "chatbot" | "audience">(() => {
     const tab = searchParams.get('tab');
@@ -452,18 +436,24 @@ const Project = () => {
           </div>
 
           <div className="flex items-center gap-1.5 flex-shrink-0">
-            {/* 48-Hour Validation Sprint Timer */}
-            <ProjectTimer
-              deadline={project.timer_deadline}
-              createdAt={project.created_at}
-              stage3Deadline={project.stage3_deadline}
-              status={isEffectivelyLocked ? "LOCKED" : isEffectivelyClosed ? "CLOSED" : project.status}
-              goldCount={buyersData?.goldCount || 0}
-              silverCount={buyersData?.silverCount || 0}
-              bronzeCount={buyersData?.bronzeCount || 0}
-              onTimerExpired={handleTimerExpired}
-              variant="compact"
-            />
+            <span
+              className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider border ${
+                isPublished
+                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                  : "bg-amber-50 text-amber-800 border-amber-200"
+              }`}
+            >
+              {isPublished ? "Published" : "Draft"}
+            </span>
+            <Button
+              size="sm"
+              variant={isPublished ? "outline" : "default"}
+              disabled={isTogglingPublish}
+              onClick={handleTogglePublish}
+              className="h-8 px-2.5 text-xs font-bold"
+            >
+              {isTogglingPublish ? "..." : isPublished ? "Unpublish" : "Publish"}
+            </Button>
             <button
               onClick={() => setIsShareModalOpen(true)}
               className="p-1.5 rounded-lg bg-[#09daed]/10 text-[#09daed] hover:bg-[#09daed]/20 flex items-center justify-center transition-colors font-medium text-xs gap-1"
@@ -508,18 +498,33 @@ const Project = () => {
         {/* Desktop Top Header - hidden on mobile */}
         <header className="hidden md:flex h-16 bg-card border-b border-border/50 items-center justify-between px-6 shadow-sm">
           <div className="flex items-center gap-3">
-            {/* 48-Hour Validation Sprint / Stage 3 Timer Pill */}
-            <ProjectTimer
-              deadline={project.timer_deadline}
-              createdAt={project.created_at}
-              stage3Deadline={project.stage3_deadline}
-              status={isEffectivelyLocked ? "LOCKED" : isEffectivelyClosed ? "CLOSED" : project.status}
-              goldCount={buyersData?.goldCount || 0}
-              silverCount={buyersData?.silverCount || 0}
-              bronzeCount={buyersData?.bronzeCount || 0}
-              onTimerExpired={handleTimerExpired}
-              variant="header"
-            />
+            <span
+              id="spotlight-publish-status"
+              className={`px-3 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider border ${
+                isPublished
+                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                  : "bg-amber-50 text-amber-800 border-amber-200"
+              }`}
+            >
+              {isPublished ? "Published" : "Draft"}
+            </span>
+            <Button
+              id="publish-spotlight-btn"
+              size="sm"
+              variant={isPublished ? "outline" : "default"}
+              disabled={isTogglingPublish}
+              onClick={handleTogglePublish}
+              className={`rounded-xl font-bold ${
+                isPublished
+                  ? "border-slate-300 text-slate-800 hover:bg-slate-100"
+                  : "bg-[#0E7C86] hover:bg-[#0B666E] text-white"
+              }`}
+            >
+              {isTogglingPublish ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />
+              ) : null}
+              {isPublished ? "Unpublish" : "Publish Spotlight"}
+            </Button>
             <Button
               variant="outline"
               size="sm"
@@ -805,25 +810,6 @@ const Project = () => {
         currentTab={activeTab}
         onSelectTab={(tab) => handleTabChange(tab as any)}
       />
-
-      {/* Fullscreen blocking modal — portals to document.body, covers entire viewport */}
-      {isAccessBlocked && project && (
-        <ProjectLockedOverlay
-          projectId={id || ""}
-          projectTitle={project.title}
-          isClosed={isEffectivelyClosed}
-          goldCount={buyersData?.goldCount || 0}
-          silverCount={buyersData?.silverCount || 0}
-          bronzeCount={buyersData?.bronzeCount || 0}
-          onUnlock={async (days?: number) => {
-            const unlocked = await unlockProject(id || "", days);
-            if (unlocked) {
-              setProject(unlocked);
-              refetchBuyers();
-            }
-          }}
-        />
-      )}
     </div>
   );
 };

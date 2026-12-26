@@ -13,6 +13,8 @@ import {
   Wallet,
   ArrowRight,
   ShieldCheck,
+  ExternalLink,
+  KeyRound,
 } from 'lucide-react';
 
 interface ActiveInteraction {
@@ -29,12 +31,22 @@ interface PendingDirectRequest {
   expiresAt: string;
 }
 
+interface AcceptedAccessGrant {
+  projectId: string;
+  projectTitle: string;
+  projectSlug: string | null;
+  accessMessage: string | null;
+  accessLink: string | null;
+  accessDecidedAt: string | null;
+}
+
 interface ExplorerDashboardData {
   pioneerGrade: PioneerGrade;
   pioneerPoints: number;
   gradeProgressPercent: number;
   activeInteractions: ActiveInteraction[];
   pendingDirectRequests: PendingDirectRequest[];
+  acceptedAccessGrants?: AcceptedAccessGrant[];
   totalEarningsPaise: number;
   totalEarningsRupees?: number;
   commissionFreeUntil?: string | null;
@@ -182,6 +194,53 @@ export const ExplorerDashboard: React.FC = () => {
                     <button className="px-4 py-2 rounded-sm bg-[#85CED1] hover:bg-[#6EC0C4] text-xs font-extrabold text-slate-950 shadow-sm">
                       Accept & Review
                     </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Accepted Spotlight Access Grants (H7) */}
+        {data?.acceptedAccessGrants && data.acceptedAccessGrants.length > 0 && (
+          <div id="accepted-access-grants" className="mb-10">
+            <h2 className="text-lg font-extrabold text-slate-950 flex items-center gap-2 mb-4">
+              <KeyRound className="w-5 h-5 text-[#0E7C86]" /> Spotlight Access Granted
+            </h2>
+            <div className="space-y-3">
+              {data.acceptedAccessGrants.map((grant) => (
+                <div
+                  key={grant.projectId}
+                  className="p-5 rounded-sm border border-[#85CED1] bg-[#E6F7F8]/60 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm"
+                >
+                  <div className="space-y-1.5 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-sm bg-emerald-100 text-emerald-800 border border-emerald-200">
+                        Access Approved
+                      </span>
+                      <Link
+                        to={`/p/${grant.projectSlug ? `${grant.projectSlug}-` : ''}${grant.projectId}`}
+                        className="text-sm font-extrabold text-slate-950 hover:text-[#0E7C86] underline-offset-2 hover:underline"
+                      >
+                        {grant.projectTitle}
+                      </Link>
+                    </div>
+                    {grant.accessMessage && (
+                      <p className="text-sm text-slate-800 whitespace-pre-wrap break-words bg-white/90 border border-[#85CED1]/50 rounded-sm px-3 py-2">
+                        {grant.accessMessage}
+                      </p>
+                    )}
+                    {grant.accessLink && (
+                      <a
+                        href={grant.accessLink}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#0E7C86] hover:underline break-all"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                        {grant.accessLink}
+                      </a>
+                    )}
                   </div>
                 </div>
               ))}

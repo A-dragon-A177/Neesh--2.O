@@ -95,7 +95,7 @@ interface BlogPreviewProps {
 const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
   const { id: paramId } = useParams();
   const id = publicId || paramId;
-  const { getPublicBlog } = useBlogs();
+  const { getPublicBlog, getBlog } = useBlogs();
   const { user, loading: authLoading, signIn, signInWithGoogle, signInWithGithub } = useAuth();
   const [showSignInGate, setShowSignInGate] = useState(false);
 
@@ -258,6 +258,8 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
   const [hasSubmittedInterest, setHasSubmittedInterest] = useState(false);
   const [accessStatus, setAccessStatus] = useState<"NONE" | "REQUESTED" | "ACCEPTED" | "DECLINED">("NONE");
   const [isRequestingAccess, setIsRequestingAccess] = useState(false);
+  const [accessMessage, setAccessMessage] = useState<string | null>(null);
+  const [accessLink, setAccessLink] = useState<string | null>(null);
   const [justSubmitted, setJustSubmitted] = useState(false);
   const [isUpdateSubmission, setIsUpdateSubmission] = useState(false);
   const [neeshCount, setNeeshCount] = useState<number>(0);
@@ -297,9 +299,9 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
 
   // Check if logged-in user has already submitted interest or feedback
   useEffect(() => {
-    if (!id || !user?.email) return;
+    if (!id || !user) return;
 
-    const emailKey = user.email.toLowerCase();
+    const emailKey = (user.email || user.id).toLowerCase();
 
     // 1. Fast-path: read from localStorage for instant restoration
     try {
@@ -330,15 +332,17 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
       // Ignore JSON parse errors
     }
 
-    // 2. Fetch authoritative state from backend API
+    // 2. Fetch authoritative state from backend API (uses Bearer token, never email query param)
     apiClient.get<any>(
-      `/api/public/projects/${id}/check-interest?email=${encodeURIComponent(user.email)}`
+      `/api/public/projects/${id}/check-interest`
     ).then(res => {
       if (!res) return;
       setUserActivity(res);
       if (res.accessStatus) {
         setAccessStatus(res.accessStatus);
       }
+      setAccessMessage(res.accessStatus === "ACCEPTED" ? (res.accessMessage || null) : null);
+      setAccessLink(res.accessStatus === "ACCEPTED" ? (res.accessLink || null) : null);
 
       const isInterested = Boolean(res.alreadySubmitted || res.interested);
       if (isInterested) {
@@ -716,8 +720,10 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
       setLoading(true);
       try {
         // For public access (shared link), only fetch blog data via public endpoint
-        // For owner preview, also fetch project data for additional context
-        const blog = await getPublicBlog(id);
+        // For owner preview (/project/:id/preview), fetch via authenticated owner endpoint first so drafts preview cleanly
+        const blog = publicId
+          ? await getPublicBlog(id)
+          : ((typeof getBlog === "function" ? await getBlog(id).catch(() => null) : null) || await getPublicBlog(id));
 
         const project = publicId 
           ? await apiClient.get<any>(`/api/public/projects/id/${id}`, { skipAuth: true }).catch(() => null)
@@ -2063,14 +2069,14 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
                           />
                         </div>
                       ) : (
-                        // Standard Text/Content Section
+                        // Standard Text/Content Section (render markdown cleanly so headings like ## Problem format properly)
                         <div>
                           <h2 className="text-2xl md:text-3xl font-semibold text-foreground mb-4">
                             {section.title}
                           </h2>
-                          <p className="text-foreground/90 text-lg leading-relaxed whitespace-pre-wrap">
-                            {section.content}
-                          </p>
+                          <div className="text-foreground/90 text-base sm:text-lg leading-relaxed space-y-3 [&_h1]:text-2xl [&_h1]:font-bold [&_h1]:mt-4 [&_h1]:mb-2 [&_h2]:text-xl [&_h2]:font-bold [&_h2]:mt-5 [&_h2]:mb-2 [&_h3]:text-lg [&_h3]:font-semibold [&_h3]:mt-4 [&_h3]:mb-1.5 [&_p]:leading-relaxed [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_strong]:font-bold">
+                            <ReactMarkdown>{section.content}</ReactMarkdown>
+                          </div>
                         </div>
                       )}
                     </div>
@@ -2086,8 +2092,38 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
               )}
             </div>
 
-            {/* Glowing Blue "I'm Interested" & "Ask for Access" CTA Row */}
-            <div className="max-w-5xl mx-auto px-4 sm:px-6 mb-10 flex flex-col sm:flex-row items-center justify-center gap-4">
+            {/* Private Accepted Access Message & Link (H7 - visible only to accepted Explorer) */}
+            {accessStatus === "ACCEPTED" && (accessMessage || accessLink) && (
+              <div
+                id="founder-access-card"
+                className="max-w-3xl mx-auto px-4 sm:px-6 mb-6"
+              >
+                <div className="rounded-2xl border-2 border-[#0E7C86] bg-[#E6F7F8]/70 p-4 sm:p-5 space-y-2 shadow-sm">
+                  <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[#0E7C86]">
+                    <span>Founder Access Granted</span>
+                  </div>
+                  {accessMessage && (
+                    <p className="text-sm sm:text-base text-slate-900 whitespace-pre-wrap break-words bg-white/90 rounded-xl p-3 border border-[#85CED1]/60">
+                      {accessMessage}
+                    </p>
+                  )}
+                  {accessLink && (
+                    <a
+                      href={accessLink}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 text-sm font-extrabold text-[#0E7C86] hover:underline break-all"
+                    >
+                      <Link2 className="w-4 h-4 shrink-0" />
+                      {accessLink}
+                    </a>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Glowing Blue "I'm Interested" & "Ask for Access" CTA Row (H2 responsive) */}
+            <div className="max-w-5xl mx-auto px-3 sm:px-6 mb-10 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-center gap-3">
               <Button
                 onClick={() => {
                   if (!user) {
@@ -2098,10 +2134,10 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
                   setJustSubmitted(false);
                   setInterestModalOpen(true);
                 }}
-                className="w-full sm:w-auto max-w-full h-14 sm:h-16 px-8 sm:px-12 rounded-2xl bg-gradient-to-r from-[#09daed] via-sky-400 to-blue-500 hover:from-[#08c8d9] hover:via-sky-500 hover:to-blue-600 text-slate-950 font-black shadow-[0_0_35px_rgba(9,218,237,0.55)] border-2 border-cyan-300 hover:scale-[1.02] active:scale-[0.98] transition-all duration-200 inline-flex items-center justify-center gap-3 sm:gap-4 group cursor-pointer"
+                className="w-full sm:w-auto max-w-full min-h-[3.25rem] h-auto py-3 px-4 sm:px-8 rounded-2xl bg-gradient-to-r from-[#09daed] via-sky-400 to-blue-500 hover:from-[#08c8d9] hover:via-sky-500 hover:to-blue-600 text-slate-950 font-black shadow-[0_0_35px_rgba(9,218,237,0.55)] border-2 border-cyan-300 hover:scale-[1.02] active:scale-[0.98] transition-all duration-200 inline-flex flex-wrap items-center justify-center gap-2 sm:gap-3 group cursor-pointer"
               >
-                <span className="text-base sm:text-lg font-black tracking-tight">I'm Interested</span>
-                <span className="text-xs sm:text-sm px-3.5 py-1.5 rounded-full bg-slate-950 text-[#09daed] font-extrabold border border-[#09daed]/40 shadow-inner flex items-center gap-1.5 shrink-0 whitespace-nowrap">
+                <span className="text-sm sm:text-base font-black tracking-tight">I'm Interested</span>
+                <span className="text-xs px-3 py-1 rounded-full bg-slate-950 text-[#09daed] font-extrabold border border-[#09daed]/40 shadow-inner flex items-center gap-1 shrink-0 whitespace-nowrap">
                   <Flame className="w-3.5 h-3.5 text-[#09daed] fill-[#09daed]" />
                   <span>{neeshCount} Neeshed</span>
                 </span>
@@ -2109,7 +2145,7 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
 
               <Button
                 variant="outline"
-                disabled={isRequestingAccess || accessStatus === "REQUESTED" || accessStatus === "ACCEPTED"}
+                disabled={isRequestingAccess || accessStatus === "REQUESTED" || accessStatus === "ACCEPTED" || accessStatus === "DECLINED"}
                 onClick={async () => {
                   if (!user) {
                     setShowSignInGate(true);
@@ -2138,7 +2174,7 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
                     setIsRequestingAccess(false);
                   }
                 }}
-                className="w-full sm:w-auto h-14 sm:h-16 px-7 rounded-2xl border-2 border-[#0E7C86] text-[#0E7C86] hover:bg-[#0E7C86]/10 font-extrabold text-base cursor-pointer"
+                className="w-full sm:w-auto max-w-full min-h-[3.25rem] h-auto py-3 px-5 rounded-2xl border-2 border-[#0E7C86] text-[#0E7C86] hover:bg-[#0E7C86]/10 font-extrabold text-sm sm:text-base cursor-pointer"
               >
                 {accessStatus === "ACCEPTED"
                   ? "Access Approved ✓"

@@ -4,6 +4,7 @@ import { randomUUID } from 'crypto';
 import { AbuseCaseService } from '../services/AbuseCaseService';
 import { NotificationService } from '../services/NotificationService';
 import { HuddleError } from '../services/HuddleService';
+import { PublicVisibilityService } from '../services/PublicVisibilityService';
 
 async function resolveAuthenticatedUser(req: Request): Promise<{ id: string; email: string; name: string } | null> {
     const reqUser = (req as any).user;
@@ -118,6 +119,11 @@ export class AudienceController {
                 feedbackSource: rawSource,
             });
 
+            const visibleProject = await PublicVisibilityService.getPublicProjectIfVisible(projectId);
+            if (!visibleProject) {
+                return res.status(404).json({ error: 'Spotlight project not found' });
+            }
+
             const resolvedEmail = email || `anon-${Date.now()}@unknown.com`;
             const resolvedName = name || 'Anonymous';
             const now = new Date().toISOString();
@@ -216,12 +222,8 @@ export class AudienceController {
             const resolvedName = authUser.name || (req.body?.name ? String(req.body.name).trim() : '') || resolvedEmail.split('@')[0] || 'Supporter';
             const now = new Date().toISOString();
 
-            // Verify project or spark exists (supports linked projectId or sparkId)
-            const { data: project } = await supabase
-                .from('projects')
-                .select('id, owner_id, title')
-                .eq('id', projectId)
-                .maybeSingle();
+            // Verify project is publicly visible (published, not deleted, founder not banned)
+            const project = await PublicVisibilityService.getPublicProjectIfVisible(projectId);
 
             if (!project) {
                 return res.status(404).json({ error: 'Spotlight project not found' });
@@ -335,6 +337,10 @@ export class AudienceController {
     async getInterestCount(req: Request, res: Response) {
         try {
             const { projectId } = req.params;
+            const visible = await PublicVisibilityService.getPublicProjectIfVisible(projectId);
+            if (!visible) {
+                return res.status(404).json({ error: 'Spotlight project not found' });
+            }
 
             const { count, error } = await supabase
                 .from('audience_members')
@@ -355,19 +361,21 @@ export class AudienceController {
     }
 
     /**
-     * GET /api/public/projects/:projectId/check-interest?email=...
+     * GET /api/public/projects/:projectId/check-interest
+     * H5: Ignores any email query param; answers strictly for the signed-in user (empty when logged out).
      */
     async checkUserInterest(req: Request, res: Response) {
         try {
             const { projectId } = req.params;
             const authUser = await resolveAuthenticatedUser(req);
-            const email = ((req.query.email as string) || authUser?.email || '').trim().toLowerCase();
 
-            if (!email && !authUser?.id) {
+            if (!authUser?.id) {
                 return res.json({
                     alreadySubmitted: false,
                     interested: false,
                     accessStatus: 'NONE',
+                    accessMessage: null,
+                    accessLink: null,
                     tagLabel: null,
                     interestTagLabel: null,
                     hasSubmittedFeedback: false,
@@ -377,43 +385,34 @@ export class AudienceController {
 
             let member: any = null;
             let error: any = null;
-            if (authUser?.id) {
-                const byUser = await supabase
-                    .from('audience_members')
-                    .select('*')
-                    .eq('project_id', projectId)
-                    .eq('requester_user_id', authUser.id)
-                    .maybeSingle();
-                member = byUser.data;
-                error = byUser.error;
-            }
-            if (!member && email) {
+            const byUser = await supabase
+                .from('audience_members')
+                .select('*')
+                .eq('project_id', projectId)
+                .eq('requester_user_id', authUser.id)
+                .maybeSingle();
+            member = byUser.data;
+            error = byUser.error;
+
+            if (!member && authUser.email) {
                 const byEmail = await supabase
                     .from('audience_members')
                     .select('*')
                     .eq('project_id', projectId)
-                    .eq('email', email)
+                    .eq('email', authUser.email)
                     .maybeSingle();
                 member = byEmail.data;
                 error = byEmail.error;
             }
 
-            if (error) {
-                console.error('[AudienceController] Error checking user interest:', error);
+            if (error || !member) {
+                if (error) console.error('[AudienceController] Error checking user interest:', error);
                 return res.json({
                     alreadySubmitted: false,
                     interested: false,
-                    tagLabel: null,
-                    interestTagLabel: null,
-                    hasSubmittedFeedback: false,
-                    hasFeedback: false
-                });
-            }
-
-            if (!member) {
-                return res.json({
-                    alreadySubmitted: false,
-                    interested: false,
+                    accessStatus: 'NONE',
+                    accessMessage: null,
+                    accessLink: null,
                     tagLabel: null,
                     interestTagLabel: null,
                     hasSubmittedFeedback: false,
@@ -423,11 +422,14 @@ export class AudienceController {
 
             const hasInterest = Boolean(member.interested_at || member.interest_tag_label || member.has_explicit_intent);
             const hasFb = Boolean(member.feedback_text || member.feedback_submitted_at);
+            const isAccepted = member.access_status === 'ACCEPTED';
 
             return res.json({
                 alreadySubmitted: hasInterest,
                 interested: hasInterest,
                 accessStatus: member.access_status || 'NONE',
+                accessMessage: isAccepted ? (member.access_message || null) : null,
+                accessLink: isAccepted ? (member.access_link || null) : null,
                 tagId: member.interest_tag_id || null,
                 interestTagId: member.interest_tag_id || null,
                 tagLabel: member.interest_tag_label || null,
@@ -449,6 +451,8 @@ export class AudienceController {
                 alreadySubmitted: false,
                 interested: false,
                 accessStatus: 'NONE',
+                accessMessage: null,
+                accessLink: null,
                 tagLabel: null,
                 interestTagLabel: null,
                 hasSubmittedFeedback: false,
@@ -480,7 +484,7 @@ export class AudienceController {
                 .from('audience_questions')
                 .select('member_id')
                 .eq('project_id', projectId);
-            
+
             const questionCountMap: Record<string, number> = {};
             (questionRows || []).forEach((q: any) => {
                 if (q.member_id) {
@@ -488,15 +492,51 @@ export class AudienceController {
                 }
             });
 
-            const buyers = (members || [])
-                .filter(m => Boolean(m.interested_at || m.has_explicit_intent || m.feedback_text || (m.access_status && m.access_status !== 'NONE')))
-                .map(m => {
+            const filtered = (members || [])
+                .filter(m => Boolean(m.interested_at || m.has_explicit_intent || m.feedback_text || (m.access_status && m.access_status !== 'NONE')));
+
+            const requesterIds = Array.from(
+                new Set(filtered.map((m: any) => m.requester_user_id).filter(Boolean))
+            ) as string[];
+            const explorerByUserId = new Map<string, { displayName: string | null; username: string | null }>();
+            const userById = new Map<string, { name: string | null }>();
+            if (requesterIds.length > 0) {
+                const [{ data: epRows }, { data: uRows }] = await Promise.all([
+                    supabase
+                        .from('explorer_profiles')
+                        .select('user_id, username, display_name')
+                        .in('user_id', requesterIds),
+                    supabase
+                        .from('users')
+                        .select('id, name')
+                        .in('id', requesterIds),
+                ]);
+                for (const ep of epRows || []) {
+                    if (ep.user_id) {
+                        explorerByUserId.set(String(ep.user_id), {
+                            displayName: ep.display_name || null,
+                            username: ep.username || null,
+                        });
+                    }
+                }
+                for (const u of uRows || []) {
+                    if (u.id) userById.set(String(u.id), { name: u.name || null });
+                }
+            }
+
+            const buyers = filtered.map(m => {
                     // Inject question_count for tier computation
                     const enrichedMember = { ...m, question_count: questionCountMap[m.id] || 0 };
                     const tier = computeValidationTier(enrichedMember);
+                    const emailPrefix = String(m.email || '').split('@')[0]?.trim() || '';
+                    const exp = m.requester_user_id ? explorerByUserId.get(String(m.requester_user_id)) : undefined;
+                    const usr = m.requester_user_id ? userById.get(String(m.requester_user_id)) : undefined;
+                    const rawMemberName = m.name && m.name.trim() && m.name.trim() !== emailPrefix ? m.name.trim() : null;
+                    const displayName = exp?.displayName || usr?.name || rawMemberName || 'Neesh Explorer';
                     return {
                         id: m.id,
-                        name: m.name || 'Anonymous Supporter',
+                        name: displayName,
+                        explorerUsername: exp?.username || null,
                         email: m.email,
                         occupation: m.occupation || null,
                         validationTier: tier,
@@ -510,6 +550,8 @@ export class AudienceController {
                         pilotEnrolledAt: m.pilot_enrolled_at || null,
                         accessStatus: m.access_status || 'NONE',
                         accessNote: m.access_note || null,
+                        accessMessage: m.access_status === 'ACCEPTED' ? (m.access_message || null) : null,
+                        accessLink: m.access_status === 'ACCEPTED' ? (m.access_link || null) : null,
                         accessRequestedAt: m.access_requested_at || null,
                         accessDecidedAt: m.access_decided_at || null,
                     };
@@ -549,13 +591,9 @@ export class AudienceController {
             }
             await AbuseCaseService.assertNotBanned(authUser.id);
 
-            const { data: project, error: projErr } = await supabase
-                .from('projects')
-                .select('id, owner_id, title')
-                .eq('id', projectId)
-                .maybeSingle();
+            const project = await PublicVisibilityService.getPublicProjectIfVisible(projectId);
 
-            if (projErr || !project) {
+            if (!project) {
                 return res.status(404).json({ error: 'Spotlight project not found' });
             }
 
@@ -586,6 +624,18 @@ export class AudienceController {
             const existing = byUser || byEmail;
             if (existing?.access_status === 'ACCEPTED') {
                 return res.json({ memberId: existing.id, accessStatus: 'ACCEPTED', alreadyAccepted: true });
+            }
+            if (existing?.access_status === 'REQUESTED') {
+                // H6: Repeat request while REQUESTED changes nothing and sends no email
+                return res.json({ memberId: existing.id, accessStatus: 'REQUESTED', alreadyRequested: true });
+            }
+            if (existing?.access_status === 'DECLINED') {
+                // H6: DECLINED stays declined unless the founder explicitly changes it
+                return res.status(409).json({
+                    error: 'Your access request was declined by the founder',
+                    memberId: existing.id,
+                    accessStatus: 'DECLINED',
+                });
             }
 
             let memberId = existing?.id;
@@ -687,7 +737,7 @@ export class AudienceController {
 
             const { data: byUser } = await supabase
                 .from('audience_members')
-                .select('id, access_status, interested_at')
+                .select('id, access_status, access_message, access_link, interested_at')
                 .eq('project_id', projectId)
                 .eq('requester_user_id', authUser.id)
                 .maybeSingle();
@@ -695,15 +745,18 @@ export class AudienceController {
             const member = byUser || (authUser.email
                 ? (await supabase
                     .from('audience_members')
-                    .select('id, access_status, interested_at')
+                    .select('id, access_status, access_message, access_link, interested_at')
                     .eq('project_id', projectId)
                     .eq('email', authUser.email)
                     .maybeSingle()).data
                 : null);
 
+            const isAccepted = member?.access_status === 'ACCEPTED';
             return res.json({
                 memberId: member?.id || null,
                 accessStatus: member?.access_status || 'NONE',
+                accessMessage: isAccepted ? (member?.access_message || null) : null,
+                accessLink: isAccepted ? (member?.access_link || null) : null,
                 interested: Boolean(member?.interested_at),
             });
         } catch (error) {
@@ -742,6 +795,50 @@ export class AudienceController {
             if (rawDecision !== 'ACCEPT' && rawDecision !== 'DECLINE') {
                 return res.status(400).json({ error: 'decision must be ACCEPT or DECLINE' });
             }
+
+            const { data: targetMember, error: memberFetchErr } = await supabase
+                .from('audience_members')
+                .select('*')
+                .eq('id', memberId)
+                .eq('project_id', projectId)
+                .maybeSingle();
+
+            if (memberFetchErr || !targetMember) {
+                return res.status(404).json({ error: 'Access request record not found' });
+            }
+            // H6: Founder can only decide a request that was actually made
+            if (!targetMember.access_status || targetMember.access_status === 'NONE') {
+                return res.status(409).json({ error: 'Cannot decide access for a member who has not requested access' });
+            }
+
+            let accessMessage: string | null = null;
+            let accessLink: string | null = null;
+            if (rawDecision === 'ACCEPT') {
+                // H7: Accepting requires a private message (1–500 chars) + optional https:// link
+                accessMessage = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
+                if (!accessMessage) {
+                    return res.status(400).json({ error: 'A private message is required when accepting access (1–500 characters)' });
+                }
+                if (accessMessage.length > 500) {
+                    return res.status(400).json({ error: 'Private message must be 500 characters or fewer' });
+                }
+                const rawLink = typeof req.body?.link === 'string' ? req.body.link.trim() : '';
+                if (rawLink) {
+                    if (!/^https:\/\/\S+$/i.test(rawLink)) {
+                        return res.status(400).json({ error: 'Optional access link must start with https://' });
+                    }
+                    try {
+                        const parsed = new URL(rawLink);
+                        if (parsed.protocol !== 'https:') {
+                            return res.status(400).json({ error: 'Optional access link must start with https://' });
+                        }
+                    } catch {
+                        return res.status(400).json({ error: 'Optional access link must be a valid https:// URL' });
+                    }
+                    accessLink = rawLink;
+                }
+            }
+
             const nextStatus = rawDecision === 'ACCEPT' ? 'ACCEPTED' : 'DECLINED';
             const now = new Date().toISOString();
 
@@ -749,6 +846,8 @@ export class AudienceController {
                 .from('audience_members')
                 .update({
                     access_status: nextStatus,
+                    access_message: nextStatus === 'ACCEPTED' ? accessMessage : null,
+                    access_link: nextStatus === 'ACCEPTED' ? accessLink : null,
                     access_decided_at: now,
                     access_decided_by: authUser.id,
                     last_interaction_at: now,
@@ -782,6 +881,8 @@ export class AudienceController {
             return res.json({
                 memberId: updated.id,
                 accessStatus: updated.access_status,
+                accessMessage: updated.access_message || null,
+                accessLink: updated.access_link || null,
                 accessDecidedAt: updated.access_decided_at,
             });
         } catch (error) {
@@ -968,13 +1069,12 @@ export class AudienceController {
     async recordPitchView(req: Request, res: Response) {
         try {
             const { projectId } = req.params;
-            const { data: p } = await supabase
-                .from('projects')
-                .select('pitch_view_count')
-                .eq('id', projectId)
-                .maybeSingle();
+            const visible = await PublicVisibilityService.getPublicProjectIfVisible(projectId);
+            if (!visible) {
+                return res.status(404).json({ error: 'Project not found' });
+            }
 
-            const current = p?.pitch_view_count ? Number(p.pitch_view_count) : 0;
+            const current = visible.pitch_view_count ? Number(visible.pitch_view_count) : 0;
             await supabase
                 .from('projects')
                 .update({ pitch_view_count: current + 1 })

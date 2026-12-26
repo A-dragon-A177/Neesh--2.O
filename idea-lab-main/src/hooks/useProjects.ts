@@ -122,36 +122,15 @@ export interface UpdateProjectInput {
 
 export const computeEffectiveProjectStatus = (
   rawStatus?: string | null,
-  timerDeadline?: string | null,
-  stage3Deadline?: string | null
+  _timerDeadline?: string | null,
+  _stage3Deadline?: string | null
 ): string => {
-  const current = (rawStatus || "DRAFT").toUpperCase();
-  const now = Date.now();
-
-  // If already in Stage 3 Pilot MVP
-  if (current === "STAGE3_ACTIVE") {
-    if (stage3Deadline && new Date(stage3Deadline).getTime() <= now) {
-      return "CLOSED";
-    }
-    return "STAGE3_ACTIVE";
+  // H3: Automatic timer-based locking is permanently disabled
+  const current = String(rawStatus || "draft").trim();
+  if (current.toUpperCase() === "LOCKED") {
+    return "draft";
   }
-
-  // If already permanently closed/archived
-  if (current === "CLOSED") {
-    return "CLOSED";
-  }
-
-  // If explicitly locked
-  if (current === "LOCKED") {
-    return "LOCKED";
-  }
-
-  // If Stage 2 timer deadline has expired -> LOCKED!
-  if (timerDeadline && new Date(timerDeadline).getTime() <= now) {
-    return "LOCKED";
-  }
-
-  return current;
+  return current || "draft";
 };
 
 // Transform backend response to frontend format
@@ -161,23 +140,6 @@ const transformProject = (backendProject: BackendProject): Project => {
     backendProject.timerDeadline,
     backendProject.stage3Deadline
   );
-
-  // If status in database is outdated compared to effective status, sync in background
-  if (backendProject.id && effectiveStatus !== (backendProject.status || "DRAFT").toUpperCase()) {
-    supabase
-      .from("projects" as any)
-      .update({ status: effectiveStatus, updated_at: new Date().toISOString() })
-      .eq("id", backendProject.id)
-      .then(({ error }: any) => {
-        if (error) {
-          if (!error.message?.includes('No suitable key') && !error.details?.includes('decode the JWT')) {
-            console.warn(`[useProjects] Background status sync to ${effectiveStatus} failed for ${backendProject.id}:`, error);
-          }
-        } else {
-          console.log(`[useProjects] Auto-synced status to ${effectiveStatus} for ${backendProject.id}`);
-        }
-      });
-  }
 
   return {
     id: backendProject.id,
@@ -711,6 +673,32 @@ export const useProjects = () => {
     }
   };
 
+  const publishProject = async (id: string): Promise<Project | null> => {
+    try {
+      const res = await apiClient.post<BackendProject>(`/api/projects/${id}/publish`, {});
+      const updated = transformProject(res);
+      setProjects(prev => prev.map(p => (p.id === id ? updated : p)));
+      return updated;
+    } catch (err: any) {
+      console.error("[useProjects] Error publishing project:", err);
+      toast.error(err?.message || "Failed to publish Spotlight");
+      return null;
+    }
+  };
+
+  const unpublishProject = async (id: string): Promise<Project | null> => {
+    try {
+      const res = await apiClient.post<BackendProject>(`/api/projects/${id}/unpublish`, {});
+      const updated = transformProject(res);
+      setProjects(prev => prev.map(p => (p.id === id ? updated : p)));
+      return updated;
+    } catch (err: any) {
+      console.error("[useProjects] Error unpublishing project:", err);
+      toast.error(err?.message || "Failed to unpublish Spotlight");
+      return null;
+    }
+  };
+
   return {
     projects,
     loading,
@@ -721,6 +709,8 @@ export const useProjects = () => {
     deleteProject,
     getProject,
     getPublicProject,
+    publishProject,
+    unpublishProject,
     unlockProject,
     lockProject,
     closeProject,

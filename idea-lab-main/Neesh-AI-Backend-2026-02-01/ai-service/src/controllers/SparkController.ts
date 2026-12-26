@@ -19,6 +19,7 @@ import { AbuseCaseService } from '../services/AbuseCaseService';
 import { HuddleError } from '../services/HuddleService';
 import { SPARK_FEED_STATES, SPARK_STATES } from '../constants/sparkStates';
 import { SparkSpotlightError, SparkSpotlightService } from '../services/SparkSpotlightService';
+import { PublicVisibilityService } from '../services/PublicVisibilityService';
 
 export class SparkController {
   /**
@@ -338,12 +339,31 @@ export class SparkController {
         return;
       }
 
+      const isViewerOwner = Boolean(viewerUserId && viewerUserId === currentSpark.founder_id);
+      const isViewerAdmin = Boolean((req as any).user?.role === 'ADMIN' || (req as any).adminUser);
+      if (!isViewerOwner && !isViewerAdmin && (await PublicVisibilityService.isUserBanned(currentSpark.founder_id))) {
+        res.status(404).json({ error: 'Spark not found' });
+        return;
+      }
+
       // Check for associated Spotlight
       const { data: spotlight } = await supabase
         .from('spotlights')
         .select('id, state, project_id')
         .eq('spark_id', currentSpark.id)
         .maybeSingle();
+
+      let linkedProjectSlug: string | null = null;
+      let linkedProjectStatus: string | null = null;
+      if (spotlight?.project_id) {
+        const { data: linkedProj } = await supabase
+          .from('projects')
+          .select('slug, status')
+          .eq('id', spotlight.project_id)
+          .maybeSingle();
+        linkedProjectSlug = linkedProj?.slug || null;
+        linkedProjectStatus = linkedProj?.status || null;
+      }
 
       // Check for active Sprint
       let activeSprint: any = null;
@@ -476,6 +496,8 @@ export class SparkController {
         created_at: currentSpark.created_at,
         spotlightId: spotlight?.id || null,
         projectId: spotlight?.project_id || null,
+        projectSlug: linkedProjectSlug,
+        projectStatus: linkedProjectStatus,
         isSpotlight: currentSpark.state === SPARK_STATES.SPOTLIGHT || !!spotlight,
         activeSprint: activeSprint ? {
           id: activeSprint.id,
@@ -633,11 +655,16 @@ export class SparkController {
         .order('created_at', { ascending: false })
         .limit(limit);
 
-      let { data: sparks, error } = await query;
+      const [{ data: sparks, error }, bannedIds] = await Promise.all([
+        query,
+        PublicVisibilityService.getBannedUserIds(),
+      ]);
 
       let results: any[] = [];
       if (!error && sparks && sparks.length > 0) {
-        results = sparks.map((s: any) => ({
+        results = sparks
+          .filter((s: any) => !bannedIds.has(String(s.founder_id || '')))
+          .map((s: any) => ({
           id: s.id,
           founder_id: s.founder_id,
           domain_id: s.domain_id,
@@ -759,7 +786,7 @@ export class SparkController {
       let query = supabase
         .from('sparks')
         .select(`
-          id, domain_id, one_sentence_pitch, problem_solving, interaction_count, created_at,
+          id, founder_id, domain_id, one_sentence_pitch, problem_solving, interaction_count, created_at,
           domains (name, slug)
         `)
         .in('state', [...SPARK_FEED_STATES])
@@ -770,7 +797,11 @@ export class SparkController {
         query = query.eq('domain_id', domainObj.id);
       }
 
-      const { data: sparks, error } = await query;
+      const [{ data: rawSparks, error }, bannedIds] = await Promise.all([
+        query,
+        PublicVisibilityService.getBannedUserIds(),
+      ]);
+      const sparks = (rawSparks || []).filter((s: any) => !bannedIds.has(String(s.founder_id || '')));
 
       if (error) {
         if (!isLocalStoreEnabled()) {

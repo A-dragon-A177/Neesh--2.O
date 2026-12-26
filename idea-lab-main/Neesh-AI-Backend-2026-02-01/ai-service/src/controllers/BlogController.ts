@@ -1,6 +1,9 @@
 import { Request, Response } from 'express';
 import { supabase } from '../config/supabase';
 import { randomUUID } from 'crypto';
+import { PublicVisibilityService } from '../services/PublicVisibilityService';
+import { AbuseCaseService } from '../services/AbuseCaseService';
+import { HuddleError } from '../services/HuddleService';
 
 export function buildCustomFieldsFromAnswers(answers: Record<string, any>, project?: any): any[] {
     const fields: any[] = [];
@@ -266,12 +269,17 @@ export class BlogController {
         try {
             const { projectId } = req.params;
             const { heading, coverImageUrl, introduction, content, customFields, interestTags, interest_tags } = req.body;
+            const userId = req.user?.id;
+            if (!userId) {
+                return res.status(401).json({ error: 'Authentication required' });
+            }
+            await AbuseCaseService.assertNotBanned(userId);
 
             const { data: project, error: projError } = await supabase
                 .from('projects')
                 .select('id')
                 .eq('id', projectId)
-                .eq('owner_id', req.user?.id)
+                .eq('owner_id', userId)
                 .single();
 
             if (projError || !project) {
@@ -320,7 +328,10 @@ export class BlogController {
             }
 
             res.json(this.transformBlog(blog));
-        } catch (error) {
+        } catch (error: any) {
+            if (error instanceof HuddleError) {
+                return res.status(error.statusCode).json({ error: error.message, code: error.code });
+            }
             console.error('[BlogController] upsertBlog error:', error);
             res.status(500).json({ error: 'Internal server error' });
         }
@@ -337,7 +348,7 @@ export class BlogController {
             let projectId = idOrSlug;
 
             if (!isUuid) {
-                const { data: project } = await supabase.from('projects').select('id').eq('slug', idOrSlug).single();
+                const { data: project } = await supabase.from('projects').select('id').eq('slug', idOrSlug).maybeSingle();
                 if (project) {
                     projectId = project.id;
                 } else {
@@ -348,16 +359,21 @@ export class BlogController {
                 }
             }
 
-            const { data: blog } = await supabase
-                .from('blogs')
-                .select('*')
-                .eq('project_id', projectId)
-                .maybeSingle();
-
             const { data: project } = await supabase
                 .from('projects')
                 .select('*')
                 .eq('id', projectId)
+                .maybeSingle();
+
+            // H1 + H9: Draft, deleted, or banned founder Spotlights return 404 publicly
+            if (!(await PublicVisibilityService.isProjectPubliclyVisible(project))) {
+                return res.status(404).json({ error: 'Spotlight not found' });
+            }
+
+            const { data: blog } = await supabase
+                .from('blogs')
+                .select('*')
+                .eq('project_id', projectId)
                 .maybeSingle();
 
             let finalBlog = blog;

@@ -223,7 +223,7 @@ const ElevatorPitchTab = ({ project, projectId, onUpdate }: ElevatorPitchTabProp
         <Info className="w-5 h-5 text-cyan-400 flex-shrink-0 mt-0.5" />
         <div className="text-sm">
           <p className="font-medium text-cyan-300 mb-0.5 font-display">Tips for a great elevator pitch</p>
-          <p className="text-muted-foreground">Maximum length is <strong className="text-foreground">30 seconds</strong>. Maximum file size: <strong className="text-foreground">50MB</strong>. Once saved, it publishes directly to Pitch Space reels.</p>
+          <p className="text-muted-foreground">Maximum length is <strong className="text-foreground">30 seconds</strong>. Maximum file size: <strong className="text-foreground">50MB</strong>. Once saved, publish your Spotlight from the workspace header to show it in reels.</p>
         </div>
       </div>
 
@@ -344,7 +344,7 @@ const ElevatorPitchTab = ({ project, projectId, onUpdate }: ElevatorPitchTabProp
                   <span className="hidden sm:inline">•</span>
                   <span>Max 50MB</span>
                   <span className="hidden sm:inline">•</span>
-                  <span className="hidden sm:inline">30–60s recommended</span>
+                  <span className="hidden sm:inline">Up to 30 seconds</span>
                 </div>
               </>
             )}

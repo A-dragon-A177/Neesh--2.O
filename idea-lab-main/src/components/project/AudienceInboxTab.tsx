@@ -233,7 +233,7 @@ const AudienceInboxTab = ({ projectId, earlyAccessPrice }: AudienceInboxTabProps
               <div>
                 <h3 className="font-bold text-gray-900 text-sm mb-1">Validated Buyers (Gold/Silver/Bronze)</h3>
                 <p className="text-xs text-gray-500 mb-4">
-                  These audience members have expressed explicit purchase intent (Bronze), high engagement (Silver), or both (Gold) during simulator runs.
+                  These audience members have expressed explicit purchase intent (Bronze), high engagement (Silver), or both (Gold).
                 </p>
               </div>
               <ValidatedBuyersList

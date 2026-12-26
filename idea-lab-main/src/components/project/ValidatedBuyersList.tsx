@@ -1,11 +1,28 @@
-import { Crown, Gem, Medal, Mail, Briefcase, Sparkles, Clock, CheckCircle, HelpCircle } from "lucide-react";
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { Crown, Gem, Medal, User, Link2, Briefcase, Sparkles, Clock, CheckCircle, HelpCircle } from "lucide-react";
 import type { ValidatedBuyer } from "@/hooks/useValidatedBuyers";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
 
 interface ValidatedBuyersListProps {
   buyers: ValidatedBuyer[];
   earlyAccessPrice?: number | null;
   compact?: boolean;
-  onDecideAccess?: (memberId: string, decision: "ACCEPT" | "DECLINE") => Promise<any>;
+  onDecideAccess?: (
+    memberId: string,
+    decision: "ACCEPT" | "DECLINE",
+    opts?: { message?: string; link?: string }
+  ) => Promise<any>;
 }
 
 const tierConfig = {
@@ -45,6 +62,45 @@ const tierConfig = {
 };
 
 const ValidatedBuyersList = ({ buyers, earlyAccessPrice, compact = false, onDecideAccess }: ValidatedBuyersListProps) => {
+  const [acceptTarget, setAcceptTarget] = useState<ValidatedBuyer | null>(null);
+  const [acceptMessage, setAcceptMessage] = useState("");
+  const [acceptLink, setAcceptLink] = useState("");
+  const [acceptError, setAcceptError] = useState<string | null>(null);
+  const [submittingAccept, setSubmittingAccept] = useState(false);
+
+  const handleConfirmAccept = async () => {
+    if (!acceptTarget || !onDecideAccess) return;
+    const msg = acceptMessage.trim();
+    const link = acceptLink.trim();
+    if (!msg) {
+      setAcceptError("Please enter a private message for the Explorer (1–500 characters).");
+      return;
+    }
+    if (msg.length > 500) {
+      setAcceptError("Private message must be 500 characters or fewer.");
+      return;
+    }
+    if (link && !/^https:\/\/\S+$/i.test(link)) {
+      setAcceptError("Optional link must start with https://");
+      return;
+    }
+    setAcceptError(null);
+    setSubmittingAccept(true);
+    try {
+      await onDecideAccess(acceptTarget.id, "ACCEPT", {
+        message: msg,
+        ...(link ? { link } : {}),
+      });
+      setAcceptTarget(null);
+      setAcceptMessage("");
+      setAcceptLink("");
+    } catch (err: any) {
+      setAcceptError(err?.message || "Failed to accept request.");
+    } finally {
+      setSubmittingAccept(false);
+    }
+  };
+
   if (buyers.length === 0) {
     return (
       <div className="text-center py-10 px-4 border border-dashed border-gray-200 rounded-2xl bg-slate-50/20 font-sans">
@@ -84,18 +140,37 @@ const ValidatedBuyersList = ({ buyers, earlyAccessPrice, compact = false, onDeci
               </div>
               <div className="space-y-1 min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h4 className="font-extrabold text-slate-900 dark:text-white text-sm truncate font-display">
-                    {buyer.name}
-                  </h4>
+                  {buyer.explorerUsername ? (
+                    <Link
+                      to={`/explorer/${buyer.explorerUsername}`}
+                      className="font-extrabold text-slate-900 dark:text-white hover:text-[#0E7C86] underline-offset-2 hover:underline text-sm truncate font-display"
+                    >
+                      {buyer.name}
+                    </Link>
+                  ) : (
+                    <h4 className="font-extrabold text-slate-900 dark:text-white text-sm truncate font-display">
+                      {buyer.name}
+                    </h4>
+                  )}
                   <span className={`text-[10px] font-extrabold px-3 py-0.5 rounded-full ${tier.badgeBg}`}>
                     {tier.label}
                   </span>
                 </div>
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-gray-400 font-sans">
-                  <span className="flex items-center gap-1.5 min-w-0 truncate">
-                    <Mail className="w-3.5 h-3.5 flex-shrink-0 text-slate-400" />
-                    {buyer.email}
-                  </span>
+                  {buyer.explorerUsername ? (
+                    <Link
+                      to={`/explorer/${buyer.explorerUsername}`}
+                      className="flex items-center gap-1 text-[#0E7C86] hover:underline font-semibold"
+                    >
+                      <User className="w-3.5 h-3.5 flex-shrink-0" />
+                      View Profile (@{buyer.explorerUsername})
+                    </Link>
+                  ) : (
+                    <span className="flex items-center gap-1 text-slate-500">
+                      <User className="w-3.5 h-3.5 flex-shrink-0" />
+                      Verified Supporter
+                    </span>
+                  )}
                   {buyer.occupation && (
                     <span className="flex items-center gap-1.5 min-w-0 truncate">
                       <Briefcase className="w-3.5 h-3.5 flex-shrink-0 text-slate-400" />
@@ -175,7 +250,12 @@ const ValidatedBuyersList = ({ buyers, earlyAccessPrice, compact = false, onDeci
                       <>
                         <button
                           type="button"
-                          onClick={() => onDecideAccess(buyer.id, "ACCEPT")}
+                          onClick={() => {
+                            setAcceptTarget(buyer);
+                            setAcceptMessage("");
+                            setAcceptLink("");
+                            setAcceptError(null);
+                          }}
                           className="px-2.5 py-1 rounded-lg bg-[#0E7C86] hover:bg-[#0B666E] text-white text-[11px] font-bold cursor-pointer"
                         >
                           Accept
@@ -195,6 +275,22 @@ const ValidatedBuyersList = ({ buyers, earlyAccessPrice, compact = false, onDeci
                       "{buyer.accessNote}"
                     </span>
                   )}
+                  {buyer.accessStatus === "ACCEPTED" && (buyer.accessMessage || buyer.accessLink) && (
+                    <div className="mt-1 p-2 rounded-lg bg-white/90 border border-emerald-200 text-xs text-slate-700 space-y-1 max-w-[260px]">
+                      {buyer.accessMessage && <p className="break-words">{buyer.accessMessage}</p>}
+                      {buyer.accessLink && (
+                        <a
+                          href={buyer.accessLink}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-[#0E7C86] font-semibold hover:underline break-all"
+                        >
+                          <Link2 className="w-3 h-3 shrink-0" />
+                          {buyer.accessLink}
+                        </a>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -212,6 +308,65 @@ const ValidatedBuyersList = ({ buyers, earlyAccessPrice, compact = false, onDeci
           </div>
         );
       })}
+
+      {/* H7: Accept Access Modal with required private message & optional https:// link */}
+      <Dialog open={Boolean(acceptTarget)} onOpenChange={(open) => !open && setAcceptTarget(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Accept Access Request</DialogTitle>
+            <DialogDescription>
+              Send a private message (required, max 500 characters) and an optional https:// link for{" "}
+              <strong>{acceptTarget?.name}</strong>. Only they can see it on Neesh.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <div>
+              <label className="text-xs font-semibold text-slate-700 block mb-1">
+                Private Message <span className="text-rose-500">*</span>
+              </label>
+              <Textarea
+                id="accept-access-message"
+                rows={4}
+                maxLength={500}
+                value={acceptMessage}
+                onChange={(e) => setAcceptMessage(e.target.value)}
+                placeholder="Share their invite instructions, beta code, or next steps..."
+              />
+              <span className="text-[11px] text-slate-400 block mt-1">
+                {acceptMessage.trim().length} / 500 characters
+              </span>
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-700 block mb-1">
+                Optional HTTPS Link
+              </label>
+              <Input
+                id="accept-access-link"
+                type="url"
+                value={acceptLink}
+                onChange={(e) => setAcceptLink(e.target.value)}
+                placeholder="https://..."
+              />
+            </div>
+            {acceptError && (
+              <p className="text-xs font-semibold text-rose-600">{acceptError}</p>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAcceptTarget(null)} disabled={submittingAccept}>
+              Cancel
+            </Button>
+            <Button
+              id="confirm-accept-access-btn"
+              onClick={handleConfirmAccept}
+              disabled={submittingAccept || !acceptMessage.trim()}
+              className="bg-[#0E7C86] hover:bg-[#0B666E] text-white"
+            >
+              {submittingAccept ? "Sending..." : "Grant Access"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

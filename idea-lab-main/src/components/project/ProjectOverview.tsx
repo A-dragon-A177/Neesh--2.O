@@ -35,7 +35,6 @@ import { useValidatedBuyers } from "@/hooks/useValidatedBuyers";
 import ValidatedBuyersList from "./ValidatedBuyersList";
 import ValidationReportView from "./ValidationReportView";
 import PilotCohortModal from "./PilotCohortModal";
-import { ProjectTimer } from "./ProjectTimer";
 
 type ValidationStage = "early" | "gathering" | "detecting" | "refining" | "validated";
 type PersonaType = "developer" | "marketer" | "investor" | "designer" | "entrepreneur" | "researcher" | "other";
@@ -589,11 +588,9 @@ const ProjectOverview = ({
   const validationStage = useMemo(() => computeValidationStage(totalInteractions), [totalInteractions]);
   const isStage3Active = projectData.status?.toUpperCase() === "STAGE3_ACTIVE";
   const isStage3Expired = Boolean(projectData.stage3Deadline && new Date(projectData.stage3Deadline).getTime() <= Date.now());
-  const isTimerExpired = Boolean(projectData.timerDeadline && new Date(projectData.timerDeadline).getTime() <= Date.now());
   const meetsSprintGoals = (buyersData?.goldCount || 0) >= 5 && (buyersData?.silverCount || 0) >= 10 && (buyersData?.bronzeCount || 0) >= 15;
 
   const isClosed = projectData.status?.toUpperCase() === "CLOSED" || (isStage3Active && isStage3Expired);
-  const isLocked = projectData.status?.toUpperCase() === "LOCKED" || (!isStage3Active && !isClosed && isTimerExpired && !meetsSprintGoals);
   const healthScores = useMemo(
     () => computeHealthScores(totalFeedback, uniqueOccupations, totalQuestions, unansweredQuestions),
     [totalFeedback, uniqueOccupations, totalQuestions, unansweredQuestions]
@@ -1085,16 +1082,9 @@ const ProjectOverview = ({
                         </p>
                       </div>
                       <div className="shrink-0">
-                        <ProjectTimer
-                          deadline={projectData.timerDeadline}
-                          createdAt={projectData.createdAt}
-                          stage3Deadline={projectData.stage3Deadline}
-                          status={isLocked ? "LOCKED" : isClosed ? "CLOSED" : projectData.status}
-                          goldCount={buyersData?.goldCount || 0}
-                          silverCount={buyersData?.silverCount || 0}
-                          bronzeCount={buyersData?.bronzeCount || 0}
-                          variant="header"
-                        />
+                        <span className="text-xs font-bold px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+                          {String(projectData.status || "draft").toLowerCase() === "published" ? "Published" : "Draft"}
+                        </span>
                       </div>
                     </div>
 
@@ -1260,15 +1250,7 @@ const ProjectOverview = ({
             </div>
           </div>
           <div className="flex items-center justify-between sm:justify-end gap-3 w-full sm:w-auto border-t sm:border-t-0 pt-2 sm:pt-0">
-            {isStage3Active ? (
-              <ProjectTimer
-                stage3Deadline={projectData.stage3Deadline}
-                createdAt={projectData.createdAt}
-                status={projectData.status}
-                isStage3Active={true}
-                variant="compact"
-              />
-            ) : isClosed ? (
+            {isClosed ? (
               <span className="text-xs font-bold px-3 py-1.5 rounded-full bg-slate-900 text-slate-300 border border-slate-700 font-sans">
                 Archived
               </span>
@@ -1316,15 +1298,6 @@ const ProjectOverview = ({
                           Stage 2 validation targets were successfully met! You have a <strong>120-hour (5-day) sprint</strong> to engage your enrolled pilot cohort, test prototypes, and iterate. Once the 120 hours end, this project will permanently close and archive.
                         </p>
                       </div>
-                    </div>
-                    <div className="shrink-0">
-                      <ProjectTimer
-                        stage3Deadline={projectData.stage3Deadline}
-                        createdAt={projectData.createdAt}
-                        status={projectData.status}
-                        isStage3Active={true}
-                        variant="header"
-                      />
                     </div>
                   </div>
                 </div>

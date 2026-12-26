@@ -44,6 +44,8 @@ interface SparkData {
   created_at: string;
   spotlightId?: string | null;
   projectId?: string | null;
+  projectSlug?: string | null;
+  projectStatus?: string | null;
   isSpotlight?: boolean;
   activeSprint?: {
     id: string;
@@ -500,7 +502,11 @@ export const SparkPage: React.FC = () => {
                     Open Spotlight Workspace →
                   </Link>
                   <Link
-                    to={`/blog/${spark.projectId}`}
+                    to={
+                      String(spark.projectStatus || '').toLowerCase() === 'published'
+                        ? `/p/${spark.projectSlug ? `${spark.projectSlug}-` : ''}${spark.projectId}`
+                        : `/project/${spark.projectId}/preview`
+                    }
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-sm bg-white border border-slate-300 hover:border-[#0E7C86] text-slate-900 font-bold text-xs transition-colors"
                   >
                     View Spotlight Page

@@ -5,6 +5,7 @@ import apiClient from "@/lib/api";
 export interface ValidatedBuyer {
   id: string;
   name: string;
+  explorerUsername?: string | null;
   email: string;
   occupation: string | null;
   validationTier: "GOLD" | "SILVER" | "BRONZE";
@@ -18,6 +19,8 @@ export interface ValidatedBuyer {
   pilotEnrolledAt?: string | null;
   accessStatus?: "NONE" | "REQUESTED" | "ACCEPTED" | "DECLINED";
   accessNote?: string | null;
+  accessMessage?: string | null;
+  accessLink?: string | null;
   accessRequestedAt?: string | null;
   accessDecidedAt?: string | null;
 }
@@ -96,12 +99,25 @@ export const useValidatedBuyers = (projectId: string | undefined) => {
     }
   };
 
-  const decideAccessRequest = async (memberId: string, decision: "ACCEPT" | "DECLINE") => {
+  const decideAccessRequest = async (
+    memberId: string,
+    decision: "ACCEPT" | "DECLINE",
+    opts?: { message?: string; link?: string }
+  ) => {
     if (!projectId) return null;
     try {
-      const res = await apiClient.post<{ memberId: string; accessStatus: "ACCEPTED" | "DECLINED" }>(
+      const res = await apiClient.post<{
+        memberId: string;
+        accessStatus: "ACCEPTED" | "DECLINED";
+        accessMessage?: string | null;
+        accessLink?: string | null;
+      }>(
         `/api/projects/${projectId}/access-requests/${memberId}/decide`,
-        { decision }
+        {
+          decision,
+          ...(opts?.message ? { message: opts.message } : {}),
+          ...(opts?.link ? { link: opts.link } : {}),
+        }
       );
       await fetchData({ silent: true });
       toast.success(decision === "ACCEPT" ? "Access request accepted!" : "Access request declined.");

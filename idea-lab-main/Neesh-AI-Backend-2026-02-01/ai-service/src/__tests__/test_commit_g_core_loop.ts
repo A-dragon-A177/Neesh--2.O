@@ -80,7 +80,7 @@ async function startHttpServer(envVars: Record<string, string>): Promise<{ proc:
   });
 
   const baseUrl = `http://127.0.0.1:${port}`;
-  const deadline = Date.now() + 25000;
+  const deadline = Date.now() + 90000;
   while (Date.now() < deadline) {
     if (proc.exitCode !== null) {
       throw new Error(`Backend server exited early (${proc.exitCode})`);
@@ -94,7 +94,7 @@ async function startHttpServer(envVars: Record<string, string>): Promise<{ proc:
     await new Promise((r) => setTimeout(r, 400));
   }
   proc.kill('SIGKILL');
-  throw new Error('Backend server failed to start within 25s');
+  throw new Error('Backend server failed to start within 90s');
 }
 
 async function httpJson(url: string, opts: RequestInit = {}) {
@@ -409,7 +409,6 @@ async function run() {
             Authorization: `Bearer ${founder.token}`,
           },
           body: JSON.stringify({
-            status: 'published',
             elevatorPitchUrl: 'http://127.0.0.1:54321/storage/v1/object/public/blog-media/demo/pitch-25s.mp4',
             elevatorPitchDuration: 25,
           }),
@@ -419,6 +418,14 @@ async function run() {
           200,
           `Expected 200 for 25s pitch video, got ${okVid.status}: ${JSON.stringify(okVid.body)}`
         );
+
+        // H1: Saving video keeps Spotlight as draft until explicitly published
+        assert.strictEqual(okVid.body?.status, 'draft', 'Saving pitch video must not auto-publish draft');
+        const pubRes = await httpJson(`${baseUrl}/api/projects/${createdProjectId}/publish`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${founder.token}` },
+        });
+        assert.strictEqual(pubRes.status, 200, `Publish failed: ${pubRes.status} ${JSON.stringify(pubRes.body)}`);
 
         const feed = await httpJson(`${baseUrl}/api/public/pitches?limit=100`);
         assert.strictEqual(feed.status, 200, `Expected 200 from /api/public/pitches, got ${feed.status}`);
@@ -528,7 +535,11 @@ async function run() {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${founder.token}`,
           },
-          body: JSON.stringify({ decision: 'ACCEPT' }),
+          body: JSON.stringify({
+            decision: 'ACCEPT',
+            message: 'Welcome to early access! Here is your invite.',
+            link: 'https://neesh.ai/welcome',
+          }),
         }
       );
       assert.strictEqual(

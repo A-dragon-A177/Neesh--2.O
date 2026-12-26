@@ -5,6 +5,7 @@ import cors from 'cors';
 import bodyParser from 'body-parser';
 import compression from 'compression';
 import { RagController } from './controllers/RagController';
+import { PublicVisibilityService } from './services/PublicVisibilityService';
 
 // ── Production Hardening Imports ─────────────────────────────────────
 import { validateEnvironment } from './config/validateEnv';
@@ -216,11 +217,11 @@ app.get('/api/interactions/:id', (req, res) => InteractionController.getById(req
 
 // ── V19 Direct Requests Endpoints ────────────────────────────────────
 app.post('/api/direct-requests', requireRole('FOUNDER', 'ADMIN'), (req, res) => {
-  if (isHuddlesEnabled()) {
-    res.status(410).json({ error: 'Gone', message: 'Use Huddles' });
-    return;
-  }
-  DirectRequestController.create(req, res);
+    if (isHuddlesEnabled()) {
+        res.status(410).json({ error: 'Gone', message: 'Use Huddles' });
+        return;
+    }
+    DirectRequestController.create(req, res);
 });
 app.post('/api/direct-requests/:id/accept', requireRole('EXPLORER', 'ADMIN'), (req, res) => DirectRequestController.accept(req, res));
 app.post('/api/direct-requests/:id/decline', requireRole('EXPLORER', 'ADMIN'), (req, res) => DirectRequestController.decline(req, res));
@@ -321,6 +322,8 @@ app.post('/api/projects', (req, res) => projectController.createProject(req, res
 app.get('/api/projects/:id', (req, res) => projectController.getProject(req, res));
 app.put('/api/projects/:id', (req, res) => projectController.updateProject(req, res));
 app.delete('/api/projects/:id', (req, res) => projectController.deleteProject(req, res));
+app.post('/api/projects/:id/publish', (req, res) => projectController.setPublishStatus(req, res, 'published'));
+app.post('/api/projects/:id/unpublish', (req, res) => projectController.setPublishStatus(req, res, 'draft'));
 app.post('/api/projects/:id/unlock', (req, res) => projectController.unlockProject(req, res));
 app.post('/api/projects/:id/lock', (req, res) => projectController.lockProject(req, res));
 app.get('/api/projects/:id/timer-status', (req, res) => projectController.getTimerStatus(req, res));
@@ -454,7 +457,7 @@ app.get('/api/public/pitches', async (req, res) => {
                 .filter(Boolean)
         );
 
-        const [promotionsRes, blogsRes, projectsRes, spotlightsRes, usersRes, explorerProfilesRes, dbSparksRes, interestRowsRes] = await Promise.all([
+        const [promotionsRes, blogsRes, projectsRes, spotlightsRes, usersRes, explorerProfilesRes, dbSparksRes, interestRowsRes, bannedIds] = await Promise.all([
             supabase.from('blog_promotions').select('*').eq('status', 'ACTIVE').order('created_at', { ascending: false }),
             supabase.from('blogs').select('id, heading, project_id, cover_image_url'),
             supabase.from('projects').select('id, title, slug, one_line_summary, introduction, industry, status, elevator_pitch_url, elevator_pitch_thumbnail, elevator_pitch_duration, owner_id, deleted, created_at').order('created_at', { ascending: false }),
@@ -463,6 +466,7 @@ app.get('/api/public/pitches', async (req, res) => {
             supabase.from('explorer_profiles').select('user_id, display_name'),
             supabase.from('sparks').select('id, founder_id, domain_id, startup_name, one_sentence_pitch, problem_solving, current_traction, biggest_unknown, state, created_at, domains (name, slug)').in('state', [...SPARK_FEED_STATES]).order('created_at', { ascending: false }),
             supabase.from('audience_members').select('project_id').not('interested_at', 'is', null),
+            PublicVisibilityService.getBannedUserIds(),
         ]);
 
         const dbError =
@@ -479,11 +483,18 @@ app.get('/api/public/pitches', async (req, res) => {
 
         const promotions: any[] = promotionsRes.data || [];
         const blogs: any[] = blogsRes.data || [];
-        const projects: any[] = (projectsRes.data || []).filter((p: any) => !p.deleted);
+        // H1 + H9: Only published, non-deleted, non-banned-owner projects appear in reels
+        const projects: any[] = (projectsRes.data || []).filter(
+            (p: any) =>
+                PublicVisibilityService.isProjectStatusPublished(p) &&
+                !bannedIds.has(String(p.owner_id || ''))
+        );
         const spotlights: any[] = spotlightsRes.data || [];
         const users: any[] = usersRes.data || [];
         const explorerProfiles: any[] = explorerProfilesRes.data || [];
-        const dbSparks: any[] = dbSparksRes.data || [];
+        const dbSparks: any[] = (dbSparksRes.data || []).filter(
+            (s: any) => !bannedIds.has(String(s.founder_id || ''))
+        );
 
         const interestCountMap = new Map<string, number>();
         for (const r of (interestRowsRes.data || []) as any[]) {
@@ -613,21 +624,20 @@ app.get('/api/public/pitches', async (req, res) => {
             pushProjectReel(project, blog);
         }
 
-        // 2. Projects with a published pitch video or linked Spotlight (videos first)
-        const publishedOrVideoProjects = projects
-            .filter((p: any) => Boolean(p.elevator_pitch_url) || spotlightByProjectMap.has(p.id) || String(p.status || '').toLowerCase() === 'published')
+        // 2. Published Spotlight projects (videos first)
+        const publishedProjects = [...projects]
             .sort((a: any, b: any) => (b.elevator_pitch_url ? 1 : 0) - (a.elevator_pitch_url ? 1 : 0));
 
-        for (const project of publishedOrVideoProjects) {
+        for (const project of publishedProjects) {
             pushProjectReel(project);
         }
 
-        // 3. Remaining Spotlights/Sparks NOT already represented by a Project
+        // 3. Remaining Sparks NOT yet linked to a Spotlight/Project (draft Spotlights must stay hidden until published)
         const sparkReels: any[] = [];
         for (const s of dbSparks) {
             const linkedSpot = spotlightBySparkMap.get(s.id);
-            if (linkedSpot?.project_id && projectMap.has(linkedSpot.project_id)) {
-                continue; // Already represented (or deduplicated) via linked Project
+            if (linkedSpot) {
+                continue; // Already governed by the Spotlight's Project publish status
             }
             if (seenIds.has(s.id) || seenSparkIds.has(s.id)) continue;
             seenIds.add(s.id);
@@ -751,92 +761,92 @@ import { requireAdminAuth, signAdminToken } from './middleware/adminTokenAuth';
 import { HuddleAdminController } from './controllers/HuddleAdminController';
 
 app.post('/api/admin/login', adminLoginRateLimiter, (req, res) => {
-  try {
-    const { username, password } = req.body || {};
-    const expectedUsername = process.env.ADMIN_USERNAME;
-    const expectedPassword = process.env.ADMIN_PASSWORD;
-    if (!expectedUsername || !expectedPassword) {
-      return res.status(503).json({ error: 'Admin auth not configured on this server' });
+    try {
+        const { username, password } = req.body || {};
+        const expectedUsername = process.env.ADMIN_USERNAME;
+        const expectedPassword = process.env.ADMIN_PASSWORD;
+        if (!expectedUsername || !expectedPassword) {
+            return res.status(503).json({ error: 'Admin auth not configured on this server' });
+        }
+        if (!username || !password) {
+            return res.status(401).json({ error: 'Invalid admin credentials' });
+        }
+        // Constant-time comparison prevents timing-based brute-force on credentials.
+        // Pad to equal length before timingSafeEqual to avoid length-leaking short-circuits.
+        const maxLen = Math.max(username.length, expectedUsername.length, password.length, expectedPassword.length) + 1;
+        const pad = (s: string) => { const b = Buffer.alloc(maxLen, 0); Buffer.from(s).copy(b); return b; };
+        const usernameMatch =
+            crypto.timingSafeEqual(pad(username), pad(expectedUsername)) &&
+            username.length === expectedUsername.length;
+        const passwordMatch =
+            crypto.timingSafeEqual(pad(password), pad(expectedPassword)) &&
+            password.length === expectedPassword.length;
+        if (!usernameMatch || !passwordMatch) {
+            return res.status(401).json({ error: 'Invalid admin credentials' });
+        }
+        const token = signAdminToken('admin', 'Admin');
+        return res.status(200).json({ token, displayName: 'Admin' });
+    } catch (err: any) {
+        return res.status(500).json({ error: err.message || 'Internal server error' });
     }
-    if (!username || !password) {
-      return res.status(401).json({ error: 'Invalid admin credentials' });
-    }
-    // Constant-time comparison prevents timing-based brute-force on credentials.
-    // Pad to equal length before timingSafeEqual to avoid length-leaking short-circuits.
-    const maxLen = Math.max(username.length, expectedUsername.length, password.length, expectedPassword.length) + 1;
-    const pad = (s: string) => { const b = Buffer.alloc(maxLen, 0); Buffer.from(s).copy(b); return b; };
-    const usernameMatch =
-      crypto.timingSafeEqual(pad(username), pad(expectedUsername)) &&
-      username.length === expectedUsername.length;
-    const passwordMatch =
-      crypto.timingSafeEqual(pad(password), pad(expectedPassword)) &&
-      password.length === expectedPassword.length;
-    if (!usernameMatch || !passwordMatch) {
-      return res.status(401).json({ error: 'Invalid admin credentials' });
-    }
-    const token = signAdminToken('admin', 'Admin');
-    return res.status(200).json({ token, displayName: 'Admin' });
-  } catch (err: any) {
-    return res.status(500).json({ error: err.message || 'Internal server error' });
-  }
 });
 
 app.get('/api/admin/grade-reviews', requireAdminAuth, requireRole('ADMIN'), (req, res) =>
-  ExplorerController.listGradeReviewCandidates(req, res));
+    ExplorerController.listGradeReviewCandidates(req, res));
 
 app.post('/api/admin/grade-approve/:id', requireAdminAuth, requireRole('ADMIN'), (req, res) =>
-  ExplorerController.approveGradeAdvancement(req, res));
+    ExplorerController.approveGradeAdvancement(req, res));
 
 app.post('/api/admin/grade-reject/:id', requireAdminAuth, requireRole('ADMIN'), (req, res) =>
-  ExplorerController.rejectGradeAdvancement(req, res));
+    ExplorerController.rejectGradeAdvancement(req, res));
 
 // ── Huddles v2.1 Admin Endpoints (T12) ────────────────────────────────
 app.get('/api/admin/huddles/disputes', requireHuddlesEnabled, requireAdminAuth, requireRole('ADMIN'), (req, res) =>
-  HuddleAdminController.listDisputes(req, res));
+    HuddleAdminController.listDisputes(req, res));
 app.post('/api/admin/huddles/:id/resolve', requireHuddlesEnabled, requireAdminAuth, requireRole('ADMIN'), (req, res) =>
-  HuddleAdminController.resolveDispute(req, res));
+    HuddleAdminController.resolveDispute(req, res));
 app.get('/api/admin/roles/pending', requireHuddlesEnabled, requireAdminAuth, requireRole('ADMIN'), (req, res) =>
-  HuddleAdminController.listPendingRoles(req, res));
+    HuddleAdminController.listPendingRoles(req, res));
 app.post('/api/admin/roles/:explorerId', requireHuddlesEnabled, requireAdminAuth, requireRole('ADMIN'), (req, res) =>
-  HuddleAdminController.decideRole(req, res));
+    HuddleAdminController.decideRole(req, res));
 app.get('/api/admin/huddles/flags', requireHuddlesEnabled, requireAdminAuth, requireRole('ADMIN'), (req, res) =>
-  HuddleAdminController.getFlags(req, res));
+    HuddleAdminController.getFlags(req, res));
 
 // ── Stage 2: Trusted Founders Admin Endpoints ──────────────────────────
 app.get('/api/admin/founder-trust', requireAdminAuth, requireRole('ADMIN'), (req, res) =>
-  HuddleAdminController.listFounderTrust(req, res));
+    HuddleAdminController.listFounderTrust(req, res));
 app.post('/api/admin/founder-trust/:founderId/checks', requireAdminAuth, requireRole('ADMIN'), (req, res) =>
-  HuddleAdminController.recordFounderTrustCheck(req, res));
+    HuddleAdminController.recordFounderTrustCheck(req, res));
 app.post('/api/admin/founder-trust/:founderId/decision', requireAdminAuth, requireRole('ADMIN'), (req, res) =>
-  HuddleAdminController.decideFounderTrust(req, res));
+    HuddleAdminController.decideFounderTrust(req, res));
 
 // ── Stage 3: Senior Lane & Threat Decisions (Admin Only) ──────────────
 app.get('/api/admin/senior-lane', requireAdminAuth, requireRole('ADMIN'), (req, res) =>
-  HuddleAdminController.listSeniorLane(req, res));
+    HuddleAdminController.listSeniorLane(req, res));
 app.post('/api/admin/senior-lane/:explorerId', requireAdminAuth, requireRole('ADMIN'), (req, res) =>
-  HuddleAdminController.grantSeniorLane(req, res));
+    HuddleAdminController.grantSeniorLane(req, res));
 app.get('/api/admin/warning-alerts', requireAdminAuth, requireRole('ADMIN'), (req, res) =>
-  HuddleAdminController.listWarningAlerts(req, res));
+    HuddleAdminController.listWarningAlerts(req, res));
 app.get('/api/admin/threats', requireAdminAuth, requireRole('ADMIN'), (req, res) =>
-  HuddleAdminController.listPendingThreats(req, res));
+    HuddleAdminController.listPendingThreats(req, res));
 app.post('/api/admin/threats/:reportId/decide', requireAdminAuth, requireRole('ADMIN'), (req, res) =>
-  HuddleAdminController.decideThreat(req, res));
+    HuddleAdminController.decideThreat(req, res));
 
 // ── Stage 4: Abuse Cases, Appeals, Payout Reviews & Complaints ─────────
 app.post('/api/admin/abuse-cases', requireAdminAuth, requireRole('ADMIN'), (req, res) =>
-  AbuseCaseController.openAndApply(req, res));
+    AbuseCaseController.openAndApply(req, res));
 app.post('/api/admin/abuse-cases/:id/decide', requireAdminAuth, requireRole('ADMIN'), (req, res) =>
-  AbuseCaseController.decideCase(req, res));
+    AbuseCaseController.decideCase(req, res));
 app.post('/api/admin/abuse-cases/:id/appeal-decide', requireAdminAuth, requireRole('ADMIN'), (req, res) =>
-  AbuseCaseController.decideAppeal(req, res));
+    AbuseCaseController.decideAppeal(req, res));
 app.post('/api/admin/complaints', requireAdminAuth, requireRole('ADMIN'), (req, res) =>
-  AbuseCaseController.createAndDecideComplaint(req, res));
+    AbuseCaseController.createAndDecideComplaint(req, res));
 app.get('/api/admin/payout-reviews', requireAdminAuth, requireRole('ADMIN'), (req, res) =>
-  AbuseCaseController.listPayoutReviews(req, res));
+    AbuseCaseController.listPayoutReviews(req, res));
 app.post('/api/admin/payout-reviews/:explorerId/decide', requireAdminAuth, requireRole('ADMIN'), (req, res) =>
-  AbuseCaseController.decidePayoutReview(req, res));
+    AbuseCaseController.decidePayoutReview(req, res));
 app.get('/api/admin/refund-failures', requireAdminAuth, requireRole('ADMIN'), (req, res) =>
-  AbuseCaseController.listRefundFailures(req, res));
+    AbuseCaseController.listRefundFailures(req, res));
 app.get('/api/cases', (req, res) => AbuseCaseController.listMyCases(req, res));
 app.get('/api/cases/:id', (req, res) => AbuseCaseController.getMyCase(req, res));
 app.post('/api/cases/:id/appeal', (req, res) => AbuseCaseController.fileAppeal(req, res));

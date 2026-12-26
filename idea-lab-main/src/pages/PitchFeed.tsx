@@ -84,11 +84,9 @@ const PitchCard = ({ pitch, isActive, onBlogOpen }: PitchCardProps) => {
       })
       .catch(() => {});
 
-    if (user?.email) {
+    if (user) {
       apiClient
-        .get<any>(
-          `/api/public/projects/${pitch.projectId}/check-interest?email=${encodeURIComponent(user.email)}`
-        )
+        .get<any>(`/api/public/projects/${pitch.projectId}/check-interest`)
         .then((res) => {
           if (!isMounted || !res) return;
           if (res.alreadySubmitted || res.interested) setLikedLocal(true);
@@ -99,7 +97,7 @@ const PitchCard = ({ pitch, isActive, onBlogOpen }: PitchCardProps) => {
     return () => {
       isMounted = false;
     };
-  }, [pitch.projectId, pitch.isSparkSpotlight, pitch.interestCount, user?.email]);
+  }, [pitch.projectId, pitch.isSparkSpotlight, pitch.interestCount, user]);
 
   const publicUrl = pitch.isSparkSpotlight
     ? `${window.location.origin}/spark/${pitch.projectId}`
@@ -629,9 +627,9 @@ const BlogPanel = ({
 
   if (pitch.isSparkSpotlight) {
     return (
-      <div className="absolute inset-0 z-40 flex">
-        <div className="w-8 sm:w-12 flex-shrink-0 bg-slate-950/35 cursor-pointer" onClick={onClose} title="Back to pitch" />
-        <div className="flex-1 bg-white overflow-y-auto rounded-l-sm border-l border-[#85CED1] shadow-2xl flex flex-col">
+      <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/35">
+        <div className="hidden sm:block flex-1 cursor-pointer" onClick={onClose} title="Back to pitch" />
+        <div className="w-full sm:max-w-2xl bg-white h-full overflow-y-auto overflow-x-hidden sm:rounded-l-sm border-l border-[#85CED1] shadow-2xl flex flex-col">
           <div className="sticky top-0 bg-white/95 backdrop-blur z-10 flex items-center gap-3 px-4 py-3 border-b border-[#85CED1]/50">
             <button onClick={onClose} className="p-2 rounded-sm bg-[#85CED1]/20 hover:bg-[#85CED1]/40 text-[#0E7C86] transition-colors">
               <ArrowRight className="w-4 h-4 rotate-180" />
@@ -681,13 +679,13 @@ const BlogPanel = ({
   }
 
   return (
-    <div className="absolute inset-0 z-40 flex">
+    <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/35">
       <div
-        className="w-8 sm:w-12 flex-shrink-0 bg-slate-950/35 cursor-pointer"
+        className="hidden sm:block flex-1 cursor-pointer"
         onClick={onClose}
         title="Back to pitch"
       />
-      <div className="flex-1 bg-white overflow-y-auto rounded-l-sm border-l border-[#85CED1] shadow-2xl">
+      <div className="w-full sm:max-w-2xl bg-white h-full overflow-y-auto overflow-x-hidden sm:rounded-l-sm border-l border-[#85CED1] shadow-2xl">
         <div className="sticky top-0 bg-white/95 backdrop-blur z-10 flex items-center gap-3 px-4 py-3 border-b border-[#85CED1]/50">
           <button
             onClick={onClose}
@@ -901,15 +899,15 @@ const PitchFeed = () => {
             onBlogOpen={() => setActiveSpotlightPitch(currentPitch)}
           />
         )}
-
-        {/* Slide-over Spotlight detail panel */}
-        {activeSpotlightPitch && (
-          <BlogPanel
-            pitch={activeSpotlightPitch}
-            onClose={() => setActiveSpotlightPitch(null)}
-          />
-        )}
       </div>
+
+      {/* Responsive full-width / desktop wide slide-over Spotlight panel */}
+      {activeSpotlightPitch && (
+        <BlogPanel
+          pitch={activeSpotlightPitch}
+          onClose={() => setActiveSpotlightPitch(null)}
+        />
+      )}
 
       {/* Desktop Right-Side Reel Scroll Controls & Counter */}
       {!activeSpotlightPitch && (

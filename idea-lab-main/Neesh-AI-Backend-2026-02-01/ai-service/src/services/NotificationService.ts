@@ -424,7 +424,7 @@ export class NotificationService {
             ? `Your access request for ${projectTitle} was accepted`
             : `Update on your access request for ${projectTitle}`,
           html: accepted
-            ? `<h2>Access Granted!</h2><p>The founder accepted your request to access <strong>${projectTitle}</strong>.</p>`
+            ? `<h2>You were accepted!</h2><p>Your access request for <strong>${projectTitle}</strong> was accepted. Open Neesh to view the founder's message.</p>`
             : `<h2>Access Request Update</h2><p>The founder declined your access request for <strong>${projectTitle}</strong>.</p>`,
         };
       }

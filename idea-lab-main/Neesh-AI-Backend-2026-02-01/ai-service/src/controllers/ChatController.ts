@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { supabase } from '../config/supabase';
 import { GoogleGenerativeAI } from '@google/generative-ai';
+import { PublicVisibilityService } from '../services/PublicVisibilityService';
 import { decryptApiKey } from '../services/CryptoService';
 
 interface ChatRequest {
@@ -198,19 +199,19 @@ Please provide a helpful, accurate response based on the project context and con
 
             console.log('[ChatController] Public chat request for project:', projectId);
 
-            if (!query || query.trim().length === 0) {
-                return res.status(400).json({ error: 'Query is required' });
-            }
-
-            // Verify project exists (no user auth required for public endpoint)
+            // Verify project is publicly visible (published, not deleted, founder not banned) first
             const { data: project, error: projectError } = await supabase
                 .from('projects')
-                .select('id, title')
+                .select('id, title, owner_id, status, deleted')
                 .eq('id', projectId)
-                .single();
+                .maybeSingle();
 
-            if (projectError || !project) {
+            if (projectError || !project || !(await PublicVisibilityService.isProjectPubliclyVisible(project))) {
                 return res.status(404).json({ error: 'Project not found' });
+            }
+
+            if (!query || query.trim().length === 0) {
+                return res.status(400).json({ error: 'Query is required' });
             }
 
             // Use system Gemini API key for public chats

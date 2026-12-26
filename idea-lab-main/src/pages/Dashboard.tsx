@@ -76,14 +76,12 @@ import { BetaBadge } from "@/components/BetaBadge";
 import { generateShareableUrl } from "@/lib/slugify";
 import apiClient from "@/lib/api";
 import { useBlogs } from "@/hooks/useBlogs";
-import { ProjectTimer } from "@/components/project/ProjectTimer";
 
 // Status styles mapping
 const statusStyles = {
   draft: "status-draft",
   active: "status-active",
   published: "status-published",
-  locked: "bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30 font-bold",
   stage3_active: "bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-500/30 font-bold",
   closed: "bg-slate-800 text-slate-300 border border-slate-700 font-bold",
 };
@@ -585,14 +583,13 @@ const Dashboard = () => {
               const coverImage = getProjectCoverImage(project.id) || coverImages[project.id] || null;
 
               const isStage3 = project.status?.toUpperCase() === "STAGE3_ACTIVE";
-              const isTimerExpired = Boolean(project.timer_deadline && new Date(project.timer_deadline).getTime() <= Date.now());
               const isStage3Expired = Boolean(project.stage3_deadline && new Date(project.stage3_deadline).getTime() <= Date.now());
 
               let effectiveStatus = (project.status || "draft").toLowerCase();
-              if (project.status?.toUpperCase() === "CLOSED" || (isStage3 && isStage3Expired)) {
+              if (effectiveStatus === "locked") {
+                effectiveStatus = "draft";
+              } else if (project.status?.toUpperCase() === "CLOSED" || (isStage3 && isStage3Expired)) {
                 effectiveStatus = "closed";
-              } else if (project.status?.toUpperCase() === "LOCKED" || (!isStage3 && isTimerExpired)) {
-                effectiveStatus = "locked";
               }
 
               return (
@@ -624,15 +621,17 @@ const Dashboard = () => {
                         </div>
                       )}
 
-                      {/* Project Timer countdown badge on top-left */}
+                      {/* Publish state badge on top-left */}
                       <div className="absolute top-3 left-3 flex items-center gap-1.5 z-10">
-                        <ProjectTimer
-                          deadline={project.timer_deadline}
-                          stage3Deadline={project.stage3_deadline}
-                          createdAt={project.created_at}
-                          status={effectiveStatus.toUpperCase()}
-                          variant="compact"
-                        />
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider border backdrop-blur-sm ${
+                            effectiveStatus === "published"
+                              ? "bg-emerald-500/20 text-emerald-700 border-emerald-400/50"
+                              : "bg-amber-500/20 text-amber-800 border-amber-400/50"
+                          }`}
+                        >
+                          {effectiveStatus === "published" ? "Published" : "Draft"}
+                        </span>
                       </div>
 
                       {/* Audience Views badge on bottom-left of cover image */}
