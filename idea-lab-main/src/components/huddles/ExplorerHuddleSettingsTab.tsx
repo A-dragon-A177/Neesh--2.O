@@ -145,18 +145,9 @@ export const ExplorerHuddleSettingsTab: React.FC = () => {
     }
   }, []);
 
-  if (!isHuddlesEnabled()) return null;
+  const paidHuddlesOn = isPaidHuddlesEnabled();
 
-  if (!isPaidHuddlesEnabled()) {
-    return (
-      <div className="p-6 rounded-sm border border-slate-200 bg-slate-50 space-y-2 text-sm">
-        <h3 className="font-bold text-slate-900">Free Huddles Only</h3>
-        <p className="text-xs text-slate-600">
-          Paid Huddle pricing, PAN KYC, and payout settings are hidden while paid Huddles are turned off.
-        </p>
-      </div>
-    );
-  }
+  if (!isHuddlesEnabled()) return null;
 
   if (loading) {
     return (
@@ -201,13 +192,24 @@ export const ExplorerHuddleSettingsTab: React.FC = () => {
   const handleSaveToggles = async () => {
     setSavingSettings(true);
     try {
-      const updated = await updateExplorerHuddleSettings({
-        paidEnabled,
-        freeEnabled,
-        fixedPriceOnly,
-        upiId: upiId.trim() || null,
-        gstRegistered,
-      });
+      const updated = await updateExplorerHuddleSettings(
+        paidHuddlesOn
+          ? {
+              paidEnabled,
+              freeEnabled,
+              fixedPriceOnly,
+              upiId: upiId.trim() || null,
+              gstRegistered,
+            }
+          : {
+              // Preserve hidden paid values untouched while paid Huddles are off
+              paidEnabled,
+              freeEnabled,
+              fixedPriceOnly,
+              upiId: upiId.trim() || null,
+              gstRegistered,
+            }
+      );
       setPaidEnabled(updated.paidEnabled);
       setFreeEnabled(updated.freeEnabled);
       setFixedPriceOnly(updated.fixedPriceOnly);
@@ -359,22 +361,24 @@ export const ExplorerHuddleSettingsTab: React.FC = () => {
       {/* Toggles, UPI & GST */}
       <div className="bg-card border border-border/30 rounded-lg p-6 shadow-sm space-y-4">
         <h3 className="text-sm font-semibold uppercase tracking-wider text-foreground">
-          {HUDDLE_COPY.huddles} Mode & Payouts
+          {paidHuddlesOn ? `${HUDDLE_COPY.huddles} Mode & Payouts` : `${HUDDLE_COPY.huddles} Mode`}
         </h3>
 
         <div className="grid sm:grid-cols-2 gap-3 text-sm">
-          <label className="flex items-center justify-between p-3 rounded border border-border/50">
-            <div>
-              <div className="font-semibold">{HUDDLE_COPY.paidHuddles}</div>
-              <div className="text-xs text-muted-foreground">Requires PAN + UPI + at least 1 price</div>
-            </div>
-            <input
-              type="checkbox"
-              checked={paidEnabled}
-              onChange={(e) => setPaidEnabled(e.target.checked)}
-              className="h-4 w-4 accent-[#0E7C86]"
-            />
-          </label>
+          {paidHuddlesOn && (
+            <label className="flex items-center justify-between p-3 rounded border border-border/50">
+              <div>
+                <div className="font-semibold">{HUDDLE_COPY.paidHuddles}</div>
+                <div className="text-xs text-muted-foreground">Requires PAN + UPI + at least 1 price</div>
+              </div>
+              <input
+                type="checkbox"
+                checked={paidEnabled}
+                onChange={(e) => setPaidEnabled(e.target.checked)}
+                className="h-4 w-4 accent-[#0E7C86]"
+              />
+            </label>
+          )}
 
           <label className="flex items-center justify-between p-3 rounded border border-border/50">
             <div>
@@ -389,43 +393,49 @@ export const ExplorerHuddleSettingsTab: React.FC = () => {
             />
           </label>
 
-          <label className="flex items-center justify-between p-3 rounded border border-border/50">
-            <div>
-              <div className="font-semibold">{HUDDLE_COPY.fixedPriceOnly}</div>
-              <div className="text-xs text-muted-foreground">Disable bargaining & custom offers</div>
-            </div>
-            <input
-              type="checkbox"
-              checked={fixedPriceOnly}
-              onChange={(e) => setFixedPriceOnly(e.target.checked)}
-              className="h-4 w-4 accent-[#0E7C86]"
-            />
-          </label>
+          {paidHuddlesOn && (
+            <>
+              <label className="flex items-center justify-between p-3 rounded border border-border/50">
+                <div>
+                  <div className="font-semibold">{HUDDLE_COPY.fixedPriceOnly}</div>
+                  <div className="text-xs text-muted-foreground">Disable bargaining & custom offers</div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={fixedPriceOnly}
+                  onChange={(e) => setFixedPriceOnly(e.target.checked)}
+                  className="h-4 w-4 accent-[#0E7C86]"
+                />
+              </label>
 
-          <label className="flex items-center justify-between p-3 rounded border border-border/50">
-            <div>
-              <div className="font-semibold">GST Registered</div>
-              <div className="text-xs text-muted-foreground">Applies 0.5% TCS when registered</div>
-            </div>
-            <input
-              type="checkbox"
-              checked={gstRegistered}
-              onChange={(e) => setGstRegistered(e.target.checked)}
-              className="h-4 w-4 accent-[#0E7C86]"
-            />
-          </label>
+              <label className="flex items-center justify-between p-3 rounded border border-border/50">
+                <div>
+                  <div className="font-semibold">GST Registered</div>
+                  <div className="text-xs text-muted-foreground">Applies 0.5% TCS when registered</div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={gstRegistered}
+                  onChange={(e) => setGstRegistered(e.target.checked)}
+                  className="h-4 w-4 accent-[#0E7C86]"
+                />
+              </label>
+            </>
+          )}
         </div>
 
-        <div className="max-w-sm space-y-1.5">
-          <label className="text-xs font-medium text-muted-foreground">UPI ID for Payouts</label>
-          <input
-            type="text"
-            value={upiId}
-            onChange={(e) => setUpiId(e.target.value)}
-            placeholder="name@okhdfcbank"
-            className="w-full px-3 py-2 text-sm rounded border border-border bg-background"
-          />
-        </div>
+        {paidHuddlesOn && (
+          <div className="max-w-sm space-y-1.5">
+            <label className="text-xs font-medium text-muted-foreground">UPI ID for Payouts</label>
+            <input
+              type="text"
+              value={upiId}
+              onChange={(e) => setUpiId(e.target.value)}
+              placeholder="name@okhdfcbank"
+              className="w-full px-3 py-2 text-sm rounded border border-border bg-background"
+            />
+          </div>
+        )}
 
         <button
           type="button"
@@ -437,7 +447,8 @@ export const ExplorerHuddleSettingsTab: React.FC = () => {
         </button>
       </div>
 
-      {/* PAN KYC (masked) */}
+      {/* PAN KYC (masked) — hidden when paid Huddles are off */}
+      {paidHuddlesOn && (
       <form
         onSubmit={handleSubmitPan}
         className="bg-card border border-border/30 rounded-lg p-6 shadow-sm space-y-3"
@@ -501,8 +512,10 @@ export const ExplorerHuddleSettingsTab: React.FC = () => {
           </button>
         </div>
       </form>
+      )}
 
-      {/* Price Table */}
+      {/* Price Table — hidden when paid Huddles are off */}
+      {paidHuddlesOn && (
       <div className="bg-card border border-border/30 rounded-lg p-6 shadow-sm space-y-4">
         <div>
           <h3 className="text-sm font-semibold uppercase tracking-wider text-foreground">
@@ -587,6 +600,7 @@ export const ExplorerHuddleSettingsTab: React.FC = () => {
           {savingPrices ? 'Saving Prices...' : 'Save Prices'}
         </button>
       </div>
+      )}
 
       {/* Role Verification */}
       <div className="bg-card border border-border/30 rounded-lg p-6 shadow-sm space-y-3">
