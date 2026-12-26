@@ -1317,5 +1317,156 @@ export class AudienceController {
             return res.status(500).json({ error: 'Failed to record pitch view' });
         }
     }
+
+    /**
+     * J13: GET /api/projects/:projectId/visitor-questions
+     * Founder lists unanswered & answered visitor questions from the Spotlight chatbot.
+     */
+    async listVisitorQuestions(req: Request, res: Response) {
+        try {
+            const { projectId } = req.params;
+            const authUser = await resolveAuthenticatedUser(req);
+            if (!authUser) {
+                return res.status(401).json({ error: 'Authentication required' });
+            }
+
+            const { data: project } = await supabase
+                .from('projects')
+                .select('id, owner_id')
+                .eq('id', projectId)
+                .maybeSingle();
+
+            if (!project || project.owner_id !== authUser.id) {
+                return res.status(403).json({ error: 'Only the Spotlight owner can view visitor questions' });
+            }
+
+            const { data, error } = await supabase
+                .from('spotlight_visitor_questions')
+                .select('*')
+                .eq('project_id', projectId)
+                .order('created_at', { ascending: false })
+                .limit(100);
+
+            if (error) {
+                return res.status(500).json({ error: 'Failed to load visitor questions' });
+            }
+
+            return res.json({ questions: data || [] });
+        } catch (error) {
+            console.error('[AudienceController] listVisitorQuestions error:', error);
+            return res.status(500).json({ error: 'Failed to load visitor questions' });
+        }
+    }
+
+    /**
+     * J13: POST /api/projects/:projectId/visitor-questions/:questionId/reply
+     * Founder replies to a visitor question and optionally adds the Q&A to the Knowledge Base.
+     */
+    async replyVisitorQuestion(req: Request, res: Response) {
+        try {
+            const { projectId, questionId } = req.params;
+            const authUser = await resolveAuthenticatedUser(req);
+            if (!authUser) {
+                return res.status(401).json({ error: 'Authentication required' });
+            }
+
+            const { data: project } = await supabase
+                .from('projects')
+                .select('id, owner_id, title')
+                .eq('id', projectId)
+                .maybeSingle();
+
+            if (!project || project.owner_id !== authUser.id) {
+                return res.status(403).json({ error: 'Only the Spotlight owner can reply to visitor questions' });
+            }
+
+            const answer = String(req.body?.answer || '').trim();
+            const addToKb = req.body?.addToKb === true;
+            if (answer.length < 2 || answer.length > 2000) {
+                return res.status(400).json({ error: 'Answer must be between 2 and 2000 characters' });
+            }
+
+            const { data: qRow } = await supabase
+                .from('spotlight_visitor_questions')
+                .select('*')
+                .eq('id', questionId)
+                .eq('project_id', projectId)
+                .maybeSingle();
+
+            if (!qRow) {
+                return res.status(404).json({ error: 'Visitor question not found' });
+            }
+
+            let addedDocumentId: string | null = null;
+            if (addToKb) {
+                const docId = randomUUID();
+                const qaContent = `Q: ${qRow.question}\nA: ${answer}`;
+                const { data: docRow, error: docErr } = await supabase
+                    .from('documents')
+                    .insert({
+                        id: docId,
+                        project_id: projectId,
+                        document_group_id: randomUUID(),
+                        uploaded_by: authUser.id,
+                        original_filename: `FAQ - ${String(qRow.question || 'Question').slice(0, 48)}.txt`,
+                        storage_path: `inline/${projectId}/${docId}.txt`,
+                        content: qaContent,
+                        mime_type: 'text/plain',
+                        version: 1,
+                        is_active: true,
+                        source_type: 'TEXT',
+                        index_status: 'READY',
+                    })
+                    .select('id')
+                    .single();
+                if (!docErr && docRow?.id) {
+                    addedDocumentId = docRow.id;
+                } else {
+                    console.warn('[AudienceController] addToKb document insert failed:', docErr?.message);
+                }
+            }
+
+            const nowIso = new Date().toISOString();
+            const { data: updated, error: updErr } = await supabase
+                .from('spotlight_visitor_questions')
+                .update({
+                    answer,
+                    answered_at: nowIso,
+                    answered_by: authUser.id,
+                    status: 'ANSWERED',
+                    added_to_kb: Boolean(addedDocumentId),
+                    added_document_id: addedDocumentId,
+                })
+                .eq('id', questionId)
+                .select('*')
+                .single();
+
+            if (updErr || !updated) {
+                return res.status(500).json({ error: 'Failed to save reply' });
+            }
+
+            if (qRow.visitor_user_id) {
+                await InAppNotificationService.notify({
+                    userId: qRow.visitor_user_id,
+                    senderUserId: authUser.id,
+                    kind: 'SPOTLIGHT_QUESTION_ANSWERED',
+                    title: `${project.title || 'Founder'} answered your question`,
+                    body: answer.slice(0, 140),
+                    link: `/p/${projectId}`,
+                    dedupKey: `spotlight_q_ans_${questionId}`,
+                });
+            }
+
+            return res.json({
+                success: true,
+                question: updated,
+                addedToKb: Boolean(addedDocumentId),
+                addedDocumentId,
+            });
+        } catch (error) {
+            console.error('[AudienceController] replyVisitorQuestion error:', error);
+            return res.status(500).json({ error: 'Failed to save reply' });
+        }
+    }
 }
 

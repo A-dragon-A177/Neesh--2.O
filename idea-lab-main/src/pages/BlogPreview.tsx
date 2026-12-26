@@ -129,8 +129,18 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
     if (user) {
       setShowSignInGate(false);
       setInlineError(null);
+      if (id) {
+        apiClient
+          .get<{ followedProjectIds?: string[]; savedSpotlights?: string[] }>('/api/me/connections')
+          .then((conn) => {
+            if (!conn) return;
+            setFollowingStartup(Boolean(conn.followedProjectIds?.includes(id)));
+            setSavedSpotlight(Boolean(conn.savedSpotlights?.includes(id)));
+          })
+          .catch(() => {});
+      }
     }
-  }, [user]);
+  }, [user, id]);
 
   const handleInlinePasswordSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -165,7 +175,7 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
       const currentUrl = window.location.href.split('#')[0];
       try {
         sessionStorage.setItem('post_login_redirect', currentUrl);
-      } catch {}
+      } catch { }
       if (provider === 'google') {
         await signInWithGoogle(currentUrl);
       } else {
@@ -523,7 +533,7 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
           otherText: isOther ? otherInterestText.trim() : "",
           submittedAt: new Date().toISOString()
         }));
-      } catch (e) {}
+      } catch (e) { }
 
       const isUpdate = Boolean(res?.alreadySubmitted || wasAlreadySubmitted);
       setIsUpdateSubmission(isUpdate);
@@ -532,8 +542,8 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
       fetchNeeshCount();
       toast({
         title: isUpdate ? "Interest Updated! ✅" : "Interest Submitted! 🎉",
-        description: isUpdate 
-          ? "Your interest tag selection has been updated." 
+        description: isUpdate
+          ? "Your interest tag selection has been updated."
           : "Thank you for supporting this startup! The founder will see your interest in their dashboard.",
       });
     } catch (err) {
@@ -556,8 +566,8 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
 
   // Generate a stable session ID once per page load for grouping anonymous chat questions
   const sessionIdRef = useRef<string>(
-    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function" 
-      ? crypto.randomUUID() 
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
       : Math.random().toString(36).substring(2, 15)
   );
 
@@ -678,7 +688,7 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
 
       try {
         localStorage.setItem(`neesh_feedback_${id}_${email.toLowerCase()}`, JSON.stringify(feedbackValues));
-      } catch (e) {}
+      } catch (e) { }
 
       const wasAlreadySubmitted = hasSubmittedFeedback || Boolean(res?.alreadySubmitted);
       setHasSubmittedFeedback(true);
@@ -727,7 +737,7 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
       : id;
 
     // Automatic Spotlight & Pitch View Tracking (backend only, once per session)
-    apiClient.post(`/api/public/projects/${resolvedId}/record-pitch-view`, {}, { skipAuth: true }).catch(() => {});
+    apiClient.post(`/api/public/projects/${resolvedId}/record-pitch-view`, {}, { skipAuth: true }).catch(() => { });
   }, [id]);
 
   // Fetch blog data from the database — only depends on `id`, NOT `coverImage`
@@ -743,7 +753,7 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
           ? await getPublicBlog(id).catch(() => null)
           : ((typeof getBlog === "function" ? await getBlog(id).catch(() => null) : null) || await getPublicBlog(id).catch(() => null));
 
-        const project = publicId 
+        const project = publicId
           ? await apiClient.get<any>(`/api/public/projects/id/${id}`, { skipAuth: true }).catch(() => null)
           : await getProject(id).catch(() => null);
         const projectIndustry: string | null = project?.industry ?? null;
@@ -989,7 +999,7 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
     };
 
     loadBlogData();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
   // Fetch branding info for the blog
@@ -1067,10 +1077,10 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
   // Scroll chat to bottom when new messages arrive, but only if user is near bottom
   useEffect(() => {
     if (!chatContainerRef.current) return;
-    
+
     const container = chatContainerRef.current;
     const isAtBottom = container.scrollHeight - container.scrollTop <= container.clientHeight + 150;
-    
+
     if (isAtBottom) {
       // Use scrollTo on the container instead of scrollIntoView on the element
       // to avoid jumping the whole page viewport
@@ -1436,11 +1446,10 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
                             await apiClient.post(`/api/projects/${id}/follow`, {});
                             setFollowingStartup(true);
                           }
-                        } catch {}
+                        } catch { }
                       }}
-                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-xs font-semibold transition-colors ${
-                        followingStartup ? 'bg-[#85CED1]/25 border-[#0E7C86] text-[#0E7C86]' : 'bg-muted/40 border-border/50'
-                      }`}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-xs font-semibold transition-colors ${followingStartup ? 'bg-[#85CED1]/25 border-[#0E7C86] text-[#0E7C86]' : 'bg-muted/40 border-border/50'
+                        }`}
                     >
                       <Heart className={`w-3 h-3 ${followingStartup ? 'fill-[#0E7C86]' : ''}`} />
                       <span className="hidden sm:inline">{followingStartup ? 'Following' : 'Follow'}</span>
@@ -1457,11 +1466,10 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
                             await apiClient.post('/api/bookmarks', { targetType: 'SPOTLIGHT', targetId: id });
                             setSavedSpotlight(true);
                           }
-                        } catch {}
+                        } catch { }
                       }}
-                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-xs font-semibold transition-colors ${
-                        savedSpotlight ? 'bg-[#85CED1]/25 border-[#0E7C86] text-[#0E7C86]' : 'bg-muted/40 border-border/50'
-                      }`}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-xs font-semibold transition-colors ${savedSpotlight ? 'bg-[#85CED1]/25 border-[#0E7C86] text-[#0E7C86]' : 'bg-muted/40 border-border/50'
+                        }`}
                     >
                       <Bookmark className={`w-3 h-3 ${savedSpotlight ? 'fill-[#0E7C86]' : ''}`} />
                       <span className="hidden sm:inline">{savedSpotlight ? 'Saved' : 'Save'}</span>
@@ -1546,8 +1554,8 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
                       try {
                         el.playbackRate = 1.0;
                         el.defaultPlaybackRate = 1.0;
-                      } catch {}
-                      if (pitchPlaying) el.play().catch(() => {});
+                      } catch { }
+                      if (pitchPlaying) el.play().catch(() => { });
                       else el.pause();
                     }
                   }}
@@ -1556,9 +1564,8 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
 
                 {/* Centre play/pause icon: appears on tap and disappears after 2 seconds */}
                 <div
-                  className={`absolute inset-0 flex items-center justify-center z-20 pointer-events-none transition-all duration-300 ${
-                    pitchCenterIconVisible ? "opacity-100 scale-100" : "opacity-0 scale-90"
-                  }`}
+                  className={`absolute inset-0 flex items-center justify-center z-20 pointer-events-none transition-all duration-300 ${pitchCenterIconVisible ? "opacity-100 scale-100" : "opacity-0 scale-90"
+                    }`}
                 >
                   <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-white/95 text-cyan-600 backdrop-blur-md flex items-center justify-center border-2 border-cyan-400/80 shadow-[0_0_25px_rgba(9,218,237,0.4)]">
                     {pitchPlaying
@@ -1719,752 +1726,743 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
                 }}
               >
                 <div className="max-w-5xl mx-auto">
-                <h1 className="font-display text-2xl sm:text-4xl md:text-6xl font-bold text-foreground leading-tight drop-shadow-lg">
-                  {blogData.title || "Untitled Blog"}
-                </h1>
+                  <h1 className="font-display text-2xl sm:text-4xl md:text-6xl font-bold text-foreground leading-tight drop-shadow-lg">
+                    {blogData.title || "Untitled Blog"}
+                  </h1>
+                </div>
+              </div>
+
+              {/* Scroll indicator */}
+              <div
+                className="absolute bottom-4 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1 text-muted-foreground"
+                style={{ opacity: Math.max(0, 1 - scrollY / 200) }}
+              >
+                <span className="text-[10px] uppercase tracking-widest">Scroll</span>
+                <div className="w-px h-5 bg-gradient-to-b from-muted-foreground/50 to-transparent animate-pulse" />
               </div>
             </div>
 
-            {/* Scroll indicator */}
-            <div
-              className="absolute bottom-4 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1 text-muted-foreground"
-              style={{ opacity: Math.max(0, 1 - scrollY / 200) }}
-            >
-              <span className="text-[10px] uppercase tracking-widest">Scroll</span>
-              <div className="w-px h-5 bg-gradient-to-b from-muted-foreground/50 to-transparent animate-pulse" />
-            </div>
-          </div>
+            {/* Blog Content */}
+            <main ref={contentRef} className="relative bg-background">
+              <div className="max-w-5xl mx-auto px-6 py-16">
+                {/* Sections with glassmorphism and animations */}
+                <div className="space-y-4">
+                  {blogData.sections.map((section, index) => (
+                    <section
+                      key={section.id}
+                      ref={(el) => {
+                        if (el) sectionRefs.current.set(section.id, el);
+                      }}
+                      data-section-id={section.id}
+                      className="relative transition-all duration-700 opacity-100 translate-y-0"
+                      style={{ transitionDelay: `${index * 100}ms` }}
+                    >
+                      {/* Clean card styling - no glassmorphism per design system */}
+                      <div className="relative bg-card border border-border p-8 shadow-sm overflow-hidden">
+                        {/* Accent line */}
+                        <div className="absolute left-0 top-0 bottom-0 w-1 bg-primary" />
 
-          {/* Blog Content */}
-          <main ref={contentRef} className="relative bg-background">
-            <div className="max-w-5xl mx-auto px-6 py-16">
-              {/* Sections with glassmorphism and animations */}
-              <div className="space-y-4">
-                {blogData.sections.map((section, index) => (
-                  <section
-                    key={section.id}
-                    ref={(el) => {
-                      if (el) sectionRefs.current.set(section.id, el);
-                    }}
-                    data-section-id={section.id}
-                    className="relative transition-all duration-700 opacity-100 translate-y-0"
-                    style={{ transitionDelay: `${index * 100}ms` }}
-                  >
-                    {/* Clean card styling - no glassmorphism per design system */}
-                    <div className="relative bg-card border border-border p-8 shadow-sm overflow-hidden">
-                      {/* Accent line */}
-                      <div className="absolute left-0 top-0 bottom-0 w-1 bg-primary" />
-
-                      {section.type === "feedback" ? (
-                        // Render Feedback Form
-                        <div className="pl-2 sm:pl-4 space-y-6">
-                          <div>
-                            <h2 className="text-2xl md:text-3xl font-semibold text-foreground mb-2">
-                              {section.feedbackTitle || section.title}
-                            </h2>
-                            {section.feedbackDescription && (
-                              <p className="text-muted-foreground">{section.feedbackDescription}</p>
-                            )}
-                          </div>
-                          {hasSubmittedFeedback && (
-                            <div className="p-3 rounded-xl bg-primary/10 border border-primary/30 text-primary text-xs font-semibold text-center">
-                              ✨ You have already submitted feedback for this project. You can review and update your answers below.
+                        {section.type === "feedback" ? (
+                          // Render Feedback Form
+                          <div className="pl-2 sm:pl-4 space-y-6">
+                            <div>
+                              <h2 className="text-2xl md:text-3xl font-semibold text-foreground mb-2">
+                                {section.feedbackTitle || section.title}
+                              </h2>
+                              {section.feedbackDescription && (
+                                <p className="text-muted-foreground">{section.feedbackDescription}</p>
+                              )}
                             </div>
-                          )}
-                          <div className="space-y-6">
-                            {/* If feedbackFields does NOT already include Name/Email/Role, show identity fields */}
-                            {(!section.feedbackFields || section.feedbackFields.length === 0 || !section.feedbackFields.some(f => (f.label || "").toLowerCase().includes("name"))) && (
-                              <div className="space-y-2">
-                                <label className="block text-foreground font-medium text-sm md:text-base">
-                                  Name <span className="text-destructive ml-1">*</span>
-                                </label>
-                                <Input
-                                  placeholder="Your name"
-                                  className="w-full bg-background"
-                                  value={feedbackValues['__name__'] || ''}
-                                  onChange={(e) => updateFeedbackValue('__name__', e.target.value)}
-                                />
+                            {hasSubmittedFeedback && (
+                              <div className="p-3 rounded-xl bg-primary/10 border border-primary/30 text-primary text-xs font-semibold text-center">
+                                ✨ You have already submitted feedback for this project. You can review and update your answers below.
                               </div>
                             )}
-
-                            {(!section.feedbackFields || section.feedbackFields.length === 0 || !section.feedbackFields.some(f => (f.label || "").toLowerCase().includes("email"))) && (
-                              <div className="space-y-2">
-                                <label className="block text-foreground font-medium text-sm md:text-base">
-                                  Email <span className="text-destructive ml-1">*</span>
-                                </label>
-                                <Input
-                                  type="email"
-                                  placeholder="your@email.com"
-                                  className="w-full bg-background"
-                                  value={feedbackValues['__email__'] || ''}
-                                  onChange={(e) => updateFeedbackValue('__email__', e.target.value)}
-                                />
-                              </div>
-                            )}
-
-                            {(!section.feedbackFields || section.feedbackFields.length === 0 || !section.feedbackFields.some(f => (f.label || "").toLowerCase().includes("occupation") || (f.label || "").toLowerCase().includes("role"))) && (
-                              <div className="space-y-2">
-                                <label className="block text-foreground font-medium text-sm md:text-base">
-                                  Occupation / Role
-                                </label>
-                                <Input
-                                  placeholder="e.g., Software Engineer, Investor, Marketer"
-                                  className="w-full bg-background"
-                                  value={feedbackValues['__occupation__'] || ''}
-                                  onChange={(e) => updateFeedbackValue('__occupation__', e.target.value)}
-                                />
-                              </div>
-                            )}
-
-                            {/* Dynamic custom feedback fields - Full Interactive UI */}
-                            {(section.feedbackFields || []).map((field) => {
-                              const rawType = (field.type || "short_text").toLowerCase();
-                              const label = (field.label || "").toLowerCase();
-                              const val = feedbackValues[field.id] !== undefined ? feedbackValues[field.id] : "";
-
-                              return (
-                                <div key={field.id} className="space-y-2.5">
-                                  <label className="block text-foreground font-semibold text-sm md:text-base">
-                                    {field.label}
-                                    {field.required && <span className="text-destructive ml-1">*</span>}
+                            <div className="space-y-6">
+                              {/* If feedbackFields does NOT already include Name/Email/Role, show identity fields */}
+                              {(!section.feedbackFields || section.feedbackFields.length === 0 || !section.feedbackFields.some(f => (f.label || "").toLowerCase().includes("name"))) && (
+                                <div className="space-y-2">
+                                  <label className="block text-foreground font-medium text-sm md:text-base">
+                                    Name <span className="text-destructive ml-1">*</span>
                                   </label>
+                                  <Input
+                                    placeholder="Your name"
+                                    className="w-full bg-background"
+                                    value={feedbackValues['__name__'] || ''}
+                                    onChange={(e) => updateFeedbackValue('__name__', e.target.value)}
+                                  />
+                                </div>
+                              )}
 
-                                  {/* 1. Star Rating */}
-                                  {(rawType === "rating" || rawType === "star_rating" || label.includes("rate") || label.includes("experience")) ? (
-                                    <div className="space-y-2 py-1">
-                                      <div className="flex items-center gap-2 flex-wrap">
-                                        {[1, 2, 3, 4, 5].map((star) => {
-                                          const num = Number(val) || 0;
-                                          return (
-                                            <button
-                                              key={star}
-                                              type="button"
-                                              onClick={() => updateFeedbackValue(field.id, String(star))}
-                                              className="group p-1.5 rounded-xl hover:scale-125 transition-all cursor-pointer focus:outline-none"
-                                              title={`${star} Star${star > 1 ? "s" : ""}`}
-                                            >
-                                              <Star
-                                                className={`w-8 h-8 sm:w-9 sm:h-9 transition-colors ${
-                                                  num >= star
+                              {(!section.feedbackFields || section.feedbackFields.length === 0 || !section.feedbackFields.some(f => (f.label || "").toLowerCase().includes("email"))) && (
+                                <div className="space-y-2">
+                                  <label className="block text-foreground font-medium text-sm md:text-base">
+                                    Email <span className="text-destructive ml-1">*</span>
+                                  </label>
+                                  <Input
+                                    type="email"
+                                    placeholder="your@email.com"
+                                    className="w-full bg-background"
+                                    value={feedbackValues['__email__'] || ''}
+                                    onChange={(e) => updateFeedbackValue('__email__', e.target.value)}
+                                  />
+                                </div>
+                              )}
+
+                              {(!section.feedbackFields || section.feedbackFields.length === 0 || !section.feedbackFields.some(f => (f.label || "").toLowerCase().includes("occupation") || (f.label || "").toLowerCase().includes("role"))) && (
+                                <div className="space-y-2">
+                                  <label className="block text-foreground font-medium text-sm md:text-base">
+                                    Occupation / Role
+                                  </label>
+                                  <Input
+                                    placeholder="e.g., Software Engineer, Investor, Marketer"
+                                    className="w-full bg-background"
+                                    value={feedbackValues['__occupation__'] || ''}
+                                    onChange={(e) => updateFeedbackValue('__occupation__', e.target.value)}
+                                  />
+                                </div>
+                              )}
+
+                              {/* Dynamic custom feedback fields - Full Interactive UI */}
+                              {(section.feedbackFields || []).map((field) => {
+                                const rawType = (field.type || "short_text").toLowerCase();
+                                const label = (field.label || "").toLowerCase();
+                                const val = feedbackValues[field.id] !== undefined ? feedbackValues[field.id] : "";
+
+                                return (
+                                  <div key={field.id} className="space-y-2.5">
+                                    <label className="block text-foreground font-semibold text-sm md:text-base">
+                                      {field.label}
+                                      {field.required && <span className="text-destructive ml-1">*</span>}
+                                    </label>
+
+                                    {/* 1. Star Rating */}
+                                    {(rawType === "rating" || rawType === "star_rating" || label.includes("rate") || label.includes("experience")) ? (
+                                      <div className="space-y-2 py-1">
+                                        <div className="flex items-center gap-2 flex-wrap">
+                                          {[1, 2, 3, 4, 5].map((star) => {
+                                            const num = Number(val) || 0;
+                                            return (
+                                              <button
+                                                key={star}
+                                                type="button"
+                                                onClick={() => updateFeedbackValue(field.id, String(star))}
+                                                className="group p-1.5 rounded-xl hover:scale-125 transition-all cursor-pointer focus:outline-none"
+                                                title={`${star} Star${star > 1 ? "s" : ""}`}
+                                              >
+                                                <Star
+                                                  className={`w-8 h-8 sm:w-9 sm:h-9 transition-colors ${num >= star
                                                     ? "text-amber-400 fill-amber-400 drop-shadow-[0_0_12px_rgba(245,158,11,0.6)]"
                                                     : "text-muted-foreground/30 hover:text-amber-300"
+                                                    }`}
+                                                />
+                                              </button>
+                                            );
+                                          })}
+                                          {Number(val) > 0 && (
+                                            <span className="text-sm font-bold text-amber-500 ml-2 px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/20">
+                                              {Number(val) === 5 ? "⭐⭐⭐⭐⭐ Excellent! (5/5)" :
+                                                Number(val) === 4 ? "⭐⭐⭐⭐ Very Good (4/5)" :
+                                                  Number(val) === 3 ? "⭐⭐⭐ Good (3/5)" :
+                                                    Number(val) === 2 ? "⭐⭐ Fair (2/5)" : "⭐ Poor (1/5)"}
+                                            </span>
+                                          )}
+                                        </div>
+                                      </div>
+                                    ) : (rawType === "linear_scale" || rawType === "scale") ? (
+                                      /* 2. Linear Scale */
+                                      <div className="space-y-2 py-1">
+                                        <div className="flex justify-between text-xs text-muted-foreground font-medium px-0.5">
+                                          <span>{field.scaleMinLabel || `1 (Lowest)`}</span>
+                                          <span>{field.scaleMaxLabel || `5 (Highest)`}</span>
+                                        </div>
+                                        <div className="flex items-center gap-2 justify-between flex-wrap">
+                                          {Array.from(
+                                            { length: (field.scaleMax || 5) - (field.scaleMin || 1) + 1 },
+                                            (_, i) => (field.scaleMin || 1) + i
+                                          ).map((itemVal) => (
+                                            <button
+                                              key={itemVal}
+                                              type="button"
+                                              onClick={() => updateFeedbackValue(field.id, String(itemVal))}
+                                              className={`min-w-[44px] h-11 px-3.5 rounded-xl font-bold transition-all border cursor-pointer ${val === String(itemVal)
+                                                ? "bg-primary text-primary-foreground border-primary scale-105 shadow-md"
+                                                : "bg-muted/40 hover:bg-muted border-border text-foreground"
                                                 }`}
-                                              />
+                                            >
+                                              {itemVal}
+                                            </button>
+                                          ))}
+                                        </div>
+                                      </div>
+                                    ) : (rawType === "long_text" || rawType === "textarea" || label.includes("comment") || label.includes("thought") || label.includes("feedback")) ? (
+                                      /* 3. Textarea / Comments */
+                                      <Textarea
+                                        placeholder={field.placeholder || "Share your thoughts and feedback..."}
+                                        rows={4}
+                                        value={val}
+                                        onChange={(e) => updateFeedbackValue(field.id, e.target.value)}
+                                        className="w-full bg-background"
+                                      />
+                                    ) : (rawType === "multiple_choice" || rawType === "radio") ? (
+                                      /* 4. Multiple Choice / Radio Cards */
+                                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                                        {(field.options || ["Option 1", "Option 2", "Option 3"]).map((opt, idx) => {
+                                          const isSelected = val === opt;
+                                          return (
+                                            <button
+                                              key={idx}
+                                              type="button"
+                                              onClick={() => updateFeedbackValue(field.id, opt)}
+                                              className={`flex items-center gap-3 p-3.5 rounded-xl border text-left text-sm font-medium transition-all cursor-pointer ${isSelected
+                                                ? "border-primary bg-primary/10 text-foreground font-semibold shadow-sm ring-1 ring-primary/40"
+                                                : "border-border/60 bg-background hover:bg-muted/40 text-foreground"
+                                                }`}
+                                            >
+                                              <div className={`w-4 h-4 rounded-full border flex items-center justify-center ${isSelected ? "border-primary bg-primary" : "border-muted-foreground/40"}`}>
+                                                {isSelected && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
+                                              </div>
+                                              <span>{opt}</span>
                                             </button>
                                           );
                                         })}
-                                        {Number(val) > 0 && (
-                                          <span className="text-sm font-bold text-amber-500 ml-2 px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/20">
-                                            {Number(val) === 5 ? "⭐⭐⭐⭐⭐ Excellent! (5/5)" :
-                                             Number(val) === 4 ? "⭐⭐⭐⭐ Very Good (4/5)" :
-                                             Number(val) === 3 ? "⭐⭐⭐ Good (3/5)" :
-                                             Number(val) === 2 ? "⭐⭐ Fair (2/5)" : "⭐ Poor (1/5)"}
-                                          </span>
-                                        )}
                                       </div>
-                                    </div>
-                                  ) : (rawType === "linear_scale" || rawType === "scale") ? (
-                                    /* 2. Linear Scale */
-                                    <div className="space-y-2 py-1">
-                                      <div className="flex justify-between text-xs text-muted-foreground font-medium px-0.5">
-                                        <span>{field.scaleMinLabel || `1 (Lowest)`}</span>
-                                        <span>{field.scaleMaxLabel || `5 (Highest)`}</span>
-                                      </div>
-                                      <div className="flex items-center gap-2 justify-between flex-wrap">
-                                        {Array.from(
-                                          { length: (field.scaleMax || 5) - (field.scaleMin || 1) + 1 },
-                                          (_, i) => (field.scaleMin || 1) + i
-                                        ).map((itemVal) => (
-                                          <button
-                                            key={itemVal}
-                                            type="button"
-                                            onClick={() => updateFeedbackValue(field.id, String(itemVal))}
-                                            className={`min-w-[44px] h-11 px-3.5 rounded-xl font-bold transition-all border cursor-pointer ${
-                                              val === String(itemVal)
-                                                ? "bg-primary text-primary-foreground border-primary scale-105 shadow-md"
-                                                : "bg-muted/40 hover:bg-muted border-border text-foreground"
-                                            }`}
-                                          >
-                                            {itemVal}
-                                          </button>
-                                        ))}
-                                      </div>
-                                    </div>
-                                  ) : (rawType === "long_text" || rawType === "textarea" || label.includes("comment") || label.includes("thought") || label.includes("feedback")) ? (
-                                    /* 3. Textarea / Comments */
-                                    <Textarea
-                                      placeholder={field.placeholder || "Share your thoughts and feedback..."}
-                                      rows={4}
-                                      value={val}
-                                      onChange={(e) => updateFeedbackValue(field.id, e.target.value)}
-                                      className="w-full bg-background"
-                                    />
-                                  ) : (rawType === "multiple_choice" || rawType === "radio") ? (
-                                    /* 4. Multiple Choice / Radio Cards */
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-                                      {(field.options || ["Option 1", "Option 2", "Option 3"]).map((opt, idx) => {
-                                        const isSelected = val === opt;
-                                        return (
-                                          <button
-                                            key={idx}
-                                            type="button"
-                                            onClick={() => updateFeedbackValue(field.id, opt)}
-                                            className={`flex items-center gap-3 p-3.5 rounded-xl border text-left text-sm font-medium transition-all cursor-pointer ${
-                                              isSelected
+                                    ) : (rawType === "checkboxes") ? (
+                                      /* 5. Checkbox List */
+                                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                                        {(field.options || ["Option 1", "Option 2", "Option 3"]).map((opt, idx) => {
+                                          const selectedArr = Array.isArray(val) ? val : val ? [val] : [];
+                                          const isChecked = selectedArr.includes(opt);
+                                          return (
+                                            <button
+                                              key={idx}
+                                              type="button"
+                                              onClick={() => {
+                                                const updated = isChecked
+                                                  ? selectedArr.filter((item: string) => item !== opt)
+                                                  : [...selectedArr, opt];
+                                                updateFeedbackValue(field.id, updated);
+                                              }}
+                                              className={`flex items-center gap-3 p-3.5 rounded-xl border text-left text-sm font-medium transition-all cursor-pointer ${isChecked
                                                 ? "border-primary bg-primary/10 text-foreground font-semibold shadow-sm ring-1 ring-primary/40"
                                                 : "border-border/60 bg-background hover:bg-muted/40 text-foreground"
-                                            }`}
-                                          >
-                                            <div className={`w-4 h-4 rounded-full border flex items-center justify-center ${isSelected ? "border-primary bg-primary" : "border-muted-foreground/40"}`}>
-                                              {isSelected && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
-                                            </div>
-                                            <span>{opt}</span>
-                                          </button>
-                                        );
-                                      })}
-                                    </div>
-                                  ) : (rawType === "checkboxes") ? (
-                                    /* 5. Checkbox List */
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-                                      {(field.options || ["Option 1", "Option 2", "Option 3"]).map((opt, idx) => {
-                                        const selectedArr = Array.isArray(val) ? val : val ? [val] : [];
-                                        const isChecked = selectedArr.includes(opt);
-                                        return (
-                                          <button
-                                            key={idx}
-                                            type="button"
-                                            onClick={() => {
-                                              const updated = isChecked
-                                                ? selectedArr.filter((item: string) => item !== opt)
-                                                : [...selectedArr, opt];
-                                              updateFeedbackValue(field.id, updated);
-                                            }}
-                                            className={`flex items-center gap-3 p-3.5 rounded-xl border text-left text-sm font-medium transition-all cursor-pointer ${
-                                              isChecked
-                                                ? "border-primary bg-primary/10 text-foreground font-semibold shadow-sm ring-1 ring-primary/40"
-                                                : "border-border/60 bg-background hover:bg-muted/40 text-foreground"
-                                            }`}
-                                          >
-                                            <div className={`w-4 h-4 rounded-md border flex items-center justify-center ${isChecked ? "border-primary bg-primary text-white" : "border-muted-foreground/40"}`}>
-                                              {isChecked && <Check className="w-3 h-3 text-white stroke-[3]" />}
-                                            </div>
-                                            <span>{opt}</span>
-                                          </button>
-                                        );
-                                      })}
-                                    </div>
-                                  ) : (rawType === "select" || rawType === "dropdown") ? (
-                                    /* 6. Select Dropdown */
-                                    <Select value={val} onValueChange={(selected) => updateFeedbackValue(field.id, selected)}>
-                                      <SelectTrigger className="w-full bg-background">
-                                        <SelectValue placeholder={field.placeholder || "Select an option"} />
-                                      </SelectTrigger>
-                                      <SelectContent>
-                                        {(field.options || []).map((opt, idx) => (
-                                          <SelectItem key={idx} value={opt}>
-                                            {opt}
-                                          </SelectItem>
-                                        ))}
-                                      </SelectContent>
-                                    </Select>
-                                  ) : (rawType === "toggle" || rawType === "switch") ? (
-                                    /* 7. Toggle Switch */
-                                    <div className="flex items-center gap-3 pt-1">
-                                      <Switch
-                                        checked={!!val}
-                                        onCheckedChange={(checked) => updateFeedbackValue(field.id, checked)}
+                                                }`}
+                                            >
+                                              <div className={`w-4 h-4 rounded-md border flex items-center justify-center ${isChecked ? "border-primary bg-primary text-white" : "border-muted-foreground/40"}`}>
+                                                {isChecked && <Check className="w-3 h-3 text-white stroke-[3]" />}
+                                              </div>
+                                              <span>{opt}</span>
+                                            </button>
+                                          );
+                                        })}
+                                      </div>
+                                    ) : (rawType === "select" || rawType === "dropdown") ? (
+                                      /* 6. Select Dropdown */
+                                      <Select value={val} onValueChange={(selected) => updateFeedbackValue(field.id, selected)}>
+                                        <SelectTrigger className="w-full bg-background">
+                                          <SelectValue placeholder={field.placeholder || "Select an option"} />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                          {(field.options || []).map((opt, idx) => (
+                                            <SelectItem key={idx} value={opt}>
+                                              {opt}
+                                            </SelectItem>
+                                          ))}
+                                        </SelectContent>
+                                      </Select>
+                                    ) : (rawType === "toggle" || rawType === "switch") ? (
+                                      /* 7. Toggle Switch */
+                                      <div className="flex items-center gap-3 pt-1">
+                                        <Switch
+                                          checked={!!val}
+                                          onCheckedChange={(checked) => updateFeedbackValue(field.id, checked)}
+                                        />
+                                        <span className="text-sm text-muted-foreground">{val ? "Yes" : "No"}</span>
+                                      </div>
+                                    ) : (rawType === "email" || label.includes("email")) ? (
+                                      /* 8. Email */
+                                      <Input
+                                        type="email"
+                                        placeholder={field.placeholder || "your@email.com"}
+                                        value={val}
+                                        onChange={(e) => updateFeedbackValue(field.id, e.target.value)}
+                                        className="w-full bg-background"
                                       />
-                                      <span className="text-sm text-muted-foreground">{val ? "Yes" : "No"}</span>
-                                    </div>
-                                  ) : (rawType === "email" || label.includes("email")) ? (
-                                    /* 8. Email */
-                                    <Input
-                                      type="email"
-                                      placeholder={field.placeholder || "your@email.com"}
-                                      value={val}
-                                      onChange={(e) => updateFeedbackValue(field.id, e.target.value)}
-                                      className="w-full bg-background"
-                                    />
-                                  ) : (rawType === "date") ? (
-                                    /* 9. Date */
-                                    <Input
-                                      type="date"
-                                      value={val}
-                                      onChange={(e) => updateFeedbackValue(field.id, e.target.value)}
-                                      className="w-full bg-background"
-                                    />
-                                  ) : (rawType === "time") ? (
-                                    /* 10. Time */
-                                    <Input
-                                      type="time"
-                                      value={val}
-                                      onChange={(e) => updateFeedbackValue(field.id, e.target.value)}
-                                      className="w-full bg-background"
-                                    />
-                                  ) : (rawType === "number") ? (
-                                    /* 11. Number */
-                                    <Input
-                                      type="number"
-                                      placeholder={field.placeholder || "0"}
-                                      value={val}
-                                      onChange={(e) => updateFeedbackValue(field.id, e.target.value)}
-                                      className="w-full bg-background"
-                                    />
-                                  ) : (
-                                    /* 12. Standard Input (Text / Occupation / Short text) */
-                                    <Input
-                                      placeholder={field.placeholder || (label.includes("occupation") || label.includes("role") ? "e.g., Software Engineer, Investor, Marketer" : label.includes("name") ? "Your name" : "Your answer")}
-                                      value={val}
-                                      onChange={(e) => updateFeedbackValue(field.id, e.target.value)}
-                                      className="w-full bg-background"
-                                    />
-                                  )}
-                                </div>
-                              );
-                            })}
-
-                            <Button
-                              onClick={handleFeedbackSubmit}
-                              disabled={submittingFeedback}
-                              className="w-full bg-primary text-primary-foreground hover:bg-primary/90 font-semibold py-3.5 rounded-xl gap-2 mt-6 text-base shadow-md cursor-pointer"
-                            >
-                              {submittingFeedback ? (
-                                <>
-                                  <Loader2 className="w-4 h-4 animate-spin" />
-                                  Submitting...
-                                </>
-                              ) : hasSubmittedFeedback ? (
-                                "Update Feedback"
-                              ) : (
-                                "Submit Feedback"
-                              )}
-                            </Button>
-                          </div>
-                        </div>
-                      ) : section.type === "image" || section.imageUrl ? (
-                        // Image Section
-                        <div>
-                          {section.title && !section.title.startsWith("Image ") && (
-                            <h2 className="text-2xl md:text-3xl font-semibold text-foreground mb-4">
-                              {section.title}
-                            </h2>
-                          )}
-                          <div className="mb-6 rounded-2xl overflow-hidden border border-border/50 shadow-md bg-slate-950/20 flex items-center justify-center p-2">
-                            <img
-                              src={section.imageUrl || section.content}
-                              alt={section.title || "Section image"}
-                              className="w-full h-auto max-h-[800px] object-contain rounded-xl mx-auto"
-                              loading="lazy"
-                            />
-                          </div>
-                          {section.content &&
-                            section.content !== section.imageUrl &&
-                            !section.content.startsWith("http://") &&
-                            !section.content.startsWith("https://") &&
-                            !section.content.startsWith("blob:") &&
-                            !section.content.startsWith("data:") && (
-                              <p className="text-foreground/90 text-lg leading-relaxed whitespace-pre-wrap">
-                                {section.content}
-                              </p>
-                            )}
-                        </div>
-                      ) : section.type === "video" || section.videoUrl ? (
-                        // Video Section
-                        <div>
-                          {section.title && !section.title.startsWith("Video ") && (
-                            <h2 className="text-2xl md:text-3xl font-semibold text-foreground mb-4">
-                              {section.title}
-                            </h2>
-                          )}
-                          <div className="mb-6 rounded-2xl overflow-hidden border border-border/50 shadow-md bg-black flex items-center justify-center p-1">
-                            <video
-                              src={section.videoUrl || section.content}
-                              controls
-                              playsInline
-                              preload="metadata"
-                              className="w-full h-auto max-h-[600px] object-contain rounded-lg mx-auto"
-                            />
-                          </div>
-                          {section.content &&
-                            section.content !== section.videoUrl &&
-                            !section.content.startsWith("http://") &&
-                            !section.content.startsWith("https://") &&
-                            !section.content.startsWith("blob:") &&
-                            !section.content.startsWith("data:") && (
-                              <p className="text-foreground/90 text-lg leading-relaxed whitespace-pre-wrap">
-                                {section.content}
-                              </p>
-                            )}
-                        </div>
-                      ) : (section.title.toLowerCase().includes("rate") && (section.title.toLowerCase().includes("experience") || section.title.toLowerCase().includes("how"))) || section.type === "rating" ? (
-                        <div className="space-y-4">
-                          <h2 className="text-2xl md:text-3xl font-semibold text-foreground mb-2">
-                            {section.title}
-                          </h2>
-                          {section.content && <p className="text-muted-foreground">{section.content}</p>}
-                          <div className="space-y-3 py-2">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              {[1, 2, 3, 4, 5].map((star) => {
-                                const val = Number(feedbackValues[section.id || 'rating']) || 0;
-                                return (
-                                  <button
-                                    key={star}
-                                    type="button"
-                                    onClick={() => updateFeedbackValue(section.id || 'rating', String(star))}
-                                    className="group p-1.5 rounded-xl hover:scale-125 transition-all cursor-pointer focus:outline-none"
-                                    title={`${star} Star${star > 1 ? "s" : ""}`}
-                                  >
-                                    <Star
-                                      className={`w-9 h-9 transition-colors ${
-                                        val >= star
-                                          ? "text-amber-400 fill-amber-400 drop-shadow-[0_0_12px_rgba(245,158,11,0.6)]"
-                                          : "text-muted-foreground/30 hover:text-amber-300"
-                                      }`}
-                                    />
-                                  </button>
+                                    ) : (rawType === "date") ? (
+                                      /* 9. Date */
+                                      <Input
+                                        type="date"
+                                        value={val}
+                                        onChange={(e) => updateFeedbackValue(field.id, e.target.value)}
+                                        className="w-full bg-background"
+                                      />
+                                    ) : (rawType === "time") ? (
+                                      /* 10. Time */
+                                      <Input
+                                        type="time"
+                                        value={val}
+                                        onChange={(e) => updateFeedbackValue(field.id, e.target.value)}
+                                        className="w-full bg-background"
+                                      />
+                                    ) : (rawType === "number") ? (
+                                      /* 11. Number */
+                                      <Input
+                                        type="number"
+                                        placeholder={field.placeholder || "0"}
+                                        value={val}
+                                        onChange={(e) => updateFeedbackValue(field.id, e.target.value)}
+                                        className="w-full bg-background"
+                                      />
+                                    ) : (
+                                      /* 12. Standard Input (Text / Occupation / Short text) */
+                                      <Input
+                                        placeholder={field.placeholder || (label.includes("occupation") || label.includes("role") ? "e.g., Software Engineer, Investor, Marketer" : label.includes("name") ? "Your name" : "Your answer")}
+                                        value={val}
+                                        onChange={(e) => updateFeedbackValue(field.id, e.target.value)}
+                                        className="w-full bg-background"
+                                      />
+                                    )}
+                                  </div>
                                 );
                               })}
-                              {Number(feedbackValues[section.id || 'rating']) > 0 && (
-                                <span className="text-sm font-bold text-amber-500 ml-2 px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/20">
-                                  {Number(feedbackValues[section.id || 'rating']) === 5 ? "⭐⭐⭐⭐⭐ Excellent! (5/5)" :
-                                   Number(feedbackValues[section.id || 'rating']) === 4 ? "⭐⭐⭐⭐ Very Good (4/5)" :
-                                   Number(feedbackValues[section.id || 'rating']) === 3 ? "⭐⭐⭐ Good (3/5)" :
-                                   Number(feedbackValues[section.id || 'rating']) === 2 ? "⭐⭐ Fair (2/5)" : "⭐ Poor (1/5)"}
-                                </span>
-                              )}
+
+                              <Button
+                                onClick={handleFeedbackSubmit}
+                                disabled={submittingFeedback}
+                                className="w-full bg-primary text-primary-foreground hover:bg-primary/90 font-semibold py-3.5 rounded-xl gap-2 mt-6 text-base shadow-md cursor-pointer"
+                              >
+                                {submittingFeedback ? (
+                                  <>
+                                    <Loader2 className="w-4 h-4 animate-spin" />
+                                    Submitting...
+                                  </>
+                                ) : hasSubmittedFeedback ? (
+                                  "Update Feedback"
+                                ) : (
+                                  "Submit Feedback"
+                                )}
+                              </Button>
                             </div>
                           </div>
-                        </div>
-                      ) : (section.title.toLowerCase().includes("additional comments") || section.title.toLowerCase().includes("comments") || section.type === "long_text") ? (
-                        <div className="space-y-3">
-                          <h2 className="text-2xl md:text-3xl font-semibold text-foreground mb-2">
-                            {section.title}
-                          </h2>
-                          <Textarea
-                            placeholder="Share your thoughts and feedback..."
-                            rows={4}
-                            value={feedbackValues[section.id || 'comments'] || ''}
-                            onChange={(e) => updateFeedbackValue(section.id || 'comments', e.target.value)}
-                            className="w-full bg-background"
-                          />
-                        </div>
-                      ) : (
-                        // Standard Text/Content Section (render markdown cleanly so headings like ## Problem format properly)
-                        <div>
-                          <h2 className="text-2xl md:text-3xl font-semibold text-foreground mb-4">
-                            {section.title}
-                          </h2>
-                          <div className="text-foreground/90 text-base sm:text-lg leading-relaxed space-y-3 [&_h1]:text-2xl [&_h1]:font-bold [&_h1]:mt-4 [&_h1]:mb-2 [&_h2]:text-xl [&_h2]:font-bold [&_h2]:mt-5 [&_h2]:mb-2 [&_h3]:text-lg [&_h3]:font-semibold [&_h3]:mt-4 [&_h3]:mb-1.5 [&_p]:leading-relaxed [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_strong]:font-bold">
-                            <ReactMarkdown>{sanitizeSpotlightText(section.content)}</ReactMarkdown>
+                        ) : section.type === "image" || section.imageUrl ? (
+                          // Image Section
+                          <div>
+                            {section.title && !section.title.startsWith("Image ") && (
+                              <h2 className="text-2xl md:text-3xl font-semibold text-foreground mb-4">
+                                {section.title}
+                              </h2>
+                            )}
+                            <div className="mb-6 rounded-2xl overflow-hidden border border-border/50 shadow-md bg-slate-950/20 flex items-center justify-center p-2">
+                              <img
+                                src={section.imageUrl || section.content}
+                                alt={section.title || "Section image"}
+                                className="w-full h-auto max-h-[800px] object-contain rounded-xl mx-auto"
+                                loading="lazy"
+                              />
+                            </div>
+                            {section.content &&
+                              section.content !== section.imageUrl &&
+                              !section.content.startsWith("http://") &&
+                              !section.content.startsWith("https://") &&
+                              !section.content.startsWith("blob:") &&
+                              !section.content.startsWith("data:") && (
+                                <p className="text-foreground/90 text-lg leading-relaxed whitespace-pre-wrap">
+                                  {section.content}
+                                </p>
+                              )}
                           </div>
-                        </div>
-                      )}
-                    </div>
-                  </section>
-                ))}
+                        ) : section.type === "video" || section.videoUrl ? (
+                          // Video Section
+                          <div>
+                            {section.title && !section.title.startsWith("Video ") && (
+                              <h2 className="text-2xl md:text-3xl font-semibold text-foreground mb-4">
+                                {section.title}
+                              </h2>
+                            )}
+                            <div className="mb-6 rounded-2xl overflow-hidden border border-border/50 shadow-md bg-black flex items-center justify-center p-1">
+                              <video
+                                src={section.videoUrl || section.content}
+                                controls
+                                playsInline
+                                preload="metadata"
+                                className="w-full h-auto max-h-[600px] object-contain rounded-lg mx-auto"
+                              />
+                            </div>
+                            {section.content &&
+                              section.content !== section.videoUrl &&
+                              !section.content.startsWith("http://") &&
+                              !section.content.startsWith("https://") &&
+                              !section.content.startsWith("blob:") &&
+                              !section.content.startsWith("data:") && (
+                                <p className="text-foreground/90 text-lg leading-relaxed whitespace-pre-wrap">
+                                  {section.content}
+                                </p>
+                              )}
+                          </div>
+                        ) : (section.title.toLowerCase().includes("rate") && (section.title.toLowerCase().includes("experience") || section.title.toLowerCase().includes("how"))) || section.type === "rating" ? (
+                          <div className="space-y-4">
+                            <h2 className="text-2xl md:text-3xl font-semibold text-foreground mb-2">
+                              {section.title}
+                            </h2>
+                            {section.content && <p className="text-muted-foreground">{section.content}</p>}
+                            <div className="space-y-3 py-2">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                {[1, 2, 3, 4, 5].map((star) => {
+                                  const val = Number(feedbackValues[section.id || 'rating']) || 0;
+                                  return (
+                                    <button
+                                      key={star}
+                                      type="button"
+                                      onClick={() => updateFeedbackValue(section.id || 'rating', String(star))}
+                                      className="group p-1.5 rounded-xl hover:scale-125 transition-all cursor-pointer focus:outline-none"
+                                      title={`${star} Star${star > 1 ? "s" : ""}`}
+                                    >
+                                      <Star
+                                        className={`w-9 h-9 transition-colors ${val >= star
+                                          ? "text-amber-400 fill-amber-400 drop-shadow-[0_0_12px_rgba(245,158,11,0.6)]"
+                                          : "text-muted-foreground/30 hover:text-amber-300"
+                                          }`}
+                                      />
+                                    </button>
+                                  );
+                                })}
+                                {Number(feedbackValues[section.id || 'rating']) > 0 && (
+                                  <span className="text-sm font-bold text-amber-500 ml-2 px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/20">
+                                    {Number(feedbackValues[section.id || 'rating']) === 5 ? "⭐⭐⭐⭐⭐ Excellent! (5/5)" :
+                                      Number(feedbackValues[section.id || 'rating']) === 4 ? "⭐⭐⭐⭐ Very Good (4/5)" :
+                                        Number(feedbackValues[section.id || 'rating']) === 3 ? "⭐⭐⭐ Good (3/5)" :
+                                          Number(feedbackValues[section.id || 'rating']) === 2 ? "⭐⭐ Fair (2/5)" : "⭐ Poor (1/5)"}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        ) : (section.title.toLowerCase().includes("additional comments") || section.title.toLowerCase().includes("comments") || section.type === "long_text") ? (
+                          <div className="space-y-3">
+                            <h2 className="text-2xl md:text-3xl font-semibold text-foreground mb-2">
+                              {section.title}
+                            </h2>
+                            <Textarea
+                              placeholder="Share your thoughts and feedback..."
+                              rows={4}
+                              value={feedbackValues[section.id || 'comments'] || ''}
+                              onChange={(e) => updateFeedbackValue(section.id || 'comments', e.target.value)}
+                              className="w-full bg-background"
+                            />
+                          </div>
+                        ) : (
+                          // Standard Text/Content Section (render markdown cleanly so headings like ## Problem format properly)
+                          <div>
+                            <h2 className="text-2xl md:text-3xl font-semibold text-foreground mb-4">
+                              {section.title}
+                            </h2>
+                            <div className="text-foreground/90 text-base sm:text-lg leading-relaxed space-y-3 [&_h1]:text-2xl [&_h1]:font-bold [&_h1]:mt-4 [&_h1]:mb-2 [&_h2]:text-xl [&_h2]:font-bold [&_h2]:mt-5 [&_h2]:mb-2 [&_h3]:text-lg [&_h3]:font-semibold [&_h3]:mt-4 [&_h3]:mb-1.5 [&_p]:leading-relaxed [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_strong]:font-bold">
+                              <ReactMarkdown>{sanitizeSpotlightText(section.content)}</ReactMarkdown>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </section>
+                  ))}
+                </div>
+
+                {blogData.sections.length === 0 && (
+                  <div className="text-center py-16 text-muted-foreground">
+                    <p className="text-lg">No sections added yet.</p>
+                    <p className="text-sm mt-2">Go back to the editor to add content.</p>
+                  </div>
+                )}
               </div>
 
-              {blogData.sections.length === 0 && (
-                <div className="text-center py-16 text-muted-foreground">
-                  <p className="text-lg">No sections added yet.</p>
-                  <p className="text-sm mt-2">Go back to the editor to add content.</p>
+              {/* Private Accepted Access Message & Link (H7 - visible only to accepted Explorer) */}
+              {accessStatus === "ACCEPTED" && (accessMessage || accessLink) && (
+                <div
+                  id="founder-access-card"
+                  className="max-w-3xl mx-auto px-4 sm:px-6 mb-6"
+                >
+                  <div className="rounded-2xl border-2 border-[#0E7C86] bg-[#E6F7F8]/70 p-4 sm:p-5 space-y-2 shadow-sm">
+                    <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[#0E7C86]">
+                      <span>Founder Access Granted</span>
+                    </div>
+                    {accessMessage && (
+                      <p className="text-sm sm:text-base text-slate-900 whitespace-pre-wrap break-words bg-white/90 rounded-xl p-3 border border-[#85CED1]/60">
+                        {accessMessage}
+                      </p>
+                    )}
+                    {accessLink && (
+                      <a
+                        href={accessLink}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 text-sm font-extrabold text-[#0E7C86] hover:underline break-all"
+                      >
+                        <Link2 className="w-4 h-4 shrink-0" />
+                        {accessLink}
+                      </a>
+                    )}
+                  </div>
                 </div>
               )}
-            </div>
 
-            {/* Private Accepted Access Message & Link (H7 - visible only to accepted Explorer) */}
-            {accessStatus === "ACCEPTED" && (accessMessage || accessLink) && (
-              <div
-                id="founder-access-card"
-                className="max-w-3xl mx-auto px-4 sm:px-6 mb-6"
-              >
-                <div className="rounded-2xl border-2 border-[#0E7C86] bg-[#E6F7F8]/70 p-4 sm:p-5 space-y-2 shadow-sm">
-                  <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[#0E7C86]">
-                    <span>Founder Access Granted</span>
-                  </div>
-                  {accessMessage && (
-                    <p className="text-sm sm:text-base text-slate-900 whitespace-pre-wrap break-words bg-white/90 rounded-xl p-3 border border-[#85CED1]/60">
-                      {accessMessage}
-                    </p>
-                  )}
-                  {accessLink && (
-                    <a
-                      href={accessLink}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 text-sm font-extrabold text-[#0E7C86] hover:underline break-all"
-                    >
-                      <Link2 className="w-4 h-4 shrink-0" />
-                      {accessLink}
-                    </a>
-                  )}
-                </div>
+              {/* Glowing Blue "I'm Interested" & "Ask for Access" CTA Row (H2 responsive) */}
+              <div className="max-w-5xl mx-auto px-3 sm:px-6 mb-10 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-center gap-3">
+                <Button
+                  onClick={() => {
+                    if (!user) {
+                      setShowSignInGate(true);
+                      return;
+                    }
+                    userInteractedWithTagsRef.current = false;
+                    setJustSubmitted(false);
+                    setInterestModalOpen(true);
+                  }}
+                  className="w-full sm:w-auto max-w-full min-h-[3.25rem] h-auto py-3 px-4 sm:px-8 rounded-2xl bg-gradient-to-r from-[#09daed] via-sky-400 to-blue-500 hover:from-[#08c8d9] hover:via-sky-500 hover:to-blue-600 text-slate-950 font-black shadow-[0_0_35px_rgba(9,218,237,0.55)] border-2 border-cyan-300 hover:scale-[1.02] active:scale-[0.98] transition-all duration-200 inline-flex flex-wrap items-center justify-center gap-2 sm:gap-3 group cursor-pointer"
+                >
+                  <span className="text-sm sm:text-base font-black tracking-tight">I'm Interested</span>
+                  <span className="text-xs px-3 py-1 rounded-full bg-slate-950 text-[#09daed] font-extrabold border border-[#09daed]/40 shadow-inner flex items-center gap-1 shrink-0 whitespace-nowrap">
+                    <Flame className="w-3.5 h-3.5 text-[#09daed] fill-[#09daed]" />
+                    <span>{neeshCount} Neeshed</span>
+                  </span>
+                </Button>
+
+                <Button
+                  variant="outline"
+                  disabled={isRequestingAccess || accessStatus === "REQUESTED" || accessStatus === "ACCEPTED" || accessStatus === "DECLINED"}
+                  onClick={async () => {
+                    if (!user) {
+                      setShowSignInGate(true);
+                      return;
+                    }
+                    if (!id) return;
+                    setIsRequestingAccess(true);
+                    try {
+                      const res = await apiClient.post<{ accessStatus: "REQUESTED" | "ACCEPTED" }>(
+                        `/api/projects/${id}/request-access`,
+                        {}
+                      );
+                      const next = res?.accessStatus || "REQUESTED";
+                      setAccessStatus(next);
+                      toast({
+                        title: next === "ACCEPTED" ? "Access already approved" : "Access request sent!",
+                        description: "The founder will review your request in their Audience Inbox.",
+                      });
+                    } catch (err: any) {
+                      toast({
+                        title: "Could not request access",
+                        description: err?.message || "Please try again.",
+                        variant: "destructive",
+                      });
+                    } finally {
+                      setIsRequestingAccess(false);
+                    }
+                  }}
+                  className="w-full sm:w-auto max-w-full min-h-[3.25rem] h-auto py-3 px-5 rounded-2xl border-2 border-[#0E7C86] text-[#0E7C86] hover:bg-[#0E7C86]/10 font-extrabold text-sm sm:text-base cursor-pointer"
+                >
+                  {accessStatus === "ACCEPTED"
+                    ? "Access Approved ✓"
+                    : accessStatus === "REQUESTED"
+                      ? "Access Requested"
+                      : accessStatus === "DECLINED"
+                        ? "Access Declined"
+                        : isRequestingAccess
+                          ? "Requesting..."
+                          : "Ask for Access"}
+                </Button>
               </div>
-            )}
 
-            {/* Glowing Blue "I'm Interested" & "Ask for Access" CTA Row (H2 responsive) */}
-            <div className="max-w-5xl mx-auto px-3 sm:px-6 mb-10 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-center gap-3">
-              <Button
-                onClick={() => {
-                  if (!user) {
-                    setShowSignInGate(true);
-                    return;
-                  }
-                  userInteractedWithTagsRef.current = false;
+              {/* Interest Tags Selection Modal */}
+              <Dialog open={interestModalOpen} onOpenChange={(open) => {
+                setInterestModalOpen(open);
+                if (!open) {
                   setJustSubmitted(false);
-                  setInterestModalOpen(true);
-                }}
-                className="w-full sm:w-auto max-w-full min-h-[3.25rem] h-auto py-3 px-4 sm:px-8 rounded-2xl bg-gradient-to-r from-[#09daed] via-sky-400 to-blue-500 hover:from-[#08c8d9] hover:via-sky-500 hover:to-blue-600 text-slate-950 font-black shadow-[0_0_35px_rgba(9,218,237,0.55)] border-2 border-cyan-300 hover:scale-[1.02] active:scale-[0.98] transition-all duration-200 inline-flex flex-wrap items-center justify-center gap-2 sm:gap-3 group cursor-pointer"
-              >
-                <span className="text-sm sm:text-base font-black tracking-tight">I'm Interested</span>
-                <span className="text-xs px-3 py-1 rounded-full bg-slate-950 text-[#09daed] font-extrabold border border-[#09daed]/40 shadow-inner flex items-center gap-1 shrink-0 whitespace-nowrap">
-                  <Flame className="w-3.5 h-3.5 text-[#09daed] fill-[#09daed]" />
-                  <span>{neeshCount} Neeshed</span>
-                </span>
-              </Button>
-
-              <Button
-                variant="outline"
-                disabled={isRequestingAccess || accessStatus === "REQUESTED" || accessStatus === "ACCEPTED" || accessStatus === "DECLINED"}
-                onClick={async () => {
-                  if (!user) {
-                    setShowSignInGate(true);
-                    return;
-                  }
-                  if (!id) return;
-                  setIsRequestingAccess(true);
-                  try {
-                    const res = await apiClient.post<{ accessStatus: "REQUESTED" | "ACCEPTED" }>(
-                      `/api/projects/${id}/request-access`,
-                      {}
-                    );
-                    const next = res?.accessStatus || "REQUESTED";
-                    setAccessStatus(next);
-                    toast({
-                      title: next === "ACCEPTED" ? "Access already approved" : "Access request sent!",
-                      description: "The founder will review your request in their Audience Inbox.",
-                    });
-                  } catch (err: any) {
-                    toast({
-                      title: "Could not request access",
-                      description: err?.message || "Please try again.",
-                      variant: "destructive",
-                    });
-                  } finally {
-                    setIsRequestingAccess(false);
-                  }
-                }}
-                className="w-full sm:w-auto max-w-full min-h-[3.25rem] h-auto py-3 px-5 rounded-2xl border-2 border-[#0E7C86] text-[#0E7C86] hover:bg-[#0E7C86]/10 font-extrabold text-sm sm:text-base cursor-pointer"
-              >
-                {accessStatus === "ACCEPTED"
-                  ? "Access Approved ✓"
-                  : accessStatus === "REQUESTED"
-                  ? "Access Requested"
-                  : accessStatus === "DECLINED"
-                  ? "Access Declined"
-                  : isRequestingAccess
-                  ? "Requesting..."
-                  : "Ask for Access"}
-              </Button>
-            </div>
-
-            {/* Interest Tags Selection Modal */}
-            <Dialog open={interestModalOpen} onOpenChange={(open) => {
-              setInterestModalOpen(open);
-              if (!open) {
-                setJustSubmitted(false);
-              }
-            }}>
-              <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto rounded-3xl p-6 md:p-8 bg-card border border-[#09daed]/30 shadow-[0_0_40px_rgba(9,218,237,0.15)]">
-                <DialogHeader className="space-y-2">
-                  <div className="w-12 h-12 rounded-2xl bg-[#09daed]/10 border border-[#09daed]/25 flex items-center justify-center text-[#09daed] text-xl font-bold mx-auto mb-1 shadow-[0_0_15px_rgba(9,218,237,0.2)]">
-                    ✨
-                  </div>
-                  <DialogTitle className="text-center text-xl md:text-2xl font-bold text-foreground">
-                    How are you interested in this project?
-                  </DialogTitle>
-                  <DialogDescription className="text-center text-sm text-muted-foreground">
-                    Select an interest area or specify your own custom feedback.
-                  </DialogDescription>
-                </DialogHeader>
-
-                {justSubmitted ? (
-                  <div className="py-8 text-center space-y-4">
-                    <div className="w-16 h-16 rounded-full bg-[#09daed]/20 text-[#09daed] flex items-center justify-center mx-auto text-3xl shadow-[0_0_20px_rgba(9,218,237,0.3)]">
-                      {isUpdateSubmission ? "✅" : "🎉"}
+                }
+              }}>
+                <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto rounded-3xl p-6 md:p-8 bg-card border border-[#09daed]/30 shadow-[0_0_40px_rgba(9,218,237,0.15)]">
+                  <DialogHeader className="space-y-2">
+                    <div className="w-12 h-12 rounded-2xl bg-[#09daed]/10 border border-[#09daed]/25 flex items-center justify-center text-[#09daed] text-xl font-bold mx-auto mb-1 shadow-[0_0_15px_rgba(9,218,237,0.2)]">
+                      ✨
                     </div>
-                    <h4 className="text-lg font-bold text-foreground">
-                      {isUpdateSubmission ? "Interest Choice Updated!" : "Interest Submitted!"}
-                    </h4>
-                    <p className="text-sm text-muted-foreground">
-                      {isUpdateSubmission 
-                        ? "Your interest tag selection has been updated and saved to the founder's dashboard." 
-                        : "Your interest has been recorded and sent directly to the founder's dashboard."}
-                    </p>
-                    <Button
-                      onClick={() => {
-                        setJustSubmitted(false);
-                        setInterestModalOpen(false);
-                      }}
-                      className="bg-gradient-to-r from-[#09daed] to-blue-500 text-slate-950 font-bold px-6 py-2.5 rounded-xl shadow-[0_0_15px_rgba(9,218,237,0.4)]"
-                    >
-                      Done
-                    </Button>
-                  </div>
-                ) : (
-                  <div className="space-y-4 py-2">
-                    {hasSubmittedInterest && (
-                      <div className="p-3 rounded-xl bg-[#09daed]/10 border border-[#09daed]/30 text-[#09daed] text-xs font-semibold text-center flex items-center justify-center gap-1.5">
-                        <Sparkles className="w-3.5 h-3.5" />
-                        You have already expressed interest in this project.
+                    <DialogTitle className="text-center text-xl md:text-2xl font-bold text-foreground">
+                      How are you interested in this project?
+                    </DialogTitle>
+                    <DialogDescription className="text-center text-sm text-muted-foreground">
+                      Select an interest area or specify your own custom feedback.
+                    </DialogDescription>
+                  </DialogHeader>
+
+                  {justSubmitted ? (
+                    <div className="py-8 text-center space-y-4">
+                      <div className="w-16 h-16 rounded-full bg-[#09daed]/20 text-[#09daed] flex items-center justify-center mx-auto text-3xl shadow-[0_0_20px_rgba(9,218,237,0.3)]">
+                        {isUpdateSubmission ? "✅" : "🎉"}
                       </div>
-                    )}
+                      <h4 className="text-lg font-bold text-foreground">
+                        {isUpdateSubmission ? "Interest Choice Updated!" : "Interest Submitted!"}
+                      </h4>
+                      <p className="text-sm text-muted-foreground">
+                        {isUpdateSubmission
+                          ? "Your interest tag selection has been updated and saved to the founder's dashboard."
+                          : "Your interest has been recorded and sent directly to the founder's dashboard."}
+                      </p>
+                      <Button
+                        onClick={() => {
+                          setJustSubmitted(false);
+                          setInterestModalOpen(false);
+                        }}
+                        className="bg-gradient-to-r from-[#09daed] to-blue-500 text-slate-950 font-bold px-6 py-2.5 rounded-xl shadow-[0_0_15px_rgba(9,218,237,0.4)]"
+                      >
+                        Done
+                      </Button>
+                    </div>
+                  ) : (
+                    <div className="space-y-4 py-2">
+                      {hasSubmittedInterest && (
+                        <div className="p-3 rounded-xl bg-[#09daed]/10 border border-[#09daed]/30 text-[#09daed] text-xs font-semibold text-center flex items-center justify-center gap-1.5">
+                          <Sparkles className="w-3.5 h-3.5" />
+                          You have already expressed interest in this project.
+                        </div>
+                      )}
 
-                    {/* Tags List */}
-                    <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1">
-                      {displayInterestTags.map((tag, idx) => {
-                        const isSelected = selectedTagId === tag.id || (selectedTag && selectedTag.id === tag.id);
+                      {/* Tags List */}
+                      <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1">
+                        {displayInterestTags.map((tag, idx) => {
+                          const isSelected = selectedTagId === tag.id || (selectedTag && selectedTag.id === tag.id);
 
-                        return (
-                          <button
-                            key={tag.id || idx}
-                            type="button"
-                            onClick={() => {
-                              userInteractedWithTagsRef.current = true;
-                              setSelectedTag(tag);
-                              setSelectedTagId(tag.id);
-                              setOtherInterestText("");
-                            }}
-                            className={`w-full text-left p-4 rounded-2xl border-2 transition-all flex items-center justify-between group ${
-                              isSelected
+                          return (
+                            <button
+                              key={tag.id || idx}
+                              type="button"
+                              onClick={() => {
+                                userInteractedWithTagsRef.current = true;
+                                setSelectedTag(tag);
+                                setSelectedTagId(tag.id);
+                                setOtherInterestText("");
+                              }}
+                              className={`w-full text-left p-4 rounded-2xl border-2 transition-all flex items-center justify-between group ${isSelected
                                 ? "border-[#09daed] bg-[#09daed]/10 shadow-[0_0_18px_rgba(9,218,237,0.25)] text-foreground"
                                 : "border-border/60 hover:border-[#09daed]/40 hover:bg-[#09daed]/5 bg-muted/20 text-foreground"
-                            }`}
-                          >
-                            <div className="flex items-center gap-3">
-                              <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all ${
-                                isSelected ? "border-[#09daed] bg-[#09daed] text-black" : "border-muted-foreground/40 bg-background group-hover:border-[#09daed]/60"
-                              }`}>
-                                {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                                }`}
+                            >
+                              <div className="flex items-center gap-3">
+                                <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all ${isSelected ? "border-[#09daed] bg-[#09daed] text-black" : "border-muted-foreground/40 bg-background group-hover:border-[#09daed]/60"
+                                  }`}>
+                                  {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                                </div>
+                                <span className="font-semibold text-foreground text-sm sm:text-base">{tag.label}</span>
                               </div>
-                              <span className="font-semibold text-foreground text-sm sm:text-base">{tag.label}</span>
-                            </div>
-                            {isSelected && <span className="text-xs font-bold text-[#09daed]">Selected</span>}
-                          </button>
-                        );
-                      })}
+                              {isSelected && <span className="text-xs font-bold text-[#09daed]">Selected</span>}
+                            </button>
+                          );
+                        })}
 
-                      {/* "Other" Option */}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          userInteractedWithTagsRef.current = true;
-                          setSelectedTag(null);
-                          setSelectedTagId("other");
-                        }}
-                        className={`w-full text-left p-4 rounded-2xl border-2 transition-all flex items-center justify-between group ${
-                          selectedTagId === "other"
+                        {/* "Other" Option */}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            userInteractedWithTagsRef.current = true;
+                            setSelectedTag(null);
+                            setSelectedTagId("other");
+                          }}
+                          className={`w-full text-left p-4 rounded-2xl border-2 transition-all flex items-center justify-between group ${selectedTagId === "other"
                             ? "border-[#09daed] bg-[#09daed]/10 shadow-[0_0_18px_rgba(9,218,237,0.25)] text-foreground"
                             : "border-border/60 hover:border-[#09daed]/40 hover:bg-[#09daed]/5 bg-muted/20 text-foreground"
-                        }`}
-                      >
-                        <div className="flex items-center gap-3">
-                          <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all ${
-                            selectedTagId === "other" ? "border-[#09daed] bg-[#09daed] text-black" : "border-muted-foreground/40 bg-background group-hover:border-[#09daed]/60"
-                          }`}>
-                            {selectedTagId === "other" && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                            }`}
+                        >
+                          <div className="flex items-center gap-3">
+                            <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all ${selectedTagId === "other" ? "border-[#09daed] bg-[#09daed] text-black" : "border-muted-foreground/40 bg-background group-hover:border-[#09daed]/60"
+                              }`}>
+                              {selectedTagId === "other" && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                            </div>
+                            <span className="font-semibold text-foreground text-sm sm:text-base">Other (Specify below)</span>
                           </div>
-                          <span className="font-semibold text-foreground text-sm sm:text-base">Other (Specify below)</span>
-                        </div>
-                        {selectedTagId === "other" && <span className="text-xs font-bold text-[#09daed]">Selected</span>}
-                      </button>
+                          {selectedTagId === "other" && <span className="text-xs font-bold text-[#09daed]">Selected</span>}
+                        </button>
 
-                      {/* Other Text Box */}
-                      {selectedTagId === "other" && (
-                        <div className="pt-2 pb-1 space-y-2 animate-in fade-in duration-200">
-                          <label className="text-xs font-bold text-[#09daed] flex items-center gap-1.5">
-                            <PenLine className="w-3.5 h-3.5" />
-                            Specify how you'd like to collaborate or express interest:
-                          </label>
-                          <Textarea
-                            autoFocus
-                            value={otherInterestText}
-                            onChange={(e) => setOtherInterestText(e.target.value)}
-                            placeholder="e.g. Willing to offer mentorship, strategic partnership, pilot testing, investment..."
-                            className="bg-background text-foreground border-2 border-[#09daed]/50 focus:border-[#09daed] focus:ring-2 focus:ring-[#09daed]/20 rounded-xl min-h-[95px] text-sm leading-relaxed"
-                          />
+                        {/* Other Text Box */}
+                        {selectedTagId === "other" && (
+                          <div className="pt-2 pb-1 space-y-2 animate-in fade-in duration-200">
+                            <label className="text-xs font-bold text-[#09daed] flex items-center gap-1.5">
+                              <PenLine className="w-3.5 h-3.5" />
+                              Specify how you'd like to collaborate or express interest:
+                            </label>
+                            <Textarea
+                              autoFocus
+                              value={otherInterestText}
+                              onChange={(e) => setOtherInterestText(e.target.value)}
+                              placeholder="e.g. Willing to offer mentorship, strategic partnership, pilot testing, investment..."
+                              className="bg-background text-foreground border-2 border-[#09daed]/50 focus:border-[#09daed] focus:ring-2 focus:ring-[#09daed]/20 rounded-xl min-h-[95px] text-sm leading-relaxed"
+                            />
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Submit Button */}
+                      <div className="pt-2">
+                        <Button
+                          onClick={handleInterestSubmit}
+                          disabled={
+                            isSubmittingInterest ||
+                            (!selectedTag && selectedTagId !== "other") ||
+                            (selectedTagId === "other" && !otherInterestText.trim())
+                          }
+                          className="w-full bg-gradient-to-r from-[#09daed] via-sky-400 to-blue-500 hover:from-[#08c8d9] hover:via-sky-500 hover:to-blue-600 text-slate-950 font-bold text-base py-6 rounded-2xl shadow-[0_0_25px_rgba(9,218,237,0.4)] disabled:opacity-50 disabled:pointer-events-none transition-all hover:scale-[1.01] active:scale-[0.99]"
+                        >
+                          {isSubmittingInterest ? (
+                            <Loader2 className="w-5 h-5 animate-spin" />
+                          ) : hasSubmittedInterest ? (
+                            "Update Interest Choice"
+                          ) : (
+                            "Confirm & Submit Interest"
+                          )}
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </DialogContent>
+              </Dialog>
+
+              {/* Comment Section */}
+              <div ref={commentSectionRef}>
+                {id && <CommentSection projectId={id} onRequireSignIn={() => setShowSignInGate(true)} user={user} />}
+              </div>
+
+
+
+
+              {/* Branding Footer */}
+              <footer className="border-t border-border/30 mt-12 py-8">
+                <div className="max-w-5xl mx-auto px-6 text-center">
+                  {branding?.showNeeshBranding !== false ? (
+                    <div className="flex items-center justify-center gap-2 opacity-60 hover:opacity-100 transition-opacity">
+                      <span className="text-xs text-muted-foreground">Powered by</span>
+                      <NeeshLogo size="sm" />
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-center gap-3">
+                      {branding?.customLogoUrl && (
+                        <img
+                          src={branding.customLogoUrl}
+                          alt="Brand logo"
+                          className="h-6 w-auto object-contain"
+                        />
+                      )}
+                      {branding?.customBrandingText && (
+                        <span className="text-sm text-muted-foreground font-medium">
+                          {branding.customBrandingText}
+                        </span>
+                      )}
+                      {!branding?.customLogoUrl && !branding?.customBrandingText && (
+                        <div className="flex items-center justify-center gap-2 opacity-60">
+                          <span className="text-xs text-muted-foreground">Powered by</span>
+                          <NeeshLogo size="sm" />
                         </div>
                       )}
                     </div>
-
-                    {/* Submit Button */}
-                    <div className="pt-2">
-                      <Button
-                        onClick={handleInterestSubmit}
-                        disabled={
-                          isSubmittingInterest ||
-                          (!selectedTag && selectedTagId !== "other") ||
-                          (selectedTagId === "other" && !otherInterestText.trim())
-                        }
-                        className="w-full bg-gradient-to-r from-[#09daed] via-sky-400 to-blue-500 hover:from-[#08c8d9] hover:via-sky-500 hover:to-blue-600 text-slate-950 font-bold text-base py-6 rounded-2xl shadow-[0_0_25px_rgba(9,218,237,0.4)] disabled:opacity-50 disabled:pointer-events-none transition-all hover:scale-[1.01] active:scale-[0.99]"
-                      >
-                        {isSubmittingInterest ? (
-                          <Loader2 className="w-5 h-5 animate-spin" />
-                        ) : hasSubmittedInterest ? (
-                          "Update Interest Choice"
-                        ) : (
-                          "Confirm & Submit Interest"
-                        )}
-                      </Button>
-                    </div>
-                  </div>
-                )}
-              </DialogContent>
-            </Dialog>
-
-            {/* Comment Section */}
-            <div ref={commentSectionRef}>
-              {id && <CommentSection projectId={id} onRequireSignIn={() => setShowSignInGate(true)} user={user} />}
-            </div>
-
-
-
-
-            {/* Branding Footer */}
-            <footer className="border-t border-border/30 mt-12 py-8">
-              <div className="max-w-5xl mx-auto px-6 text-center">
-                {branding?.showNeeshBranding !== false ? (
-                  <div className="flex items-center justify-center gap-2 opacity-60 hover:opacity-100 transition-opacity">
-                    <span className="text-xs text-muted-foreground">Powered by</span>
-                    <NeeshLogo size="sm" />
-                  </div>
-                ) : (
-                  <div className="flex items-center justify-center gap-3">
-                    {branding?.customLogoUrl && (
-                      <img
-                        src={branding.customLogoUrl}
-                        alt="Brand logo"
-                        className="h-6 w-auto object-contain"
-                      />
-                    )}
-                    {branding?.customBrandingText && (
-                      <span className="text-sm text-muted-foreground font-medium">
-                        {branding.customBrandingText}
-                      </span>
-                    )}
-                    {!branding?.customLogoUrl && !branding?.customBrandingText && (
-                      <div className="flex items-center justify-center gap-2 opacity-60">
-                        <span className="text-xs text-muted-foreground">Powered by</span>
-                        <NeeshLogo size="sm" />
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            </footer>
-          </main>
-        </div>
-      )) : (
+                  )}
+                </div>
+              </footer>
+            </main>
+          </div>
+        )) : (
         <main className="pt-24 max-w-3xl mx-auto px-6 py-12">
           <div className="text-center py-20">
             <div className="w-20 h-20 rounded-3xl bg-muted/50 flex items-center justify-center mx-auto mb-6">
@@ -2679,8 +2677,8 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
       {showSignInGate && (
         <div className="fixed inset-0 z-[120] flex items-center justify-center p-4">
           {/* Backdrop */}
-          <div 
-            className="absolute inset-0 bg-black/60 backdrop-blur-sm transition-opacity" 
+          <div
+            className="absolute inset-0 bg-black/60 backdrop-blur-sm transition-opacity"
             onClick={() => setShowSignInGate(false)}
           />
 
@@ -2691,10 +2689,10 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
 
             <div className="relative space-y-2 flex flex-col items-center">
               <div className="w-16 h-16 flex items-center justify-center mx-auto mb-1">
-                <img 
-                  src={neeshLogo} 
-                  alt="Neesh AI Logo" 
-                  className="h-14 w-auto object-contain drop-shadow-md" 
+                <img
+                  src={neeshLogo}
+                  alt="Neesh AI Logo"
+                  className="h-14 w-auto object-contain drop-shadow-md"
                 />
               </div>
               <h3 className="text-xl font-bold text-slate-900 dark:text-slate-50">Sign In to Continue</h3>
@@ -2817,7 +2815,7 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
                   onClick={() => {
                     try {
                       sessionStorage.setItem('post_login_redirect', window.location.href.split('#')[0]);
-                    } catch {}
+                    } catch { }
                     setShowSignInGate(false);
                   }}
                   className="text-cyan-600 dark:text-cyan-400 font-bold hover:underline"

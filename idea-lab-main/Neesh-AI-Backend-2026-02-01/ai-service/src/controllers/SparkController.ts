@@ -812,37 +812,49 @@ export class SparkController {
         );
       }
 
-      // Item 33: SCOUT and above see new Sparks 12 hours earlier than NEW / logged-out visitors
-      let hasEarlyAccess = false;
-      const viewerRole = String((req as any).user?.role || '').toUpperCase();
-      if (viewerRole === 'ADMIN') {
-        hasEarlyAccess = true;
-      } else if (viewerUserId) {
-        const { data: viewerProfile } = await supabase
-          .from('explorer_profiles')
-          .select('pioneer_grade')
-          .eq('user_id', viewerUserId)
-          .maybeSingle();
-        const vg = String(viewerProfile?.pioneer_grade || 'NEW').toUpperCase();
-        if (['SCOUT', 'SEED', 'RISING', 'PRO', 'MASTER', 'ELITE'].includes(vg)) {
-          hasEarlyAccess = true;
-        }
-      }
-
+      // J14: 12-hour Scout early access is gated behind EARLY_ACCESS_ENABLED (default OFF)
+      // AND requires at least 20 active Explorers at SCOUT or above.
+      const { isEarlyAccessEnabled } = await import('../config/featureFlags');
       let earlyAccessLockedCount = 0;
-      if (!hasEarlyAccess) {
-        const cutoffMs = Date.now() - 12 * 60 * 60 * 1000;
-        const filtered: typeof results = [];
-        for (const s of results) {
-          const isOwn = Boolean(viewerUserId && s.founder_id === viewerUserId);
-          const createdMs = new Date(s.created_at || 0).getTime();
-          if (isOwn || createdMs <= cutoffMs) {
-            filtered.push(s);
-          } else {
-            earlyAccessLockedCount++;
+      if (isEarlyAccessEnabled()) {
+        const { count: scoutCount } = await supabase
+          .from('explorer_profiles')
+          .select('id', { count: 'exact', head: true })
+          .in('pioneer_grade', ['SCOUT', 'SEED', 'RISING', 'PRO', 'MASTER', 'ELITE'])
+          .eq('is_banned', false);
+
+        if ((scoutCount || 0) >= 20) {
+          let hasEarlyAccess = false;
+          const viewerRole = String((req as any).user?.role || '').toUpperCase();
+          if (viewerRole === 'ADMIN') {
+            hasEarlyAccess = true;
+          } else if (viewerUserId) {
+            const { data: viewerProfile } = await supabase
+              .from('explorer_profiles')
+              .select('pioneer_grade')
+              .eq('user_id', viewerUserId)
+              .maybeSingle();
+            const vg = String(viewerProfile?.pioneer_grade || 'NEW').toUpperCase();
+            if (['SCOUT', 'SEED', 'RISING', 'PRO', 'MASTER', 'ELITE'].includes(vg)) {
+              hasEarlyAccess = true;
+            }
+          }
+
+          if (!hasEarlyAccess) {
+            const cutoffMs = Date.now() - 12 * 60 * 60 * 1000;
+            const filtered: typeof results = [];
+            for (const s of results) {
+              const isOwn = Boolean(viewerUserId && s.founder_id === viewerUserId);
+              const createdMs = new Date(s.created_at || 0).getTime();
+              if (isOwn || createdMs <= cutoffMs) {
+                filtered.push(s);
+              } else {
+                earlyAccessLockedCount++;
+              }
+            }
+            results = filtered;
           }
         }
-        results = filtered;
       }
 
       if (domainSlug) {

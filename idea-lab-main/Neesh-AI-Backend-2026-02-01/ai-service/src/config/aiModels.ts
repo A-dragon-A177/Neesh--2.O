@@ -13,6 +13,7 @@ export const AI_CHAT_MODEL = configuredChatModel;
 export const AI_EXPANSION_MODEL = (process.env.GEMINI_EXPANSION_MODEL || configuredChatModel).trim();
 export const AI_SEARCH_MODEL = (process.env.GEMINI_SEARCH_MODEL || configuredChatModel).trim();
 export const AI_SEARCH_DAILY_LIMIT = Math.max(1, parseInt(process.env.AI_SEARCH_DAILY_LIMIT || '500', 10) || 500);
+export const AI_CHAT_DAILY_LIMIT = Math.max(1, parseInt(process.env.AI_CHAT_DAILY_LIMIT || '500', 10) || 500);
 export const AI_EMBEDDING_DIMENSIONS = 1536;
 export const AI_EMBEDDING_GEMINI_MODEL = (process.env.GEMINI_EMBEDDING_MODEL || 'gemini-embedding-001').trim();
 

@@ -754,6 +754,8 @@ app.get('/api/notification-preferences', (req, res) => ConnectionsController.get
 app.put('/api/notification-preferences', (req, res) => ConnectionsController.updatePreferences(req, res));
 app.get('/api/public/unsubscribe', publicRateLimiter, (req, res) => ConnectionsController.publicUnsubscribe(req, res));
 app.post('/api/public/unsubscribe', publicRateLimiter, (req, res) => ConnectionsController.publicUnsubscribe(req, res));
+app.get('/api/projects/:projectId/visitor-questions', supabaseAuth, (req, res) => audienceController.listVisitorQuestions(req, res));
+app.post('/api/projects/:projectId/visitor-questions/:questionId/reply', supabaseAuth, (req, res) => audienceController.replyVisitorQuestion(req, res));
 app.get('/api/public/search', searchRateLimiter, async (req, res) => {
     try {
         const q = typeof req.query.q === 'string' ? req.query.q : '';

@@ -122,63 +122,67 @@ export class SpotlightRagService {
     return vec;
   }
 
+  public static getActiveEmbeddingModelName(): string | null {
+    if (process.env.DISABLE_EXTERNAL_AI === 'true') return null;
+    if (process.env.OPENAI_API_KEY) return 'text-embedding-3-small';
+    if (process.env.GEMINI_API_KEY) return AI_EMBEDDING_GEMINI_MODEL;
+    return null;
+  }
+
   public async embedTexts(texts: string[]): Promise<number[][]> {
     if (texts.length === 0) return [];
 
-    // Try OpenAI text-embedding-3-small (1536D) first if configured
-    if (process.env.OPENAI_API_KEY) {
-      try {
-        const res = await fetch('https://api.openai.com/v1/embeddings', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
-          },
-          body: JSON.stringify({
-            model: 'text-embedding-3-small',
-            input: texts.map((t) => t.slice(0, 12000) || ' '),
-          }),
-        });
-        if (res.ok) {
-          const data: any = await res.json();
-          if (Array.isArray(data?.data) && data.data.length === texts.length) {
-            return data.data.map((d: any) => d.embedding);
-          }
-        }
-      } catch (err) {
-        console.warn('[SpotlightRagService] OpenAI embedding failed, falling back:', (err as any)?.message);
+    // Try OpenAI text-embedding-3-small (1536D) first if configured and external AI is allowed
+    if (process.env.OPENAI_API_KEY && process.env.DISABLE_EXTERNAL_AI !== 'true') {
+      const res = await fetch('https://api.openai.com/v1/embeddings', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
+        },
+        body: JSON.stringify({
+          model: 'text-embedding-3-small',
+          input: texts.map((t) => t.slice(0, 12000) || ' '),
+        }),
+      });
+      if (!res.ok) {
+        throw new Error(`OpenAI embeddings failed (${res.status}) — marking FAILED instead of saving fake vector`);
       }
+      const data: any = await res.json();
+      if (!Array.isArray(data?.data) || data.data.length !== texts.length) {
+        throw new Error('OpenAI embeddings returned unexpected response shape');
+      }
+      return data.data.map((d: any) => d.embedding);
     }
 
     // Try Gemini embedding-001 (1536D) if GEMINI_API_KEY is configured and not in offline test mode
     if (process.env.GEMINI_API_KEY && process.env.DISABLE_EXTERNAL_AI !== 'true') {
-      try {
-        const out: number[][] = [];
-        for (const t of texts) {
-          const url = `https://generativelanguage.googleapis.com/v1beta/models/${AI_EMBEDDING_GEMINI_MODEL}:embedContent?key=${process.env.GEMINI_API_KEY}`;
-          const res = await fetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              model: `models/${AI_EMBEDDING_GEMINI_MODEL}`,
-              content: { parts: [{ text: t.slice(0, 8000) || ' ' }] },
-              outputDimensionality: AI_EMBEDDING_DIMENSIONS,
-            }),
-          });
-          if (!res.ok) throw new Error(`Gemini embedContent ${res.status}`);
-          const data: any = await res.json();
-          const vals = data?.embedding?.values;
-          if (!Array.isArray(vals) || vals.length !== AI_EMBEDDING_DIMENSIONS) {
-            throw new Error(`Unexpected Gemini embedding length: ${vals?.length}`);
-          }
-          out.push(vals);
+      const out: number[][] = [];
+      for (const t of texts) {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${AI_EMBEDDING_GEMINI_MODEL}:embedContent?key=${process.env.GEMINI_API_KEY}`;
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            model: `models/${AI_EMBEDDING_GEMINI_MODEL}`,
+            content: { parts: [{ text: t.slice(0, 8000) || ' ' }] },
+            outputDimensionality: AI_EMBEDDING_DIMENSIONS,
+          }),
+        });
+        if (!res.ok) {
+          throw new Error(`Gemini embedContent failed (${res.status}) — marking FAILED instead of saving fake vector`);
         }
-        return out;
-      } catch (err) {
-        console.warn('[SpotlightRagService] Gemini embedding failed, falling back to local vector:', (err as any)?.message);
+        const data: any = await res.json();
+        const vals = data?.embedding?.values;
+        if (!Array.isArray(vals) || vals.length !== AI_EMBEDDING_DIMENSIONS) {
+          throw new Error(`Unexpected Gemini embedding length: ${vals?.length}`);
+        }
+        out.push(vals);
       }
+      return out;
     }
 
+    // Offline / AI-disabled mode only (never saved as a real neural model vector)
     return texts.map((t) => this.deterministicEmbedding(t));
   }
 

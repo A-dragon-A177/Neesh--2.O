@@ -3,7 +3,9 @@ import { GoogleGenerativeAI } from '@google/generative-ai';
 import { supabase } from '../config/supabase';
 import { SPARK_FEED_STATES } from '../constants/sparkStates';
 import { PublicVisibilityService } from './PublicVisibilityService';
+import { SafetyEnforcementService } from './SafetyEnforcementService';
 import { SpotlightRagService } from './SpotlightRagService';
+import { isEarlyAccessEnabled } from '../config/featureFlags';
 import { AI_SEARCH_DAILY_LIMIT, AI_SEARCH_MODEL, buildGeminiGenerationConfig } from '../config/aiModels';
 import { sanitizeRichTextInput } from '../utils/htmlSanitizer';
 
@@ -17,6 +19,7 @@ export interface SearchResultItem {
   url: string;
   score: number;
   kbOptIn?: boolean;
+  linkedSparkId?: string | null;
 }
 
 export interface SearchCitation {
@@ -48,12 +51,13 @@ export interface PublicSearchResponse {
 const MEMORY_CACHE = new Map<string, { expiresAt: number; payload: PublicSearchResponse }>();
 const CACHE_TTL_MS = 5 * 60 * 1000;
 
-function cosineSim(a: number[], b: number[]): number {
-  const len = Math.min(a.length, b.length);
-  let dot = 0;
-  for (let i = 0; i < len; i++) dot += a[i] * b[i];
-  return dot;
-}
+// J9: Common/generic words alone must NOT produce a strong match (e.g. "software for dogs" vs billing tool)
+const GENERIC_QUERY_WORDS = new Set([
+  'software', 'app', 'apps', 'tool', 'tools', 'platform', 'startup', 'startups',
+  'system', 'solution', 'service', 'product', 'company', 'business', 'idea',
+  'online', 'web', 'mobile', 'india', 'indian', 'free', 'best', 'new', 'build',
+  'building', 'need', 'want', 'help', 'using', 'make', 'making', 'find',
+]);
 
 function buildSnippet(text: string, keywords: string[]): string {
   const clean = sanitizeRichTextInput(text).replace(/\s+/g, ' ').trim();
@@ -71,6 +75,90 @@ function buildSnippet(text: string, keywords: string[]): string {
   return clean.slice(0, 140);
 }
 
+async function isEarlyAccessGateActive(viewerUserId?: string | null): Promise<boolean> {
+  if (!isEarlyAccessEnabled()) return false;
+  const { count: scoutCount } = await supabase
+    .from('explorer_profiles')
+    .select('id', { count: 'exact', head: true })
+    .in('pioneer_grade', ['SCOUT', 'SEED', 'RISING', 'PRO', 'MASTER', 'ELITE'])
+    .eq('is_banned', false);
+  if ((scoutCount || 0) < 20) return false;
+
+  if (viewerUserId) {
+    const { data: ep } = await supabase
+      .from('explorer_profiles')
+      .select('pioneer_grade')
+      .eq('user_id', viewerUserId)
+      .maybeSingle();
+    const g = String(ep?.pioneer_grade || 'NEW').toUpperCase();
+    if (['SCOUT', 'SEED', 'RISING', 'PRO', 'MASTER', 'ELITE'].includes(g)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * J10: Re-check live visibility on cached results so unpublished, banned, deleted, or hidden items vanish immediately.
+ */
+async function filterCurrentlyVisibleResults(
+  results: SearchResultItem[],
+  viewerUserId?: string | null
+): Promise<SearchResultItem[]> {
+  if (!results || results.length === 0) return [];
+  const spotlightIds = results.filter((r) => r.entityType === 'SPOTLIGHT').map((r) => r.id);
+  const sparkIds = results.filter((r) => r.entityType === 'SPARK').map((r) => r.id);
+
+  const [bannedIds, hiddenSpotlights, hiddenSparks, earlyGateActive] = await Promise.all([
+    PublicVisibilityService.getBannedUserIds(),
+    SafetyEnforcementService.getHiddenTargetIds('SPOTLIGHT'),
+    SafetyEnforcementService.getHiddenTargetIds('SPARK'),
+    isEarlyAccessGateActive(viewerUserId),
+  ]);
+
+  const visibleProjectSet = new Set<string>();
+  if (spotlightIds.length > 0) {
+    const { data: projRows } = await supabase
+      .from('projects')
+      .select('id, owner_id, status, deleted')
+      .in('id', spotlightIds);
+    for (const p of projRows || []) {
+      if (
+        PublicVisibilityService.isProjectStatusPublished(p) &&
+        !bannedIds.has(String(p.owner_id || '')) &&
+        !hiddenSpotlights.has(String(p.id))
+      ) {
+        visibleProjectSet.add(String(p.id));
+      }
+    }
+  }
+
+  const visibleSparkSet = new Set<string>();
+  const cutoffMs = Date.now() - 12 * 60 * 60 * 1000;
+  if (sparkIds.length > 0) {
+    const { data: sparkRows } = await supabase
+      .from('sparks')
+      .select('id, founder_id, state, created_at')
+      .in('id', sparkIds);
+    for (const s of sparkRows || []) {
+      const stateOk = SPARK_FEED_STATES.includes(String(s.state || '') as any);
+      const ownerOk = !bannedIds.has(String(s.founder_id || ''));
+      const hiddenOk = !hiddenSparks.has(String(s.id));
+      const earlyOk =
+        !earlyGateActive ||
+        (viewerUserId && s.founder_id === viewerUserId) ||
+        new Date(s.created_at || 0).getTime() <= cutoffMs;
+      if (stateOk && ownerOk && hiddenOk && earlyOk) {
+        visibleSparkSet.add(String(s.id));
+      }
+    }
+  }
+
+  return results.filter((r) =>
+    r.entityType === 'SPOTLIGHT' ? visibleProjectSet.has(r.id) : visibleSparkSet.has(r.id)
+  );
+}
+
 export class SearchService {
   private rag = new SpotlightRagService();
 
@@ -85,6 +173,7 @@ export class SearchService {
     query: string;
     domain?: string | null;
     type?: string | null;
+    viewerUserId?: string | null;
     simulateAiDown?: boolean;
   }): Promise<PublicSearchResponse> {
     const query = sanitizeRichTextInput(params.query || '').trim().slice(0, 300);
@@ -117,7 +206,18 @@ export class SearchService {
 
     const memHit = MEMORY_CACHE.get(cacheKey);
     if (memHit && memHit.expiresAt > Date.now()) {
-      return { ...memHit.payload, cached: true };
+      const visible = await filterCurrentlyVisibleResults(memHit.payload.results, params.viewerUserId);
+      const weak = visible.length === 0;
+      return {
+        ...memHit.payload,
+        results: visible,
+        citations: memHit.payload.citations.filter((c) => visible.some((v) => v.url === c.url)),
+        weakMatch: weak,
+        weakMatchMessage: weak ? 'No strong startup matches found for that search yet.' : null,
+        postSparkCta: weak ? 'Post this as a Spark' : null,
+        postSparkUrl: weak ? `/onboarding/founder?q=${encodeURIComponent(query)}` : null,
+        cached: true,
+      };
     }
 
     const { data: dbCacheHit } = await supabase
@@ -129,135 +229,164 @@ export class SearchService {
 
     if (dbCacheHit?.response_json) {
       const parsed = dbCacheHit.response_json as PublicSearchResponse;
+      const visible = await filterCurrentlyVisibleResults(parsed.results, params.viewerUserId);
+      const weak = visible.length === 0;
       MEMORY_CACHE.set(cacheKey, { expiresAt: Date.now() + CACHE_TTL_MS, payload: parsed });
-      return { ...parsed, cached: true };
+      return {
+        ...parsed,
+        results: visible,
+        citations: (parsed.citations || []).filter((c) => visible.some((v) => v.url === c.url)),
+        weakMatch: weak,
+        weakMatchMessage: weak ? 'No strong startup matches found for that search yet.' : null,
+        postSparkCta: weak ? 'Post this as a Spark' : null,
+        postSparkUrl: weak ? `/onboarding/founder?q=${encodeURIComponent(query)}` : null,
+        cached: true,
+      };
     }
 
-    const keywords = SpotlightRagService.extractKeywords(query);
-    const queryVec = this.rag.deterministicEmbedding(query);
-    const bannedIds = await PublicVisibilityService.getBannedUserIds();
+    const rawKeywords = SpotlightRagService.extractKeywords(query);
+    const specificKeywords = rawKeywords.filter((kw) => !GENERIC_QUERY_WORDS.has(kw));
+    const searchKeywords = specificKeywords.length > 0 ? specificKeywords : rawKeywords;
+    const orPattern = searchKeywords.slice(0, 5);
+
+    const [bannedIds, hiddenSpotlights, hiddenSparks, earlyGateActive] = await Promise.all([
+      PublicVisibilityService.getBannedUserIds(),
+      SafetyEnforcementService.getHiddenTargetIds('SPOTLIGHT'),
+      SafetyEnforcementService.getHiddenTargetIds('SPARK'),
+      isEarlyAccessGateActive(params.viewerUserId),
+    ]);
 
     const candidates: Array<{
       item: SearchResultItem;
-      searchableCorpus: string;
+      specificHits: number;
       keywordHits: number;
+      semanticScore: number;
     }> = [];
 
-    // 1. Published Spotlights (NEVER drafts, NEVER banned, NEVER leads/chats/private notes)
-    if (typeFilter === 'all' || typeFilter === 'spotlights') {
-      const { data: projects } = await supabase
-        .from('projects')
-        .select('id, owner_id, title, slug, one_line_summary, introduction, description, industry, status, deleted, kb_searchable_in_search')
-        .eq('deleted', false);
-
-      const publicProjects = (projects || []).filter(
-        (p: any) =>
-          PublicVisibilityService.isProjectStatusPublished(p) &&
-          !bannedIds.has(String(p.owner_id || '')) &&
-          (!domainFilter ||
-            String(p.industry || '').toLowerCase().includes(domainFilter.toLowerCase()))
-      );
-
-      if (publicProjects.length > 0) {
-        const pubIds = publicProjects.map((p: any) => p.id);
-        const kbOptInIds = publicProjects.filter((p: any) => Boolean(p.kb_searchable_in_search)).map((p: any) => p.id);
-
-        const [{ data: blogs }, kbDocsRes] = await Promise.all([
-          supabase.from('blogs').select('project_id, heading, introduction, content, custom_fields').in('project_id', pubIds),
-          kbOptInIds.length > 0
-            ? supabase
-                .from('documents')
-                .select('project_id, original_filename, content')
-                .in('project_id', kbOptInIds)
-                .eq('is_active', true)
-            : Promise.resolve({ data: [] as any[] }),
-        ]);
-
-        const blogMap = new Map<string, any>((blogs || []).map((b: any) => [b.project_id, b]));
-        const kbMap = new Map<string, Array<{ name: string; content: string }>>();
-        for (const d of (kbDocsRes as any).data || []) {
-          const list = kbMap.get(d.project_id) || [];
-          list.push({ name: d.original_filename || 'Document', content: String(d.content || '') });
-          kbMap.set(d.project_id, list);
+    // J7 & J8: Use Postgres vector search RPC when a real embedding model is active (matching model name only)
+    const activeModel = SpotlightRagService.getActiveEmbeddingModelName();
+    const semanticMap = new Map<string, number>();
+    if (activeModel && !params.simulateAiDown) {
+      try {
+        const [queryVec] = await this.rag.embedTexts([query]);
+        const { data: vecRows } = await supabase.rpc('match_public_search_embeddings', {
+          query_embedding: queryVec,
+          query_model: activeModel,
+          match_threshold: 0.35,
+          match_count: 25,
+        });
+        for (const vr of vecRows || []) {
+          const key = `${vr.entity_type}:${vr.entity_id}`;
+          semanticMap.set(key, Math.max(semanticMap.get(key) || 0, Number(vr.similarity || 0)));
         }
-
-        for (const p of publicProjects) {
-          const blog = blogMap.get(p.id);
-          let customText = '';
-          if (blog?.custom_fields) {
-            try {
-              const fields = typeof blog.custom_fields === 'string' ? JSON.parse(blog.custom_fields) : blog.custom_fields;
-              if (Array.isArray(fields)) {
-                customText = fields
-                  .filter((f: any) => f?.type !== 'image' && f?.type !== 'video' && f?.type !== 'feedback')
-                  .map((f: any) => `${f.sectionTitle || f.title || ''} ${f.value || f.content || ''}`)
-                  .join(' ');
-              }
-            } catch {}
-          }
-
-          const pageSections = [
-            { label: 'Spotlight title & summary', text: `${p.title || ''} ${p.one_line_summary || ''} ${p.introduction || ''} ${p.description || ''}` },
-            { label: 'Spotlight page content', text: `${blog?.heading || ''} ${blog?.introduction || ''} ${blog?.content || ''} ${customText}` },
-          ];
-
-          const kbDocs = kbMap.get(p.id) || [];
-          if (p.kb_searchable_in_search && kbDocs.length > 0) {
-            for (const kd of kbDocs) {
-              pageSections.push({ label: `KB doc (${kd.name})`, text: kd.content });
-            }
-          }
-
-          const fullCorpus = pageSections.map((s) => s.text).join('\n');
-          const corpusLower = fullCorpus.toLowerCase();
-          const matchedKeywords = keywords.filter((kw) => corpusLower.includes(kw));
-
-          let bestSection = pageSections[0];
-          let bestSecHits = -1;
-          for (const sec of pageSections) {
-            const l = sec.text.toLowerCase();
-            const hits = keywords.filter((kw) => l.includes(kw)).length;
-            if (hits > bestSecHits) {
-              bestSecHits = hits;
-              bestSection = sec;
-            }
-          }
-
-          const semanticScore = cosineSim(queryVec, this.rag.deterministicEmbedding(fullCorpus));
-          const keywordScore = keywords.length > 0 ? matchedKeywords.length / keywords.length : 0;
-          const totalScore = keywordScore * 0.72 + Math.max(0, semanticScore) * 0.28;
-
-          const slugPath = p.slug ? `/p/${p.slug}-${p.id}` : `/p/${p.id}`;
-          const excerpt = buildSnippet(bestSection.text || p.one_line_summary || p.title, keywords);
-
-          candidates.push({
-            keywordHits: matchedKeywords.length,
-            searchableCorpus: fullCorpus,
-            item: {
-              id: p.id,
-              entityType: 'SPOTLIGHT',
-              title: sanitizeRichTextInput(p.title),
-              domain: p.industry || 'Spotlight',
-              summary: sanitizeRichTextInput(p.one_line_summary || p.introduction || excerpt).slice(0, 220),
-              whyMatched: `Matched in ${bestSection.label}: "${excerpt}"`,
-              url: slugPath,
-              score: Math.round(totalScore * 1000) / 1000,
-              kbOptIn: Boolean(p.kb_searchable_in_search),
-            },
-          });
-        }
+      } catch (err: any) {
+        console.warn('[SearchService] vector search unavailable, using keyword backup:', err?.message);
       }
     }
 
-    // 2. Open Sparks (NEVER banned)
-    if (typeFilter === 'all' || typeFilter === 'sparks') {
-      const { data: sparks } = await supabase
-        .from('sparks')
-        .select('id, founder_id, startup_name, one_sentence_pitch, problem_solving, current_traction, biggest_unknown, state, domains(name, slug)')
-        .in('state', [...SPARK_FEED_STATES]);
+    // Load Spotlight->Spark links for J11 deduplication
+    const { data: spotlightLinks } = await supabase.from('spotlights').select('project_id, spark_id');
+    const projectToSparkMap = new Map<string, string>();
+    for (const lnk of spotlightLinks || []) {
+      if (lnk.project_id && lnk.spark_id) {
+        projectToSparkMap.set(String(lnk.project_id), String(lnk.spark_id));
+      }
+    }
 
+    // 1. Published Spotlights (DB-filtered, not full table load into memory)
+    if (typeFilter === 'all' || typeFilter === 'spotlights') {
+      let projQuery = supabase
+        .from('projects')
+        .select('id, owner_id, title, slug, one_line_summary, introduction, description, industry, status, deleted, kb_searchable_in_search')
+        .eq('deleted', false)
+        .eq('status', 'published')
+        .limit(40);
+
+      if (domainFilter) {
+        projQuery = projQuery.ilike('industry', `%${domainFilter}%`);
+      }
+      if (orPattern.length > 0 && semanticMap.size === 0) {
+        const clauses = orPattern
+          .flatMap((kw) => [
+            `title.ilike.%${kw}%`,
+            `one_line_summary.ilike.%${kw}%`,
+            `introduction.ilike.%${kw}%`,
+            `description.ilike.%${kw}%`,
+          ])
+          .join(',');
+        projQuery = projQuery.or(clauses);
+      }
+
+      const { data: projects } = await projQuery;
+      for (const p of projects || []) {
+        if (
+          !PublicVisibilityService.isProjectStatusPublished(p) ||
+          bannedIds.has(String(p.owner_id || '')) ||
+          hiddenSpotlights.has(String(p.id))
+        ) {
+          continue;
+        }
+        const corpus = `${p.title || ''} ${p.one_line_summary || ''} ${p.introduction || ''} ${p.description || ''} ${p.industry || ''}`;
+        const lower = corpus.toLowerCase();
+        const kwHits = rawKeywords.filter((kw) => lower.includes(kw)).length;
+        const specHits = specificKeywords.filter((kw) => lower.includes(kw)).length;
+        const semScore = semanticMap.get(`SPOTLIGHT:${p.id}`) || 0;
+        const kwRatio = rawKeywords.length > 0 ? kwHits / rawKeywords.length : 0;
+        const score = Math.max(semScore, kwRatio * 0.8 + (specHits > 0 ? 0.2 : 0));
+
+        const slugPath = p.slug ? `/p/${p.slug}-${p.id}` : `/p/${p.id}`;
+        const excerpt = buildSnippet(p.one_line_summary || p.introduction || p.title || '', searchKeywords);
+
+        candidates.push({
+          specificHits: specHits,
+          keywordHits: kwHits,
+          semanticScore: semScore,
+          item: {
+            id: p.id,
+            entityType: 'SPOTLIGHT',
+            title: sanitizeRichTextInput(p.title),
+            domain: p.industry || 'Spotlight',
+            summary: sanitizeRichTextInput(p.one_line_summary || p.introduction || excerpt).slice(0, 220),
+            whyMatched: `Matched in Spotlight: "${excerpt}"`,
+            url: slugPath,
+            score: Math.round(score * 1000) / 1000,
+            kbOptIn: Boolean(p.kb_searchable_in_search),
+            linkedSparkId: projectToSparkMap.get(String(p.id)) || null,
+          },
+        });
+      }
+    }
+
+    // 2. Open Sparks (DB-filtered)
+    if (typeFilter === 'all' || typeFilter === 'sparks') {
+      let spQuery = supabase
+        .from('sparks')
+        .select('id, founder_id, startup_name, one_sentence_pitch, problem_solving, current_traction, biggest_unknown, state, created_at, domains(name, slug)')
+        .in('state', [...SPARK_FEED_STATES])
+        .limit(40);
+
+      if (orPattern.length > 0 && semanticMap.size === 0) {
+        const clauses = orPattern
+          .flatMap((kw) => [
+            `startup_name.ilike.%${kw}%`,
+            `one_sentence_pitch.ilike.%${kw}%`,
+            `problem_solving.ilike.%${kw}%`,
+          ])
+          .join(',');
+        spQuery = spQuery.or(clauses);
+      }
+
+      const { data: sparks } = await spQuery;
+      const cutoffMs = Date.now() - 12 * 60 * 60 * 1000;
       for (const s of sparks || []) {
-        if (bannedIds.has(String(s.founder_id || ''))) continue;
+        if (bannedIds.has(String(s.founder_id || '')) || hiddenSparks.has(String(s.id))) continue;
+        if (
+          earlyGateActive &&
+          (!params.viewerUserId || s.founder_id !== params.viewerUserId) &&
+          new Date(s.created_at || 0).getTime() > cutoffMs
+        ) {
+          continue;
+        }
         const domName = String((s.domains as any)?.name || 'Startup');
         const domSlug = String((s.domains as any)?.slug || '');
         if (
@@ -268,38 +397,71 @@ export class SearchService {
           continue;
         }
 
-        const sparkCorpus = `${s.startup_name || ''} ${s.one_sentence_pitch || ''} ${s.problem_solving || ''} ${s.current_traction || ''} ${domName}`;
-        const lower = sparkCorpus.toLowerCase();
-        const matchedKeywords = keywords.filter((kw) => lower.includes(kw));
-        const semanticScore = cosineSim(queryVec, this.rag.deterministicEmbedding(sparkCorpus));
-        const keywordScore = keywords.length > 0 ? matchedKeywords.length / keywords.length : 0;
-        const totalScore = keywordScore * 0.72 + Math.max(0, semanticScore) * 0.28;
-        const excerpt = buildSnippet(`${s.one_sentence_pitch || ''} ${s.problem_solving || ''}`, keywords);
+        const corpus = `${s.startup_name || ''} ${s.one_sentence_pitch || ''} ${s.problem_solving || ''} ${domName}`;
+        const lower = corpus.toLowerCase();
+        const kwHits = rawKeywords.filter((kw) => lower.includes(kw)).length;
+        const specHits = specificKeywords.filter((kw) => lower.includes(kw)).length;
+        const semScore = semanticMap.get(`SPARK:${s.id}`) || 0;
+        const kwRatio = rawKeywords.length > 0 ? kwHits / rawKeywords.length : 0;
+        const score = Math.max(semScore, kwRatio * 0.8 + (specHits > 0 ? 0.2 : 0));
+        const excerpt = buildSnippet(`${s.one_sentence_pitch || ''} ${s.problem_solving || ''}`, searchKeywords);
 
         candidates.push({
-          keywordHits: matchedKeywords.length,
-          searchableCorpus: sparkCorpus,
+          specificHits: specHits,
+          keywordHits: kwHits,
+          semanticScore: semScore,
           item: {
             id: s.id,
             entityType: 'SPARK',
             title: sanitizeRichTextInput(s.startup_name || 'Startup Spark'),
             domain: domName,
             summary: sanitizeRichTextInput(s.one_sentence_pitch || s.problem_solving || '').slice(0, 220),
-            whyMatched: `Matched in open Spark pitch & problem: "${excerpt}"`,
+            whyMatched: `Matched in open Spark: "${excerpt}"`,
             url: `/spark/${s.id}`,
-            score: Math.round(totalScore * 1000) / 1000,
+            score: Math.round(score * 1000) / 1000,
           },
         });
       }
     }
 
-    candidates.sort((a, b) => b.item.score - a.item.score);
+    candidates.sort((a, b) => {
+      if (a.item.entityType !== b.item.entityType && Math.abs(a.item.score - b.item.score) < 0.05) {
+        return a.item.entityType === 'SPOTLIGHT' ? -1 : 1;
+      }
+      return b.item.score - a.item.score;
+    });
 
-    const strong = candidates.filter((c) => c.keywordHits >= 1 || c.item.score >= 0.45);
-    const weakMatch = strong.length === 0;
-    const results = (weakMatch ? strong : strong.slice(0, 12)).map((c) => c.item);
+    // J9: Require at least one specific (non-generic) keyword match OR a strong vector similarity (>= 0.55)
+    const strong = candidates.filter((c) =>
+      specificKeywords.length > 0
+        ? c.specificHits >= 1 || c.semanticScore >= 0.55
+        : c.keywordHits >= 1 || c.semanticScore >= 0.55
+    );
 
-    // 3. Cited AI Answer with daily cost cap & AI-down resilience
+    // J11: Deduplicate so only one result per startup shows when both its Spark and Spotlight match
+    const seenSparkIds = new Set<string>();
+    const seenTitles = new Set<string>();
+    const deduped: SearchResultItem[] = [];
+    for (const c of strong) {
+      const it = c.item;
+      const normTitle = it.title.trim().toLowerCase();
+      if (it.entityType === 'SPOTLIGHT') {
+        if (it.linkedSparkId) seenSparkIds.add(it.linkedSparkId);
+        if (seenTitles.has(normTitle)) continue;
+        seenTitles.add(normTitle);
+        deduped.push(it);
+      } else {
+        if (seenSparkIds.has(it.id) || seenTitles.has(normTitle)) continue;
+        seenSparkIds.add(it.id);
+        seenTitles.add(normTitle);
+        deduped.push(it);
+      }
+    }
+
+    const weakMatch = deduped.length === 0;
+    const results = deduped.slice(0, 12);
+
+    // 3. Cited AI Answer with atomic daily counter (J12)
     let aiAnswer: string | null = null;
     let aiUnavailable = Boolean(params.simulateAiDown || process.env.FORCE_SEARCH_AI_DOWN === 'true');
     let dailyLimitReached = false;
@@ -313,60 +475,52 @@ export class SearchService {
 
     if (!weakMatch && results.length > 0 && !aiUnavailable) {
       const today = new Date().toISOString().slice(0, 10);
-      const { data: usageRow } = await supabase
-        .from('search_ai_daily_usage')
-        .select('call_count, estimated_tokens')
-        .eq('usage_date', today)
-        .maybeSingle();
+      const geminiKey = process.env.GEMINI_API_KEY;
+      const contextStr = citations
+        .map((c) => `[${c.index}] ${c.title} (${c.entityType}, ${c.url}): ${c.excerpt}`)
+        .join('\n');
 
-      const usedToday = Number(usageRow?.call_count || 0);
-      if (usedToday >= AI_SEARCH_DAILY_LIMIT) {
-        dailyLimitReached = true;
-      } else {
-        const geminiKey = process.env.GEMINI_API_KEY;
-        const contextStr = citations
-          .map((c) => `[${c.index}] ${c.title} (${c.entityType}, ${c.url}): ${c.excerpt}`)
-          .join('\n');
-
-        if (geminiKey && process.env.DISABLE_EXTERNAL_AI !== 'true') {
-          try {
-            const genAI = new GoogleGenerativeAI(geminiKey);
-            const model = genAI.getGenerativeModel({ model: AI_SEARCH_MODEL });
-            const prompt = `Summarize which startups match the search "${query}".
+      if (geminiKey && process.env.DISABLE_EXTERNAL_AI !== 'true') {
+        const prompt = `Summarize which startups match the search "${query}".
 Rules:
 - Use ONLY the listed sources below.
 - Put a markdown link [${citations[0]?.title || 'Startup'}](url) or citation [n] after EVERY claim.
 - Keep it under 4 sentences.
 Sources:
 ${contextStr}`;
+        const estTokens = Math.ceil((prompt.length + 400) / 4);
+        const { data: allowed } = await supabase.rpc('try_increment_search_ai_usage', {
+          p_usage_date: today,
+          p_daily_limit: AI_SEARCH_DAILY_LIMIT,
+          p_tokens: estTokens,
+        });
+
+        if (!allowed) {
+          dailyLimitReached = true;
+        } else {
+          try {
+            const genAI = new GoogleGenerativeAI(geminiKey);
+            const model = genAI.getGenerativeModel({ model: AI_SEARCH_MODEL });
             const resp = await model.generateContent({
               contents: [{ role: 'user', parts: [{ text: prompt }] }],
-              generationConfig: buildGeminiGenerationConfig({ maxOutputTokens: 320, temperature: 0.1, model: AI_SEARCH_MODEL }),
+              generationConfig: buildGeminiGenerationConfig({
+                maxOutputTokens: 320,
+                temperature: 0.1,
+                model: AI_SEARCH_MODEL,
+              }),
             });
             aiAnswer = sanitizeRichTextInput(resp.response.text() || '');
-            await supabase
-              .from('search_ai_daily_usage')
-              .upsert(
-                {
-                  usage_date: today,
-                  call_count: usedToday + 1,
-                  estimated_tokens: Number(usageRow?.estimated_tokens || 0) + Math.ceil((prompt.length + (aiAnswer?.length || 0)) / 4),
-                  updated_at: new Date().toISOString(),
-                },
-                { onConflict: 'usage_date' }
-              );
           } catch (err: any) {
             console.warn('[SearchService] AI summary failed, serving results without AI answer:', err?.message);
             aiUnavailable = true;
             aiAnswer = null;
           }
-        } else {
-          // Deterministic grounded summary citing every claim to its matched startup
-          aiAnswer = citations
-            .slice(0, 3)
-            .map((c) => `${c.excerpt} — [${c.title}](${c.url}) [${c.index}]`)
-            .join(' ');
         }
+      } else {
+        aiAnswer = citations
+          .slice(0, 3)
+          .map((c) => `${c.excerpt} — [${c.title}](${c.url}) [${c.index}]`)
+          .join(' ');
       }
     }
 
@@ -377,7 +531,7 @@ ${contextStr}`;
       aiAnswer,
       citations,
       weakMatch,
-      weakMatchMessage: weakMatch ? "No strong startup matches found for that search yet." : null,
+      weakMatchMessage: weakMatch ? 'No strong startup matches found for that search yet.' : null,
       postSparkCta: weakMatch ? 'Post this as a Spark' : null,
       postSparkUrl: weakMatch ? `/onboarding/founder?q=${encodeURIComponent(query)}` : null,
       aiUnavailable,

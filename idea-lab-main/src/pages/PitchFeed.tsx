@@ -97,6 +97,19 @@ const PitchCard = ({ pitch, isActive, onBlogOpen }: PitchCardProps) => {
           if (res.accessStatus) setAccessStatus(res.accessStatus);
         })
         .catch(() => {});
+      apiClient
+        .get<{ followedProjectIds?: string[]; savedSpotlights?: string[]; savedSparks?: string[] }>("/api/me/connections")
+        .then((conn) => {
+          if (!isMounted || !conn) return;
+          setFollowingLocal(Boolean(conn.followedProjectIds?.includes(pitch.projectId)));
+          setSavedLocal(
+            Boolean(
+              conn.savedSpotlights?.includes(pitch.projectId) ||
+              conn.savedSparks?.includes(pitch.projectId)
+            )
+          );
+        })
+        .catch(() => {});
     }
     return () => {
       isMounted = false;

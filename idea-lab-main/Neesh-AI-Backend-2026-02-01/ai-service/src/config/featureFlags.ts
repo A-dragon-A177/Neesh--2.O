@@ -16,6 +16,14 @@ export function isPaidHuddlesEnabled(): boolean {
   return process.env.PAID_HUDDLES_ENABLED === 'true';
 }
 
+/**
+ * J14: 12-hour Scout early access switch. Defaults strictly to OFF.
+ * Even when ON, applies only once 20 active Explorers are SCOUT or above.
+ */
+export function isEarlyAccessEnabled(): boolean {
+  return process.env.EARLY_ACCESS_ENABLED === 'true';
+}
+
 export function isLocalStoreEnabled(): boolean {
   const nodeEnv = (process.env.NODE_ENV || '').toLowerCase();
   return (nodeEnv === 'test' || nodeEnv === 'development') && process.env.ALLOW_LOCAL_STORE === 'true';

@@ -144,7 +144,7 @@ export const SparkPage: React.FC = () => {
         await apiClient.post('/api/bookmarks', { targetType: 'SPARK', targetId: spark.id });
         setSavedBookmark(true);
       }
-    } catch {}
+    } catch { }
   };
 
   const loadSpark = async () => {
@@ -175,8 +175,14 @@ export const SparkPage: React.FC = () => {
     const fetchExplorerInfo = async () => {
       if (!user) return;
       try {
-        const data = await apiClient.get<any>('/api/explorer/founding-status');
+        const [data, conn] = await Promise.all([
+          apiClient.get<any>('/api/explorer/founding-status').catch(() => null),
+          apiClient.get<{ savedSparks?: string[] }>('/api/me/connections').catch(() => null),
+        ]);
         if (data?.grade) setExplorerGrade(data.grade);
+        if (conn?.savedSparks && id) {
+          setSavedBookmark(conn.savedSparks.includes(id));
+        }
       } catch {
         setExplorerGrade('SEED');
       }
@@ -412,11 +418,10 @@ export const SparkPage: React.FC = () => {
             <button
               type="button"
               onClick={toggleSaveSpark}
-              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-sm border text-xs font-bold transition-colors ${
-                savedBookmark
-                  ? 'bg-[#85CED1]/25 border-[#0E7C86] text-[#0E7C86]'
-                  : 'bg-white border-slate-200 text-slate-700 hover:border-[#85CED1]'
-              }`}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-sm border text-xs font-bold transition-colors ${savedBookmark
+                ? 'bg-[#85CED1]/25 border-[#0E7C86] text-[#0E7C86]'
+                : 'bg-white border-slate-200 text-slate-700 hover:border-[#85CED1]'
+                }`}
             >
               <Bookmark className="w-3.5 h-3.5" /> {savedBookmark ? 'Saved' : 'Save'}
             </button>
@@ -776,8 +781,8 @@ export const SparkPage: React.FC = () => {
                           type="button"
                           onClick={() => setSelectedTag(tag)}
                           className={`text-xs px-3 py-1.5 rounded-sm border font-semibold transition-all ${selectedTag === tag
-                              ? 'bg-[#85CED1] text-slate-950 border-[#85CED1]'
-                              : 'bg-white text-slate-600 border-slate-200 hover:border-[#85CED1] hover:text-slate-950'
+                            ? 'bg-[#85CED1] text-slate-950 border-[#85CED1]'
+                            : 'bg-white text-slate-600 border-slate-200 hover:border-[#85CED1] hover:text-slate-950'
                             }`}
                         >
                           {tag}
@@ -834,8 +839,8 @@ export const SparkPage: React.FC = () => {
                         >
                           <Star
                             className={`w-6 h-6 ${star <= feedbackRating
-                                ? 'text-amber-400 fill-amber-400'
-                                : 'text-slate-200'
+                              ? 'text-amber-400 fill-amber-400'
+                              : 'text-slate-200'
                               }`}
                           />
                         </button>
@@ -1025,8 +1030,8 @@ export const SparkPage: React.FC = () => {
                           >
                             <Star
                               className={`w-4 h-4 ${(it.founder_rating ?? 0) >= star
-                                  ? 'text-amber-400 fill-amber-400'
-                                  : 'text-slate-300'
+                                ? 'text-amber-400 fill-amber-400'
+                                : 'text-slate-300'
                                 }`}
                             />
                           </button>
