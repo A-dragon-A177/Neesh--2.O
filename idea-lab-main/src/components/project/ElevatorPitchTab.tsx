@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { usePromotions } from "@/hooks/usePromotions";
 import { optimizeVideoIfNeeded } from "@/lib/videoUtils";
 import { uploadDirectToSupabase } from "@/lib/storageDirect";
+import { useAuth } from "@/hooks/useAuth";
 import type { Project, UpdateProjectInput } from "@/hooks/useProjects";
 
 interface ElevatorPitchTabProps {
@@ -14,9 +15,10 @@ interface ElevatorPitchTabProps {
 }
 
 const MAX_FILE_SIZE_MB = 50;
-const SUGGESTED_DURATION = 60; // seconds — advisory only, NOT a hard limit
+const MAX_PITCH_DURATION_SECONDS = 30;
 
 const ElevatorPitchTab = ({ project, projectId, onUpdate }: ElevatorPitchTabProps) => {
+  const { user } = useAuth();
   const { promotions, submitPromotion, removePromotion } = usePromotions();
   const [isPromoting, setIsPromoting] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
@@ -50,19 +52,28 @@ const ElevatorPitchTab = ({ project, projectId, onUpdate }: ElevatorPitchTabProp
     setPendingFile(file);
     setIsDirty(true);
 
-    // Read video duration in background without playing audio
+    // Validate video duration <= 30 seconds before accepting file
     const tempVideo = document.createElement("video");
     tempVideo.preload = "metadata";
     tempVideo.muted = true;
     tempVideo.src = localUrl;
     tempVideo.onloadedmetadata = () => {
       const dur = Math.round(tempVideo.duration);
+      if (Number.isFinite(dur) && dur > MAX_PITCH_DURATION_SECONDS) {
+        toast.error(`Pitch videos must be ${MAX_PITCH_DURATION_SECONDS} seconds or less (your video is ${dur}s). Please trim it and try again.`);
+        try { URL.revokeObjectURL(localUrl); } catch {}
+        setPreviewUrl(project.elevator_pitch_url || null);
+        setDuration(project.elevator_pitch_duration ?? null);
+        setPendingFile(null);
+        setIsDirty(false);
+        return;
+      }
       setDuration(dur);
       console.log(`[ElevatorPitch] Video duration detected: ${dur}s`);
     };
 
     toast.info("Video selected! Click \"Save Pitch\" to upload and publish.");
-  }, []);
+  }, [project.elevator_pitch_url, project.elevator_pitch_duration]);
 
   const handleDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault();
@@ -72,6 +83,11 @@ const ElevatorPitchTab = ({ project, projectId, onUpdate }: ElevatorPitchTabProp
   }, [handleFileSelect]);
 
   const handleSave = async () => {
+    if (duration != null && duration > MAX_PITCH_DURATION_SECONDS) {
+      toast.error(`Pitch videos must be ${MAX_PITCH_DURATION_SECONDS} seconds or less.`);
+      return;
+    }
+
     setSaving(true);
     setUploading(true);
     setUploadProgress(5);
@@ -85,7 +101,8 @@ const ElevatorPitchTab = ({ project, projectId, onUpdate }: ElevatorPitchTabProp
         setUploadProgress(10);
 
         const ext = pendingFile.name.split(".").pop()?.toLowerCase() || "mp4";
-        const blogPath = `pitches/${projectId}/pitch-${Date.now()}.${ext}`;
+        const ownerPrefix = user?.id ? `${user.id}/` : "";
+        const blogPath = `${ownerPrefix}pitches/${projectId}/pitch-${Date.now()}.${ext}`;
 
         const publicUrl = await uploadDirectToSupabase("blog-media", blogPath, pendingFile, (pct) => {
           // Smooth 10% -> 85% progress mapping during high-speed streaming upload
@@ -184,7 +201,7 @@ const ElevatorPitchTab = ({ project, projectId, onUpdate }: ElevatorPitchTabProp
       : `${Math.floor(duration / 60)}m ${duration % 60}s`
     : null;
 
-  const durationWarning = duration != null && duration > SUGGESTED_DURATION;
+  const durationWarning = duration != null && duration > MAX_PITCH_DURATION_SECONDS;
 
   return (
     <div className="max-w-3xl mx-auto space-y-6">
@@ -206,7 +223,7 @@ const ElevatorPitchTab = ({ project, projectId, onUpdate }: ElevatorPitchTabProp
         <Info className="w-5 h-5 text-cyan-400 flex-shrink-0 mt-0.5" />
         <div className="text-sm">
           <p className="font-medium text-cyan-300 mb-0.5 font-display">Tips for a great elevator pitch</p>
-          <p className="text-muted-foreground">Keep it <strong className="text-foreground">30–60 seconds</strong> for maximum impact. Maximum file size: <strong className="text-foreground">50MB</strong>. If your video is larger, please compress it using a tool like <a href="https://www.freeconvert.com/video-compressor" target="_blank" rel="noreferrer" className="text-cyan-400 hover:underline">FreeConvert</a>.</p>
+          <p className="text-muted-foreground">Maximum length is <strong className="text-foreground">30 seconds</strong>. Maximum file size: <strong className="text-foreground">50MB</strong>. Once saved, it publishes directly to Pitch Space reels.</p>
         </div>
       </div>
 
@@ -446,11 +463,11 @@ const ElevatorPitchTab = ({ project, projectId, onUpdate }: ElevatorPitchTabProp
 
       {/* Duration warning */}
       {durationWarning && (
-        <div className="flex items-start gap-3 p-4 rounded-xl bg-amber-500/10 border border-amber-500/20">
-          <AlertTriangle className="w-5 h-5 text-amber-400 flex-shrink-0 mt-0.5" />
+        <div className="flex items-start gap-3 p-4 rounded-xl bg-destructive/10 border border-destructive/30">
+          <AlertTriangle className="w-5 h-5 text-destructive flex-shrink-0 mt-0.5" />
           <div className="text-sm">
-            <p className="font-medium text-amber-300 mb-0.5 font-display">Video is longer than 60 seconds</p>
-            <p className="text-muted-foreground">Pitches under 60 seconds perform much better in the Reels feed. Consider trimming your video for a bigger impact. <strong className="text-foreground">Your video will still be saved and displayed.</strong></p>
+            <p className="font-medium text-destructive mb-0.5 font-display">Video exceeds the 30-second limit</p>
+            <p className="text-muted-foreground">Elevator pitch videos are capped at <strong className="text-foreground">30 seconds</strong>. Please upload a shorter clip to save.</p>
           </div>
         </div>
       )}

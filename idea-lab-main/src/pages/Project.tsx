@@ -95,6 +95,13 @@ const Project = () => {
     return 'overview';
   });
 
+  useEffect(() => {
+    const tab = searchParams.get('tab');
+    if (tab && ['overview', 'blog', 'knowledge', 'inbox', 'elevator-pitch', 'chatbot', 'audience'].includes(tab)) {
+      setActiveTab(tab as any);
+    }
+  }, [searchParams]);
+
   const handleTabChange = (tab: "overview" | "blog" | "knowledge" | "inbox" | "elevator-pitch" | "chatbot" | "audience") => {
     setActiveTab(tab);
     const newParams = new URLSearchParams(searchParams);
@@ -127,9 +134,9 @@ const Project = () => {
   const [isWizardOpen, setIsWizardOpen] = useState(false);
   const [isTourOpen, setIsTourOpen] = useState(false);
 
-  // Auto-start guided product tour for newly created projects
+  // Auto-start guided product tour for newly created projects when landing on overview
   useEffect(() => {
-    if (id) {
+    if (id && !searchParams.get('tab')) {
       const tourKey = `guided_tour_seen_${id}`;
       const isNew = searchParams.get('new') === 'true' || searchParams.get('tour') === 'true';
       if (isNew || !localStorage.getItem(tourKey)) {

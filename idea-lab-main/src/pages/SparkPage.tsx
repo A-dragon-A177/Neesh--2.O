@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useNavigate } from 'react-router-dom';
 import Navbar from '@/components/Navbar';
 import FooterSection from '@/components/sections/FooterSection';
 import { PioneerGradeBadge, PioneerGrade } from '@/components/pioneer/PioneerGradeBadge';
 import { useAuth } from '@/hooks/useAuth';
 import apiClient from '@/lib/api';
+import { SPARK_STATES, type SparkState } from '@/constants/sparkStates';
 import { isHuddlesEnabled } from '@/lib/featureFlags';
 import { ExplorerProofChip } from '@/components/huddles/ExplorerProofChip';
 import { HelpedButton } from '@/components/huddles/HelpedButton';
@@ -37,11 +38,12 @@ interface SparkData {
   current_traction?: string;
   biggest_unknown?: string;
   content: string;
-  state: 'SPARK' | 'SPOTLIGHT' | 'SPOTLIGHT_ELIGIBLE' | 'CLOSED';
+  state: SparkState;
   interactionCount: number;
   feedback_tags?: string[];
   created_at: string;
   spotlightId?: string | null;
+  projectId?: string | null;
   isSpotlight?: boolean;
   activeSprint?: {
     id: string;
@@ -86,8 +88,10 @@ const FEEDBACK_TAGS = [
 export const SparkPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
+  const navigate = useNavigate();
 
   const [spark, setSpark] = useState<SparkData | null>(null);
+  const [creatingSpotlight, setCreatingSpotlight] = useState(false);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -271,6 +275,25 @@ export const SparkPage: React.FC = () => {
     }
   };
 
+  const handleCreateSpotlight = async () => {
+    if (!spark?.id || creatingSpotlight) return;
+    setCreatingSpotlight(true);
+    setErrorMsg(null);
+    try {
+      const res = await apiClient.post<{ projectId: string }>(`/api/sparks/${spark.id}/spotlight`, {});
+      if (res?.projectId) {
+        await loadSpark();
+        navigate(`/project/${res.projectId}`);
+      } else {
+        throw new Error('Missing Spotlight workspace ID from server.');
+      }
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Failed to create Spotlight.');
+    } finally {
+      setCreatingSpotlight(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen bg-white text-slate-950 flex flex-col">
@@ -427,9 +450,65 @@ export const SparkPage: React.FC = () => {
           </div>
         </div>
 
-        {/* CASE A: FOUNDER ONLY — LAUNCH SPRINT & OWNER ACTIONS */}
+        {/* CASE A: FOUNDER ONLY — SPOTLIGHT CONVERSION, LAUNCH SPRINT & OWNER ACTIONS */}
         {isOwnerFounder && (
           <div className="space-y-8 mb-8">
+            {(spark.state === SPARK_STATES.SPOTLIGHT_ELIGIBLE || (spark.state === SPARK_STATES.SPOTLIGHT && !spark.projectId)) && (
+              <div className="bg-gradient-to-br from-[#E6F7F8] via-white to-[#F0FBFC] border-2 border-[#0E7C86] rounded-sm p-6 shadow-[0_10px_30px_rgba(14,124,134,0.16)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#0E7C86]">
+                    <Sparkles className="w-3.5 h-3.5" /> Spotlight Unlocked (5+ Explorer Reviews)
+                  </span>
+                  <h2 className="text-lg font-extrabold text-slate-950">
+                    Your Spark is ready for Spotlight!
+                  </h2>
+                  <p className="text-xs text-slate-700 max-w-xl">
+                    Create your linked Spotlight Workspace to customize your Spotlight page, add a 30-second pitch video for the reels, and collect leads &amp; access requests.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  id="create-spotlight-btn"
+                  disabled={creatingSpotlight}
+                  onClick={handleCreateSpotlight}
+                  className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-sm bg-[#0E7C86] hover:bg-[#0B666E] text-white font-extrabold text-sm transition-all shadow-md shrink-0 disabled:opacity-50"
+                >
+                  <Star className="w-4 h-4 fill-amber-300 text-amber-300" />
+                  {creatingSpotlight ? 'Creating Spotlight...' : 'Create your Spotlight'}
+                </button>
+              </div>
+            )}
+
+            {spark.state === SPARK_STATES.SPOTLIGHT && spark.projectId && (
+              <div className="bg-amber-50/70 border border-amber-300 rounded-sm p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-amber-800">
+                    <Star className="w-3.5 h-3.5 fill-amber-500 text-amber-500" /> Spotlight Live
+                  </span>
+                  <h2 className="text-base font-extrabold text-slate-950 mt-0.5">
+                    Spotlight Workspace Connected
+                  </h2>
+                  <p className="text-xs text-slate-700">
+                    Upload your 30s pitch video, review Audience Inbox leads, or edit your Spotlight page.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2 shrink-0">
+                  <Link
+                    to={`/project/${spark.projectId}`}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-sm bg-[#0E7C86] hover:bg-[#0B666E] text-white font-extrabold text-xs transition-colors"
+                  >
+                    Open Spotlight Workspace →
+                  </Link>
+                  <Link
+                    to={`/blog/${spark.projectId}`}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-sm bg-white border border-slate-300 hover:border-[#0E7C86] text-slate-900 font-bold text-xs transition-colors"
+                  >
+                    View Spotlight Page
+                  </Link>
+                </div>
+              </div>
+            )}
+
             <div className="bg-white border border-[#85CED1]/70 rounded-sm p-6 shadow-sm">
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-lg font-extrabold text-slate-950 flex items-center gap-2">

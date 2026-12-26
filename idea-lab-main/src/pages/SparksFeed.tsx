@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import Navbar from '@/components/Navbar';
 import FooterSection from '@/components/sections/FooterSection';
 import apiClient from '@/lib/api';
+import { SPARK_STATES, type SparkState } from '@/constants/sparkStates';
 import {
   BASIC_DOMAINS,
   ADVANCED_DOMAINS,
@@ -31,10 +32,12 @@ interface SparkItem {
   domain: string;
   domain_slug: string;
   domain_id?: string;
-  state: 'SPARK' | 'SPOTLIGHT' | 'SPOTLIGHT_ELIGIBLE' | 'CLOSED';
+  state: SparkState;
   interaction_count: number;
   created_at: string;
 }
+
+export { SPARK_STATES };
 
 const DOMAIN_FILTERS = [
   { slug: '', label: 'All Domains' },

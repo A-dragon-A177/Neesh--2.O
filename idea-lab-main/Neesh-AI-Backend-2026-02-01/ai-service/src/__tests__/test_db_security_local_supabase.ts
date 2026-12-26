@@ -141,7 +141,7 @@ async function run() {
       problem_solving: 'Problem',
       current_traction: 'Traction',
       biggest_unknown: 'Unknown',
-      state: 'ACTIVE',
+      state: 'SPARK',
       interaction_count: 1,
     });
     await svc.from('spotlights').upsert({

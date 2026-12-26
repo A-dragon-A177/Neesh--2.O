@@ -43,9 +43,13 @@ export type NotificationType =
   | 'ABUSE_CASE_DECIDED'
   | 'APPEAL_DECIDED'
   | 'COMPLAINT_PAUSED'
-  | 'IDENTITY_MATCH_REVIEW';
+  | 'IDENTITY_MATCH_REVIEW'
+  | 'SPARK_SPOTLIGHT_ELIGIBLE'
+  | 'ACCESS_REQUEST_RECEIVED'
+  | 'ACCESS_REQUEST_DECIDED';
 
 export interface SendNotificationParams {
+  userId?: string;
   type: NotificationType;
   recipientEmail?: string;
   data: Record<string, any>;
@@ -382,6 +386,46 @@ export class NotificationService {
             ${data.grade ? `<p><strong>Current grade:</strong> ${data.grade}</p>` : ''}
             ${data.pausedUntil ? `<p><strong>Paid Huddles paused until:</strong> ${data.pausedUntil}</p>` : ''}
           `,
+        };
+      }
+
+      case 'SPARK_SPOTLIGHT_ELIGIBLE': {
+        const startupName = data.startupName || 'Your Spark';
+        return {
+          subject: `${startupName} is ready for Spotlight on Neesh`,
+          html: `
+            <h2>${startupName} unlocked Spotlight!</h2>
+            <p>5 different Explorers have completed reviews on your Spark.</p>
+            <p>Open your Spark page and click <strong>Create your Spotlight</strong> to build your full Spotlight &amp; pitch workspace.</p>
+            <p><a href="https://neesh.ai/spark/${data.sparkId || ''}">Open Your Spark →</a></p>
+          `,
+        };
+      }
+
+      case 'ACCESS_REQUEST_RECEIVED': {
+        const requesterName = data.requesterName || 'An Explorer';
+        const projectTitle = data.projectTitle || 'your Spotlight';
+        return {
+          subject: `${requesterName} asked for access to ${projectTitle}`,
+          html: `
+            <h2>New Access Request</h2>
+            <p><strong>${requesterName}</strong> (${data.requesterEmail || ''}) requested access to <strong>${projectTitle}</strong>.</p>
+            ${data.note ? `<blockquote style="border-left:3px solid #0E7C86;padding-left:12px;">"${data.note}"</blockquote>` : ''}
+            <p>Review and accept or decline inside your Audience Inbox.</p>
+          `,
+        };
+      }
+
+      case 'ACCESS_REQUEST_DECIDED': {
+        const accepted = data.decision === 'ACCEPTED';
+        const projectTitle = data.projectTitle || 'a Spotlight';
+        return {
+          subject: accepted
+            ? `Your access request for ${projectTitle} was accepted`
+            : `Update on your access request for ${projectTitle}`,
+          html: accepted
+            ? `<h2>Access Granted!</h2><p>The founder accepted your request to access <strong>${projectTitle}</strong>.</p>`
+            : `<h2>Access Request Update</h2><p>The founder declined your access request for <strong>${projectTitle}</strong>.</p>`,
         };
       }
 

@@ -17,6 +17,9 @@ export interface PitchFeedItem {
   traction?: string;
   biggestUnknown?: string;
   isSparkSpotlight?: boolean;
+  sparkId?: string | null;
+  isSpotlight?: boolean;
+  interestCount?: number;
 }
 
 function getSessionSeed(): number {

@@ -103,7 +103,8 @@ export class UserController {
 
             if (!user) {
                 const email = req.user?.email || `${userId}@user.local`;
-                const name = email.split('@')[0] || 'Founder';
+                const meta = (req.user as any)?.rawMetadata || {};
+                const name = String(meta.full_name || meta.name || email.split('@')[0] || 'Founder').trim();
                 const newUser = {
                     id: userId,
                     email,

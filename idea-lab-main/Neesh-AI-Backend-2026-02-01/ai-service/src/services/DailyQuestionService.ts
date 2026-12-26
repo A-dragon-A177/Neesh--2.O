@@ -1,5 +1,6 @@
 import { supabase } from '../config/supabase';
 import { StreakService } from './StreakService';
+import { SPARK_FEED_STATES } from '../constants/sparkStates';
 
 export interface DailyQuestionRow {
   id: string;
@@ -55,7 +56,7 @@ const defaultStore: DailyQuestionStoreAdapter = {
     const { data: sparkRow, error: spErr } = await supabase
       .from('sparks')
       .select('id, startup_name, biggest_unknown')
-      .in('state', ['LIVE', 'SPOTLIGHT'])
+      .in('state', [...SPARK_FEED_STATES])
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle();

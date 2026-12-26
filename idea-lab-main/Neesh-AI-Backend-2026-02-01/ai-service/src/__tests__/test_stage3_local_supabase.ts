@@ -294,7 +294,7 @@ async function run() {
         problem_solving: 'Transactional locks and re-verification.',
         current_traction: 'Beta',
         biggest_unknown: 'Scale',
-        state: 'LIVE',
+        state: 'SPARK',
       }).select('id').single();
 
       // Seed streak 7 weekdays (even using activity days covering recent weekdays)
@@ -320,7 +320,7 @@ async function run() {
         runSqlInContainer(dbContainer, `UPDATE auth.users SET created_at = NOW() - interval '30 days' WHERE id = '${fu.userId}';`);
         const { data: fsSpark } = await admin.from('sparks').insert({
           founder_id: fu.userId, domain_id: domId, startup_name: `DF_${i}_${suffix}`,
-          one_sentence_pitch: 'Founder spark', problem_solving: 'Problem', current_traction: 'Now', biggest_unknown: 'Why', state: 'LIVE',
+          one_sentence_pitch: 'Founder spark', problem_solving: 'Problem', current_traction: 'Now', biggest_unknown: 'Why', state: 'SPARK',
         }).select('id').single();
         const { error: ftErr } = await admin.from('founder_trust').upsert({
           founder_id: fu.userId, status: 'APPROVED', approved_by: 'admin',

@@ -159,7 +159,15 @@ app.use('/api', (req, res, next) => {
 // Runs AFTER supabaseAuth (so req.user is populated) but BEFORE controllers.
 // Public routes are unaffected (they don't pass through supabaseAuth).
 app.use('/api/projects/:id', (req, res, next) => {
-    if (req.method === 'OPTIONS' || req.path.startsWith('/public/')) return next();
+    if (
+        req.method === 'OPTIONS' ||
+        req.path.startsWith('/public/') ||
+        req.path === '/interest' ||
+        req.path === '/request-access' ||
+        req.path === '/access-status'
+    ) {
+        return next();
+    }
     return requireProjectOwnership(req, res, next);
 });
 app.use('/api/documents/project/:projectId', (req, res, next) => {
@@ -281,6 +289,7 @@ app.get('/api/explorers/:id/huddle-card', requireHuddlesEnabled, (req, res) => H
 // ── V19 Spark Endpoints (Task 1 & 2) ──────────────────────────────────
 app.get('/api/sparks', publicRateLimiter, (req, res) => SparkController.listSparks(req, res));
 app.post('/api/sparks', (req, res) => SparkController.createSpark(req, res));
+app.post('/api/sparks/:id/spotlight', requireRole('FOUNDER', 'ADMIN'), (req, res) => SparkController.createSpotlight(req, res));
 app.put('/api/sparks/:id/tags', (req, res) => SparkController.updateSparkTags(req, res));
 // Public unauthenticated preview — rate-limited; accessible under both paths
 app.get('/api/sparks/preview', publicRateLimiter, (req, res) => SparkController.getPreviewSparks(req, res));
@@ -431,6 +440,8 @@ const FALLBACK_SPOTLIGHT_PITCHES = [
 import { LocalV19Store } from './services/LocalV19Store';
 import { isLocalStoreEnabled } from './config/featureFlags';
 
+import { SPARK_FEED_STATES } from './constants/sparkStates';
+
 app.get('/api/public/pitches', async (req, res) => {
     try {
         const limit = parseInt(req.query.limit as string) || 30;
@@ -443,18 +454,22 @@ app.get('/api/public/pitches', async (req, res) => {
                 .filter(Boolean)
         );
 
-        const [promotionsRes, blogsRes, projectsRes, usersRes, dbSparksRes] = await Promise.all([
+        const [promotionsRes, blogsRes, projectsRes, spotlightsRes, usersRes, explorerProfilesRes, dbSparksRes, interestRowsRes] = await Promise.all([
             supabase.from('blog_promotions').select('*').eq('status', 'ACTIVE').order('created_at', { ascending: false }),
             supabase.from('blogs').select('id, heading, project_id, cover_image_url'),
             supabase.from('projects').select('id, title, slug, one_line_summary, introduction, industry, status, elevator_pitch_url, elevator_pitch_thumbnail, elevator_pitch_duration, owner_id, deleted, created_at').order('created_at', { ascending: false }),
-            supabase.from('users').select('id, name, profile_image_url'),
-            supabase.from('sparks').select('id, founder_id, domain_id, startup_name, one_sentence_pitch, problem_solving, current_traction, biggest_unknown, state, created_at, domains (name, slug)').order('created_at', { ascending: false }),
+            supabase.from('spotlights').select('id, spark_id, project_id, founder_id, domain_id, elevator_pitch_video_url, elevator_pitch_text, state'),
+            supabase.from('users').select('id, name, email, profile_image_url'),
+            supabase.from('explorer_profiles').select('user_id, display_name'),
+            supabase.from('sparks').select('id, founder_id, domain_id, startup_name, one_sentence_pitch, problem_solving, current_traction, biggest_unknown, state, created_at, domains (name, slug)').in('state', [...SPARK_FEED_STATES]).order('created_at', { ascending: false }),
+            supabase.from('audience_members').select('project_id').not('interested_at', 'is', null),
         ]);
 
         const dbError =
             promotionsRes.error ||
             blogsRes.error ||
             projectsRes.error ||
+            spotlightsRes.error ||
             usersRes.error ||
             dbSparksRes.error;
         if (dbError && !isLocalStoreEnabled()) {
@@ -465,71 +480,188 @@ app.get('/api/public/pitches', async (req, res) => {
         const promotions: any[] = promotionsRes.data || [];
         const blogs: any[] = blogsRes.data || [];
         const projects: any[] = (projectsRes.data || []).filter((p: any) => !p.deleted);
+        const spotlights: any[] = spotlightsRes.data || [];
         const users: any[] = usersRes.data || [];
+        const explorerProfiles: any[] = explorerProfilesRes.data || [];
         const dbSparks: any[] = dbSparksRes.data || [];
+
+        const interestCountMap = new Map<string, number>();
+        for (const r of (interestRowsRes.data || []) as any[]) {
+            if (r.project_id) {
+                interestCountMap.set(r.project_id, (interestCountMap.get(r.project_id) || 0) + 1);
+            }
+        }
 
         const projectMap = new Map<string, any>(projects.map((p: any) => [p.id, p]));
         const blogByProjectMap = new Map<string, any>(blogs.map((b: any) => [b.project_id, b]));
-        const userMap = new Map<string, any>(users.map((u: any) => [u.id, u]));
+        const spotlightByProjectMap = new Map<string, any>();
+        const spotlightBySparkMap = new Map<string, any>();
+        for (const sp of spotlights) {
+            if (sp.project_id) spotlightByProjectMap.set(sp.project_id, sp);
+            if (sp.spark_id) spotlightBySparkMap.set(sp.spark_id, sp);
+        }
+
+        const userMap = new Map<string, { id: string; name: string; emailPrefix: string; profile_image_url: string | null }>();
+        for (const u of users) {
+            const emailPrefix = String(u.email?.split('@')[0] || '').trim();
+            userMap.set(u.id, {
+                id: u.id,
+                name: String(u.name || emailPrefix || '').trim(),
+                emailPrefix,
+                profile_image_url: u.profile_image_url || null,
+            });
+        }
+        const explorerNameMap = new Map<string, string>(
+            explorerProfiles
+                .filter((ep: any) => ep.user_id && ep.display_name)
+                .map((ep: any) => [ep.user_id, String(ep.display_name).trim()])
+        );
+
+        const needsAuthNameLookup = (uid?: string | null) => {
+            if (!uid) return false;
+            const entry = userMap.get(uid);
+            return !entry?.name || (entry.emailPrefix && entry.name === entry.emailPrefix);
+        };
+
+        // Collect all founder/owner user IDs needing real display names from auth.users if missing or only email prefix
+        const ownerIdsToResolve = new Set<string>();
+        for (const p of projects) {
+            if (p.owner_id && needsAuthNameLookup(p.owner_id)) ownerIdsToResolve.add(p.owner_id);
+        }
+        for (const s of dbSparks) {
+            if (s.founder_id && needsAuthNameLookup(s.founder_id)) ownerIdsToResolve.add(s.founder_id);
+        }
+        if (ownerIdsToResolve.size > 0) {
+            await Promise.all(
+                Array.from(ownerIdsToResolve).slice(0, 50).map(async (uid) => {
+                    try {
+                        const { data: authRes } = await supabase.auth.admin.getUserById(uid);
+                        const au = authRes?.user;
+                        if (au) {
+                            const meta = au.user_metadata || {};
+                            const emailPrefix = String(au.email?.split('@')[0] || '').trim();
+                            const resolved =
+                                String(meta.full_name || meta.name || explorerNameMap.get(uid) || userMap.get(uid)?.name || emailPrefix || '').trim();
+                            if (resolved) {
+                                const prev = userMap.get(uid);
+                                userMap.set(uid, {
+                                    id: uid,
+                                    name: resolved,
+                                    emailPrefix,
+                                    profile_image_url: prev?.profile_image_url || meta.avatar_url || null,
+                                });
+                            }
+                        }
+                    } catch {
+                        // non-blocking
+                    }
+                })
+            );
+        }
+
+        const resolveFounder = (uid?: string | null) => {
+            if (!uid) return { id: null, name: 'Founder', profile_image_url: null };
+            const u = userMap.get(uid);
+            const name = u?.name || explorerNameMap.get(uid) || 'Founder';
+            return { id: uid, name, profile_image_url: u?.profile_image_url || null };
+        };
 
         const items: any[] = [];
         const seenIds = new Set<string>(excludeIds);
+        const seenSparkIds = new Set<string>();
 
-        // 1. Prioritized active promoted elevator pitches (including Spotlights without video)
+        const pushProjectReel = (project: any, promoBlog?: any) => {
+            if (!project || seenIds.has(project.id)) return;
+            const linkedSpot = spotlightByProjectMap.get(project.id);
+            if (linkedSpot?.spark_id && seenSparkIds.has(linkedSpot.spark_id)) return;
+            if (linkedSpot?.spark_id && excludeIds.has(linkedSpot.spark_id)) return;
+
+            seenIds.add(project.id);
+            if (linkedSpot?.spark_id) {
+                seenSparkIds.add(linkedSpot.spark_id);
+                seenIds.add(linkedSpot.spark_id);
+            }
+
+            const blog = promoBlog || blogByProjectMap.get(project.id);
+            const author = resolveFounder(project.owner_id);
+            const videoUrl = project.elevator_pitch_url || linkedSpot?.elevator_pitch_video_url || null;
+
+            items.push({
+                projectId: project.id,
+                sparkId: linkedSpot?.spark_id || null,
+                isSpotlight: Boolean(linkedSpot) || String(project.status || '').toLowerCase() === 'published',
+                title: blog?.heading || project.title,
+                oneLineSummary: project.one_line_summary || project.introduction || null,
+                slug: project.slug || project.id,
+                elevatorPitchUrl: videoUrl,
+                elevatorPitchThumbnail: project.elevator_pitch_thumbnail || null,
+                elevatorPitchDuration: project.elevator_pitch_duration || null,
+                coverImageUrl: blog?.cover_image_url || null,
+                authorId: author.id,
+                authorName: author.name,
+                authorProfileImageUrl: author.profile_image_url,
+                domain: project.industry || 'Spotlight',
+                interestCount: interestCountMap.get(project.id) || 0,
+            });
+        };
+
+        // 1. Active promoted elevator pitches
         for (const promo of promotions) {
             const blog = blogs.find((b: any) => b.id === promo.blog_id);
             if (!blog) continue;
             const project = projectMap.get(blog.project_id);
-            if (!project || seenIds.has(project.id)) continue;
-
-            seenIds.add(project.id);
-            const author = project.owner_id ? userMap.get(project.owner_id) : null;
-            items.push({
-                projectId: project.id,
-                title: blog.heading || project.title,
-                oneLineSummary: project.one_line_summary || project.introduction || null,
-                slug: project.slug || project.id,
-                elevatorPitchUrl: project.elevator_pitch_url || null,
-                elevatorPitchThumbnail: project.elevator_pitch_thumbnail || null,
-                elevatorPitchDuration: project.elevator_pitch_duration || null,
-                coverImageUrl: blog.cover_image_url || null,
-                authorId: author?.id || null,
-                authorName: author?.name || 'Founder',
-                authorProfileImageUrl: author?.profile_image_url || null,
-                domain: project.industry || 'Spotlight',
-            });
+            pushProjectReel(project, blog);
         }
 
-        // 2. Include all active Spotlights & Sparks (LocalV19Store + Supabase sparks, Spotlights first)
+        // 2. Projects with a published pitch video or linked Spotlight (videos first)
+        const publishedOrVideoProjects = projects
+            .filter((p: any) => Boolean(p.elevator_pitch_url) || spotlightByProjectMap.has(p.id) || String(p.status || '').toLowerCase() === 'published')
+            .sort((a: any, b: any) => (b.elevator_pitch_url ? 1 : 0) - (a.elevator_pitch_url ? 1 : 0));
+
+        for (const project of publishedOrVideoProjects) {
+            pushProjectReel(project);
+        }
+
+        // 3. Remaining Spotlights/Sparks NOT already represented by a Project
         const sparkReels: any[] = [];
         for (const s of dbSparks) {
-            if (seenIds.has(s.id)) continue;
+            const linkedSpot = spotlightBySparkMap.get(s.id);
+            if (linkedSpot?.project_id && projectMap.has(linkedSpot.project_id)) {
+                continue; // Already represented (or deduplicated) via linked Project
+            }
+            if (seenIds.has(s.id) || seenSparkIds.has(s.id)) continue;
             seenIds.add(s.id);
+            seenSparkIds.add(s.id);
+
+            const author = resolveFounder(s.founder_id);
             sparkReels.push({
                 projectId: s.id,
+                sparkId: s.id,
+                isSpotlight: s.state === 'SPOTLIGHT' || Boolean(linkedSpot),
                 title: s.startup_name || 'Startup Spark',
                 oneLineSummary: s.one_sentence_pitch || s.problem_solving,
                 slug: (s.startup_name || s.id).toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 48),
-                elevatorPitchUrl: null,
+                elevatorPitchUrl: linkedSpot?.elevator_pitch_video_url || null,
                 elevatorPitchThumbnail: null,
-                elevatorPitchDuration: 45,
+                elevatorPitchDuration: linkedSpot?.elevator_pitch_video_url ? 30 : null,
                 coverImageUrl: null,
-                authorId: null,
-                authorName: s.state === 'SPOTLIGHT' ? 'Spotlight Founder' : 'Spark Founder',
-                authorProfileImageUrl: null,
+                authorId: author.id,
+                authorName: author.name,
+                authorProfileImageUrl: author.profile_image_url,
                 domain: (s.domains as any)?.name || 'Startup',
                 traction: s.current_traction,
                 biggestUnknown: s.biggest_unknown,
                 isSparkSpotlight: true,
+                interestCount: 0,
                 _isSpotlight: s.state === 'SPOTLIGHT',
             });
         }
         if (isLocalStoreEnabled()) {
-          for (const lr of LocalV19Store.listSpotlightReels()) {
-            if (seenIds.has(lr.projectId)) continue;
-            seenIds.add(lr.projectId);
-            sparkReels.push({ ...lr, _isSpotlight: lr.authorName === 'Spotlight Founder' });
-          }
+            for (const lr of LocalV19Store.listSpotlightReels()) {
+                if (seenIds.has(lr.projectId)) continue;
+                seenIds.add(lr.projectId);
+                sparkReels.push({ ...lr, _isSpotlight: lr.authorName === 'Spotlight Founder' });
+            }
         }
         sparkReels.sort((a, b) => (b._isSpotlight ? 1 : 0) - (a._isSpotlight ? 1 : 0));
         for (const sr of sparkReels) {
@@ -537,26 +669,9 @@ app.get('/api/public/pitches', async (req, res) => {
             items.push(clean);
         }
 
-        // 3. Include all projects (with video first, then newly started project Spotlights)
+        // 4. Remaining draft projects
         for (const project of projects) {
-            if (seenIds.has(project.id)) continue;
-            seenIds.add(project.id);
-            const blog = blogByProjectMap.get(project.id);
-            const author = project.owner_id ? userMap.get(project.owner_id) : null;
-            items.push({
-                projectId: project.id,
-                title: blog?.heading || project.title,
-                oneLineSummary: project.one_line_summary || project.introduction || null,
-                slug: project.slug || project.id,
-                elevatorPitchUrl: project.elevator_pitch_url || null,
-                elevatorPitchThumbnail: project.elevator_pitch_thumbnail || null,
-                elevatorPitchDuration: project.elevator_pitch_duration || null,
-                coverImageUrl: blog?.cover_image_url || null,
-                authorId: author?.id || null,
-                authorName: author?.name || 'Founder',
-                authorProfileImageUrl: author?.profile_image_url || null,
-                domain: project.industry || 'Spotlight',
-            });
+            pushProjectReel(project);
         }
 
         if (items.length === 0) {
@@ -588,6 +703,10 @@ import { AudienceController } from './controllers/AudienceController';
 const audienceController = new AudienceController();
 
 app.get('/api/projects/:projectId/audience', (req, res) => audienceController.getAudience(req, res));
+app.post('/api/projects/:id/interest', (req, res) => audienceController.recordInterest(req, res));
+app.post('/api/projects/:id/request-access', (req, res) => audienceController.requestAccess(req, res));
+app.get('/api/projects/:id/access-status', (req, res) => audienceController.getAccessStatus(req, res));
+app.post('/api/projects/:id/access-requests/:memberId/decide', (req, res) => audienceController.decideAccessRequest(req, res));
 app.post('/api/public/projects/:projectId/feedback', (req, res) => audienceController.submitPublicFeedback(req, res));
 app.post('/api/public/projects/:projectId/comments', (req, res) => audienceController.submitPublicFeedback(req, res));
 app.post('/api/public/projects/:projectId/interest', (req, res) => audienceController.recordInterest(req, res));

@@ -199,8 +199,8 @@ export class DomainController {
         const { count } = await supabase
           .from('spotlights')
           .select('*', { count: 'exact', head: true })
-          .or(`domain.eq.${domain.slug},domain.eq.${domain.name}`)
-          .in('state', ['ACTIVE', 'SPRINT_ACTIVE']);
+          .eq('domain_id', domain.id)
+          .in('state', ['FREE_PERIOD', 'SPRINT_ACTIVE']);
         if (count !== null && count !== undefined) spotlightCount = count;
       } catch (e) {}
 

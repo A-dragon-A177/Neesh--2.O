@@ -238,7 +238,7 @@ export class ExplorerService {
       .from('sparks')
       .select('id, one_sentence_pitch, problem_solving, interaction_count, state')
       .eq('domain_id', domain.id)
-      .eq('state', 'ACTIVE')
+      .in('state', ['SPARK', 'SPOTLIGHT_ELIGIBLE'])
       .order('created_at', { ascending: false })
       .limit(3);
 

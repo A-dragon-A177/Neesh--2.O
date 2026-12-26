@@ -31,7 +31,7 @@ export class InteractionController {
       try {
         const { data: explorer, error: explorerErr } = await supabase
           .from('explorer_profiles')
-          .select('id, user_id, state')
+          .select('id, user_id, domain_id')
           .eq('user_id', userId)
           .maybeSingle();
 

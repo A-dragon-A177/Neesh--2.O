@@ -17,8 +17,11 @@ import {
   Flame,
   Sparkles,
   MessageSquare,
+  KeyRound,
+  Check,
 } from "lucide-react";
 import { usePitches, type PitchFeedItem } from "@/hooks/usePitches";
+import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import BlogPreview from "./BlogPreview";
@@ -35,13 +38,17 @@ interface PitchCardProps {
 
 const PitchCard = ({ pitch, isActive, onBlogOpen }: PitchCardProps) => {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const videoRef = useRef<HTMLVideoElement>(null);
   const [muted, setMuted] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
   const [copied, setCopied] = useState(false);
-  const [neeshCount, setNeeshCount] = useState<number>(0);
+  const [neeshCount, setNeeshCount] = useState<number>(pitch.interestCount ?? 0);
   const [likedLocal, setLikedLocal] = useState(false);
+  const [submittingInterest, setSubmittingInterest] = useState(false);
+  const [accessStatus, setAccessStatus] = useState<"NONE" | "REQUESTED" | "ACCEPTED" | "DECLINED">("NONE");
+  const [requestingAccess, setRequestingAccess] = useState(false);
   const [showDetailsSheet, setShowDetailsSheet] = useState(false);
   const [centerIconVisible, setCenterIconVisible] = useState(false);
   const hideIconTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -66,6 +73,7 @@ const PitchCard = ({ pitch, isActive, onBlogOpen }: PitchCardProps) => {
 
   useEffect(() => {
     let isMounted = true;
+    setNeeshCount(pitch.interestCount ?? 0);
     if (pitch.isSparkSpotlight) return;
     apiClient
       .get<{ count: number }>(`/api/public/projects/${pitch.projectId}/interest-count`, { skipAuth: true })
@@ -75,10 +83,23 @@ const PitchCard = ({ pitch, isActive, onBlogOpen }: PitchCardProps) => {
         }
       })
       .catch(() => {});
+
+    if (user?.email) {
+      apiClient
+        .get<any>(
+          `/api/public/projects/${pitch.projectId}/check-interest?email=${encodeURIComponent(user.email)}`
+        )
+        .then((res) => {
+          if (!isMounted || !res) return;
+          if (res.alreadySubmitted || res.interested) setLikedLocal(true);
+          if (res.accessStatus) setAccessStatus(res.accessStatus);
+        })
+        .catch(() => {});
+    }
     return () => {
       isMounted = false;
     };
-  }, [pitch.projectId, pitch.isSparkSpotlight]);
+  }, [pitch.projectId, pitch.isSparkSpotlight, pitch.interestCount, user?.email]);
 
   const publicUrl = pitch.isSparkSpotlight
     ? `${window.location.origin}/spark/${pitch.projectId}`
@@ -166,14 +187,76 @@ const PitchCard = ({ pitch, isActive, onBlogOpen }: PitchCardProps) => {
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const handleInterest = (e?: React.MouseEvent) => {
+  const handleInterest = async (e?: React.MouseEvent) => {
     e?.stopPropagation();
-    if (!likedLocal) {
-      setLikedLocal(true);
-      setNeeshCount((c) => c + 1);
-      toast.success("Interest recorded!");
-    } else {
+    if (pitch.isSparkSpotlight) {
+      toast.info("Open this Spark to share Explorer feedback.");
+      navigate(`/spark/${pitch.projectId}`);
+      return;
+    }
+    if (!user) {
+      toast.info("Please sign in to show interest in startups.");
+      sessionStorage.setItem("post_login_redirect", window.location.pathname + window.location.search);
+      navigate("/login");
+      return;
+    }
+    if (likedLocal) {
       onBlogOpen();
+      return;
+    }
+    if (submittingInterest) return;
+    setSubmittingInterest(true);
+    try {
+      const res = await apiClient.post<{ count: number; alreadySubmitted?: boolean }>(
+        `/api/projects/${pitch.projectId}/interest`,
+        {
+          tagId: "reel_interest",
+          tagLabel: "Reel Interest",
+          tagPriority: 2,
+        }
+      );
+      setLikedLocal(true);
+      if (typeof res?.count === "number") {
+        setNeeshCount(res.count);
+      } else {
+        setNeeshCount((c) => c + 1);
+      }
+      toast.success(res?.alreadySubmitted ? "Interest already recorded!" : "Interest saved!");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to save interest. Please try again.");
+    } finally {
+      setSubmittingInterest(false);
+    }
+  };
+
+  const handleRequestAccess = async (e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    if (pitch.isSparkSpotlight) {
+      navigate(`/spark/${pitch.projectId}`);
+      return;
+    }
+    if (!user) {
+      toast.info("Please sign in to ask for access.");
+      sessionStorage.setItem("post_login_redirect", window.location.pathname + window.location.search);
+      navigate("/login");
+      return;
+    }
+    if (requestingAccess || accessStatus === "REQUESTED" || accessStatus === "ACCEPTED") {
+      return;
+    }
+    setRequestingAccess(true);
+    try {
+      const res = await apiClient.post<{ accessStatus: "REQUESTED" | "ACCEPTED" }>(
+        `/api/projects/${pitch.projectId}/request-access`,
+        {}
+      );
+      const next = res?.accessStatus || "REQUESTED";
+      setAccessStatus(next);
+      toast.success(next === "ACCEPTED" ? "You already have access!" : "Access request sent to founder!");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to request access.");
+    } finally {
+      setRequestingAccess(false);
     }
   };
 
@@ -333,9 +416,11 @@ const PitchCard = ({ pitch, isActive, onBlogOpen }: PitchCardProps) => {
       {/* 3. Right-Side Action Buttons */}
       <div className="absolute bottom-24 right-3 z-30 flex flex-col items-center gap-4">
         <button
+          id={`pitch-interest-${pitch.projectId}`}
           onClick={handleInterest}
-          className="flex flex-col items-center gap-0.5 group cursor-pointer"
-          title="Express Interest"
+          disabled={submittingInterest}
+          className="flex flex-col items-center gap-0.5 group cursor-pointer disabled:opacity-60"
+          title={user ? "Express Interest" : "Sign in to express interest"}
         >
           <div
             className={`w-11 h-11 rounded-full backdrop-blur-md flex items-center justify-center border transition-all shadow-md group-hover:scale-110 active:scale-95 ${
@@ -344,7 +429,7 @@ const PitchCard = ({ pitch, isActive, onBlogOpen }: PitchCardProps) => {
                 : "bg-white/95 hover:bg-white border-[#85CED1] text-[#0E7C86]"
             }`}
           >
-            <Flame className="w-5 h-5" />
+            {submittingInterest ? <Loader2 className="w-5 h-5 animate-spin" /> : <Flame className="w-5 h-5" />}
           </div>
           <span
             className={`text-[10px] font-extrabold ${
@@ -354,6 +439,47 @@ const PitchCard = ({ pitch, isActive, onBlogOpen }: PitchCardProps) => {
             {neeshCount}
           </span>
         </button>
+
+        {!pitch.isSparkSpotlight && (
+          <button
+            id={`pitch-access-${pitch.projectId}`}
+            onClick={handleRequestAccess}
+            disabled={requestingAccess || accessStatus === "REQUESTED" || accessStatus === "ACCEPTED"}
+            className="flex flex-col items-center gap-0.5 group cursor-pointer disabled:opacity-80"
+            title="Ask Founder for Access"
+          >
+            <div
+              className={`w-11 h-11 rounded-full backdrop-blur-md flex items-center justify-center border transition-all shadow-md group-hover:scale-110 active:scale-95 ${
+                accessStatus === "ACCEPTED"
+                  ? "bg-emerald-500 border-emerald-700 text-white"
+                  : accessStatus === "REQUESTED"
+                  ? "bg-[#85CED1] border-[#0E7C86] text-slate-950"
+                  : "bg-white/95 hover:bg-white border-[#85CED1] text-[#0E7C86]"
+              }`}
+            >
+              {requestingAccess ? (
+                <Loader2 className="w-5 h-5 animate-spin" />
+              ) : accessStatus === "ACCEPTED" ? (
+                <Check className="w-5 h-5" />
+              ) : (
+                <KeyRound className="w-5 h-5" />
+              )}
+            </div>
+            <span
+              className={`text-[10px] font-extrabold ${
+                pitch.elevatorPitchUrl ? "text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)]" : "text-slate-700"
+              }`}
+            >
+              {accessStatus === "ACCEPTED"
+                ? "Approved"
+                : accessStatus === "REQUESTED"
+                ? "Requested"
+                : accessStatus === "DECLINED"
+                ? "Declined"
+                : "Access"}
+            </span>
+          </button>
+        )}
 
         <button
           id={`pitch-share-${pitch.projectId}`}

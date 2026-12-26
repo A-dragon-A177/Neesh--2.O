@@ -16,6 +16,10 @@ export interface ValidatedBuyer {
   lastInteractionAt: string | null;
   inPilotCohort?: boolean;
   pilotEnrolledAt?: string | null;
+  accessStatus?: "NONE" | "REQUESTED" | "ACCEPTED" | "DECLINED";
+  accessNote?: string | null;
+  accessRequestedAt?: string | null;
+  accessDecidedAt?: string | null;
 }
 
 export interface ValidatedBuyersData {
@@ -23,6 +27,7 @@ export interface ValidatedBuyersData {
   goldCount: number;
   silverCount: number;
   bronzeCount: number;
+  pendingAccessCount?: number;
   totalValidated: number;
 }
 
@@ -91,9 +96,25 @@ export const useValidatedBuyers = (projectId: string | undefined) => {
     }
   };
 
+  const decideAccessRequest = async (memberId: string, decision: "ACCEPT" | "DECLINE") => {
+    if (!projectId) return null;
+    try {
+      const res = await apiClient.post<{ memberId: string; accessStatus: "ACCEPTED" | "DECLINED" }>(
+        `/api/projects/${projectId}/access-requests/${memberId}/decide`,
+        { decision }
+      );
+      await fetchData({ silent: true });
+      toast.success(decision === "ACCEPT" ? "Access request accepted!" : "Access request declined.");
+      return res;
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to update access request.");
+      throw err;
+    }
+  };
+
   useEffect(() => {
     fetchData();
   }, [fetchData]);
 
-  return { data, loading, error, refetch: fetchData, togglePilotCohort };
+  return { data, loading, error, refetch: fetchData, togglePilotCohort, decideAccessRequest };
 };

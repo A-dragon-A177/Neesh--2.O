@@ -1,6 +1,32 @@
 import { Request, Response } from 'express';
 import { supabase } from '../config/supabase';
 import { randomUUID } from 'crypto';
+import { AbuseCaseService } from '../services/AbuseCaseService';
+import { NotificationService } from '../services/NotificationService';
+import { HuddleError } from '../services/HuddleService';
+
+async function resolveAuthenticatedUser(req: Request): Promise<{ id: string; email: string; name: string } | null> {
+    const reqUser = (req as any).user;
+    if (reqUser?.id) {
+        const email = String(reqUser.email || '').trim().toLowerCase();
+        const name = String(reqUser.rawMetadata?.full_name || reqUser.rawMetadata?.name || reqUser.name || email.split('@')[0] || 'User').trim();
+        return { id: reqUser.id, email, name };
+    }
+    const authHeader = String(req.headers.authorization || '');
+    if (!authHeader.startsWith('Bearer ')) return null;
+    const token = authHeader.slice(7).trim();
+    if (!token) return null;
+    try {
+        const { data, error } = await supabase.auth.getUser(token);
+        if (error || !data?.user?.id) return null;
+        const email = String(data.user.email || '').trim().toLowerCase();
+        const meta = data.user.user_metadata || {};
+        const name = String(meta.full_name || meta.name || email.split('@')[0] || 'User').trim();
+        return { id: data.user.id, email, name };
+    } catch {
+        return null;
+    }
+}
 
 function computeValidationTier(m: any): 'GOLD' | 'SILVER' | 'BRONZE' {
     const priority = m.interest_tag_priority ? Number(m.interest_tag_priority) : null;
@@ -177,27 +203,48 @@ export class AudienceController {
      */
     async recordInterest(req: Request, res: Response) {
         try {
-            const { projectId } = req.params;
-            const { name, email, tagId, tagLabel, tagPriority, otherText } = req.body;
+            const projectId = req.params.id || req.params.projectId;
+            const { tagId, tagLabel, tagPriority, otherText } = req.body || {};
 
-            console.log('[AudienceController] recordInterest:', { projectId, email, tagLabel, tagPriority });
-
-            if (!email || !email.trim()) {
-                return res.status(400).json({ error: 'Email is required' });
+            const authUser = await resolveAuthenticatedUser(req);
+            if (!authUser) {
+                return res.status(401).json({ error: 'Please sign in to express interest' });
             }
+            await AbuseCaseService.assertNotBanned(authUser.id);
 
-            const resolvedEmail = email.trim().toLowerCase();
-            const resolvedName = name?.trim() || resolvedEmail.split('@')[0] || 'Supporter';
+            const resolvedEmail = authUser.email || `user-${authUser.id}@neesh.local`;
+            const resolvedName = authUser.name || (req.body?.name ? String(req.body.name).trim() : '') || resolvedEmail.split('@')[0] || 'Supporter';
             const now = new Date().toISOString();
 
-            // Find existing member for this project & email
-            const { data: existing, error: findErr } = await supabase
+            // Verify project or spark exists (supports linked projectId or sparkId)
+            const { data: project } = await supabase
+                .from('projects')
+                .select('id, owner_id, title')
+                .eq('id', projectId)
+                .maybeSingle();
+
+            if (!project) {
+                return res.status(404).json({ error: 'Spotlight project not found' });
+            }
+
+            // Find existing member for this project by user_id or email
+            const { data: byUser } = await supabase
                 .from('audience_members')
                 .select('*')
                 .eq('project_id', projectId)
-                .eq('email', resolvedEmail)
+                .eq('requester_user_id', authUser.id)
                 .maybeSingle();
 
+            const { data: byEmail, error: findErr } = byUser
+                ? { data: byUser, error: null }
+                : await supabase
+                    .from('audience_members')
+                    .select('*')
+                    .eq('project_id', projectId)
+                    .eq('email', resolvedEmail)
+                    .maybeSingle();
+
+            const existing = byUser || byEmail;
             if (findErr) {
                 console.error('[AudienceController] Error checking existing member:', findErr);
             }
@@ -208,13 +255,14 @@ export class AudienceController {
 
             const updatePayload: any = {
                 name: resolvedName,
+                requester_user_id: authUser.id,
                 has_explicit_intent: true,
                 explicit_intent_at: existing?.explicit_intent_at || now,
-                interest_tag_id: tagId || 'other',
-                interest_tag_label: tagLabel || 'Other',
-                interest_tag_priority: tagPriority !== undefined ? Number(tagPriority) : 99,
-                interest_other_text: otherText ? String(otherText).trim() : null,
-                interested_at: now,
+                interest_tag_id: tagId || existing?.interest_tag_id || 'reel_interest',
+                interest_tag_label: tagLabel || existing?.interest_tag_label || 'Interested',
+                interest_tag_priority: tagPriority !== undefined ? Number(tagPriority) : (existing?.interest_tag_priority ?? 2),
+                interest_other_text: otherText ? String(otherText).trim() : (existing?.interest_other_text || null),
+                interested_at: existing?.interested_at || now,
                 last_interaction_at: now,
                 engagement_score: Math.max(existing?.engagement_score || 0, tagPriority === 1 ? 75 : 50),
                 confidence_score: Math.max(existing?.confidence_score || 0, 0.7),
@@ -251,21 +299,31 @@ export class AudienceController {
                 }
             }
 
+            const { count } = await supabase
+                .from('audience_members')
+                .select('*', { count: 'exact', head: true })
+                .eq('project_id', projectId)
+                .not('interested_at', 'is', null);
+
             const tier = computeValidationTier({
                 ...existing,
                 ...updatePayload
             });
 
-            console.log(`[AudienceController] Interest recorded successfully: project=${projectId}, email=${resolvedEmail}, tier=${tier}, alreadySubmitted=${alreadySubmitted}`);
-
             return res.json({
                 memberId,
                 validationTier: tier,
+                count: count || 1,
+                interested: true,
+                accessStatus: existing?.access_status || 'NONE',
                 message: alreadySubmitted ? 'Interest updated successfully!' : 'Interest recorded successfully!',
                 alreadySubmitted
             });
 
-        } catch (error) {
+        } catch (error: any) {
+            if (error instanceof HuddleError) {
+                return res.status(error.statusCode).json({ error: error.message });
+            }
             console.error('[AudienceController] recordInterest error:', error);
             return res.status(500).json({ error: 'Internal server error' });
         }
@@ -302,12 +360,14 @@ export class AudienceController {
     async checkUserInterest(req: Request, res: Response) {
         try {
             const { projectId } = req.params;
-            const email = (req.query.email as string)?.trim()?.toLowerCase();
+            const authUser = await resolveAuthenticatedUser(req);
+            const email = ((req.query.email as string) || authUser?.email || '').trim().toLowerCase();
 
-            if (!email) {
+            if (!email && !authUser?.id) {
                 return res.json({
                     alreadySubmitted: false,
                     interested: false,
+                    accessStatus: 'NONE',
                     tagLabel: null,
                     interestTagLabel: null,
                     hasSubmittedFeedback: false,
@@ -315,12 +375,28 @@ export class AudienceController {
                 });
             }
 
-            const { data: member, error } = await supabase
-                .from('audience_members')
-                .select('*')
-                .eq('project_id', projectId)
-                .eq('email', email)
-                .maybeSingle();
+            let member: any = null;
+            let error: any = null;
+            if (authUser?.id) {
+                const byUser = await supabase
+                    .from('audience_members')
+                    .select('*')
+                    .eq('project_id', projectId)
+                    .eq('requester_user_id', authUser.id)
+                    .maybeSingle();
+                member = byUser.data;
+                error = byUser.error;
+            }
+            if (!member && email) {
+                const byEmail = await supabase
+                    .from('audience_members')
+                    .select('*')
+                    .eq('project_id', projectId)
+                    .eq('email', email)
+                    .maybeSingle();
+                member = byEmail.data;
+                error = byEmail.error;
+            }
 
             if (error) {
                 console.error('[AudienceController] Error checking user interest:', error);
@@ -351,6 +427,7 @@ export class AudienceController {
             return res.json({
                 alreadySubmitted: hasInterest,
                 interested: hasInterest,
+                accessStatus: member.access_status || 'NONE',
                 tagId: member.interest_tag_id || null,
                 interestTagId: member.interest_tag_id || null,
                 tagLabel: member.interest_tag_label || null,
@@ -371,6 +448,7 @@ export class AudienceController {
             return res.json({
                 alreadySubmitted: false,
                 interested: false,
+                accessStatus: 'NONE',
                 tagLabel: null,
                 interestTagLabel: null,
                 hasSubmittedFeedback: false,
@@ -411,7 +489,7 @@ export class AudienceController {
             });
 
             const buyers = (members || [])
-                .filter(m => Boolean(m.interested_at || m.has_explicit_intent || m.feedback_text))
+                .filter(m => Boolean(m.interested_at || m.has_explicit_intent || m.feedback_text || (m.access_status && m.access_status !== 'NONE')))
                 .map(m => {
                     // Inject question_count for tier computation
                     const enrichedMember = { ...m, question_count: questionCountMap[m.id] || 0 };
@@ -430,24 +508,284 @@ export class AudienceController {
                         lastInteractionAt: m.last_interaction_at || m.interested_at || null,
                         inPilotCohort: Boolean(m.in_pilot_cohort),
                         pilotEnrolledAt: m.pilot_enrolled_at || null,
+                        accessStatus: m.access_status || 'NONE',
+                        accessNote: m.access_note || null,
+                        accessRequestedAt: m.access_requested_at || null,
+                        accessDecidedAt: m.access_decided_at || null,
                     };
                 });
 
             const goldCount = buyers.filter(b => b.validationTier === 'GOLD').length;
             const silverCount = buyers.filter(b => b.validationTier === 'SILVER').length;
             const bronzeCount = buyers.filter(b => b.validationTier === 'BRONZE').length;
+            const pendingAccessCount = buyers.filter(b => b.accessStatus === 'REQUESTED').length;
 
             return res.json({
                 buyers,
                 goldCount,
                 silverCount,
                 bronzeCount,
+                pendingAccessCount,
                 totalValidated: buyers.length,
                 total: buyers.length,
                 summary: { gold: goldCount, silver: silverCount, bronze: bronzeCount }
             });
         } catch (error) {
             console.error('[AudienceController] getValidatedBuyers error:', error);
+            return res.status(500).json({ error: 'Internal server error' });
+        }
+    }
+
+    /**
+     * POST /api/projects/:id/request-access
+     * G6: Explorer requests access from reel or Spotlight.
+     */
+    async requestAccess(req: Request, res: Response) {
+        try {
+            const projectId = req.params.id || req.params.projectId;
+            const authUser = await resolveAuthenticatedUser(req);
+            if (!authUser) {
+                return res.status(401).json({ error: 'Please sign in to request access' });
+            }
+            await AbuseCaseService.assertNotBanned(authUser.id);
+
+            const { data: project, error: projErr } = await supabase
+                .from('projects')
+                .select('id, owner_id, title')
+                .eq('id', projectId)
+                .maybeSingle();
+
+            if (projErr || !project) {
+                return res.status(404).json({ error: 'Spotlight project not found' });
+            }
+
+            if (project.owner_id === authUser.id) {
+                return res.status(400).json({ error: 'Project owner already has full access' });
+            }
+
+            const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 500) : null;
+            const resolvedEmail = authUser.email || `user-${authUser.id}@neesh.local`;
+            const now = new Date().toISOString();
+
+            const { data: byUser } = await supabase
+                .from('audience_members')
+                .select('*')
+                .eq('project_id', projectId)
+                .eq('requester_user_id', authUser.id)
+                .maybeSingle();
+
+            const { data: byEmail } = byUser
+                ? { data: byUser }
+                : await supabase
+                    .from('audience_members')
+                    .select('*')
+                    .eq('project_id', projectId)
+                    .eq('email', resolvedEmail)
+                    .maybeSingle();
+
+            const existing = byUser || byEmail;
+            if (existing?.access_status === 'ACCEPTED') {
+                return res.json({ memberId: existing.id, accessStatus: 'ACCEPTED', alreadyAccepted: true });
+            }
+
+            let memberId = existing?.id;
+            if (existing) {
+                const { error: updErr } = await supabase
+                    .from('audience_members')
+                    .update({
+                        requester_user_id: authUser.id,
+                        name: existing.name || authUser.name,
+                        has_explicit_intent: true,
+                        access_status: 'REQUESTED',
+                        access_note: note ?? existing.access_note ?? null,
+                        access_requested_at: existing.access_requested_at || now,
+                        last_interaction_at: now,
+                    })
+                    .eq('id', existing.id);
+                if (updErr) {
+                    return res.status(500).json({ error: 'Failed to save access request' });
+                }
+            } else {
+                memberId = randomUUID();
+                const { error: insErr } = await supabase
+                    .from('audience_members')
+                    .insert({
+                        id: memberId,
+                        project_id: projectId,
+                        requester_user_id: authUser.id,
+                        name: authUser.name,
+                        email: resolvedEmail,
+                        has_explicit_intent: true,
+                        interest_tag_id: 'access_request',
+                        interest_tag_label: 'Access Request',
+                        interest_tag_priority: 2,
+                        access_status: 'REQUESTED',
+                        access_note: note,
+                        access_requested_at: now,
+                        first_interaction_at: now,
+                        last_interaction_at: now,
+                        engagement_score: 60,
+                        confidence_score: 0.75,
+                    });
+                if (insErr) {
+                    return res.status(500).json({ error: 'Failed to submit access request' });
+                }
+            }
+
+            // Notify project owner
+            try {
+                if (project.owner_id) {
+                    const { data: ownerRow } = await supabase
+                        .from('users')
+                        .select('email')
+                        .eq('id', project.owner_id)
+                        .maybeSingle();
+                    let ownerEmail = ownerRow?.email || null;
+                    if (!ownerEmail) {
+                        const { data: authOwner } = await supabase.auth.admin.getUserById(project.owner_id);
+                        ownerEmail = authOwner?.user?.email || null;
+                    }
+                    if (ownerEmail) {
+                        await NotificationService.send({
+                            userId: project.owner_id,
+                            recipientEmail: ownerEmail,
+                            type: 'ACCESS_REQUEST_RECEIVED',
+                            data: {
+                                projectId,
+                                projectTitle: project.title,
+                                requesterName: authUser.name,
+                                requesterEmail: resolvedEmail,
+                                note: note || '',
+                            },
+                        });
+                    }
+                }
+            } catch (notifyErr) {
+                console.warn('[AudienceController] Access request email failed (non-blocking):', notifyErr);
+            }
+
+            return res.json({ memberId, accessStatus: 'REQUESTED' });
+        } catch (error: any) {
+            if (error instanceof HuddleError) {
+                return res.status(error.statusCode).json({ error: error.message });
+            }
+            console.error('[AudienceController] requestAccess error:', error);
+            return res.status(500).json({ error: 'Internal server error' });
+        }
+    }
+
+    /**
+     * GET /api/projects/:id/access-status
+     */
+    async getAccessStatus(req: Request, res: Response) {
+        try {
+            const projectId = req.params.id || req.params.projectId;
+            const authUser = await resolveAuthenticatedUser(req);
+            if (!authUser) {
+                return res.status(401).json({ error: 'Authentication required' });
+            }
+
+            const { data: byUser } = await supabase
+                .from('audience_members')
+                .select('id, access_status, interested_at')
+                .eq('project_id', projectId)
+                .eq('requester_user_id', authUser.id)
+                .maybeSingle();
+
+            const member = byUser || (authUser.email
+                ? (await supabase
+                    .from('audience_members')
+                    .select('id, access_status, interested_at')
+                    .eq('project_id', projectId)
+                    .eq('email', authUser.email)
+                    .maybeSingle()).data
+                : null);
+
+            return res.json({
+                memberId: member?.id || null,
+                accessStatus: member?.access_status || 'NONE',
+                interested: Boolean(member?.interested_at),
+            });
+        } catch (error) {
+            console.error('[AudienceController] getAccessStatus error:', error);
+            return res.status(500).json({ error: 'Internal server error' });
+        }
+    }
+
+    /**
+     * POST /api/projects/:id/access-requests/:memberId/decide
+     * G6: Owner founder accepts or declines an Explorer's access request.
+     */
+    async decideAccessRequest(req: Request, res: Response) {
+        try {
+            const projectId = req.params.id || req.params.projectId;
+            const { memberId } = req.params;
+            const authUser = await resolveAuthenticatedUser(req);
+            if (!authUser) {
+                return res.status(401).json({ error: 'Authentication required' });
+            }
+
+            const { data: project, error: projErr } = await supabase
+                .from('projects')
+                .select('id, owner_id, title')
+                .eq('id', projectId)
+                .maybeSingle();
+
+            if (projErr || !project) {
+                return res.status(404).json({ error: 'Project not found' });
+            }
+            if (project.owner_id !== authUser.id) {
+                return res.status(403).json({ error: 'Forbidden: Only the project owner can decide access requests' });
+            }
+
+            const rawDecision = String(req.body?.decision || '').toUpperCase().trim();
+            if (rawDecision !== 'ACCEPT' && rawDecision !== 'DECLINE') {
+                return res.status(400).json({ error: 'decision must be ACCEPT or DECLINE' });
+            }
+            const nextStatus = rawDecision === 'ACCEPT' ? 'ACCEPTED' : 'DECLINED';
+            const now = new Date().toISOString();
+
+            const { data: updated, error: updErr } = await supabase
+                .from('audience_members')
+                .update({
+                    access_status: nextStatus,
+                    access_decided_at: now,
+                    access_decided_by: authUser.id,
+                    last_interaction_at: now,
+                })
+                .eq('id', memberId)
+                .eq('project_id', projectId)
+                .select('*')
+                .maybeSingle();
+
+            if (updErr || !updated) {
+                return res.status(404).json({ error: 'Access request record not found' });
+            }
+
+            try {
+                if (updated.email) {
+                    await NotificationService.send({
+                        userId: updated.requester_user_id || undefined,
+                        recipientEmail: updated.email,
+                        type: 'ACCESS_REQUEST_DECIDED',
+                        data: {
+                            projectId,
+                            projectTitle: project.title,
+                            decision: nextStatus,
+                        },
+                    });
+                }
+            } catch (notifyErr) {
+                console.warn('[AudienceController] Access decision email failed (non-blocking):', notifyErr);
+            }
+
+            return res.json({
+                memberId: updated.id,
+                accessStatus: updated.access_status,
+                accessDecidedAt: updated.access_decided_at,
+            });
+        } catch (error) {
+            console.error('[AudienceController] decideAccessRequest error:', error);
             return res.status(500).json({ error: 'Internal server error' });
         }
     }

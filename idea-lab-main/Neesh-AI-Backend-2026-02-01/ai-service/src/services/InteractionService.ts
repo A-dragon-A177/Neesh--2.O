@@ -57,16 +57,16 @@ export class InteractionService {
 
     // 1. Content length validation (100 to 2000 chars)
     const trimmedContent = (content || '').trim();
-    if (trimmedContent.length < 100 || trimmedContent.length > 2000) {
+    if (trimmedContent.length < 50 || trimmedContent.length > 2000) {
       throw new Error(
-        `Interaction content must be between 100 and 2000 characters (current length: ${trimmedContent.length})`
+        `Interaction content must be between 50 and 2000 characters (current length: ${trimmedContent.length})`
       );
     }
 
     // 2. Fetch explorer profile & prevent self-interaction
     const { data: explorer, error: explorerError } = await supabase
       .from('explorer_profiles')
-      .select('id, user_id, domain, state, pioneer_grade, is_banned')
+      .select('id, user_id, domain_id, pioneer_grade, is_banned')
       .eq('id', explorerId)
       .maybeSingle();
 
@@ -86,32 +86,32 @@ export class InteractionService {
     const effectiveFeePaise = isChargeEligible ? (input.requestedFeePaise || 0n) : 0n;
 
     // 3. Domain match check
-    let targetDomain: string | null = null;
+    let targetDomainId: string | null = null;
     let targetFounderId: string | null = null;
 
     if (spotlightId) {
       const { data: spotlight, error: spotError } = await supabase
         .from('spotlights')
-        .select('domain, founder_id')
+        .select('domain_id, founder_id')
         .eq('id', spotlightId)
         .maybeSingle();
 
       if (spotError || !spotlight) {
         throw new Error(`Spotlight not found: ${spotlightId}`);
       }
-      targetDomain = spotlight.domain;
+      targetDomainId = spotlight.domain_id;
       targetFounderId = spotlight.founder_id;
     } else if (sparkId) {
       const { data: spark, error: sparkError } = await supabase
         .from('sparks')
-        .select('domain, founder_id')
+        .select('domain_id, founder_id')
         .eq('id', sparkId)
         .maybeSingle();
 
       if (sparkError || !spark) {
         throw new Error(`Spark not found: ${sparkId}`);
       }
-      targetDomain = spark.domain;
+      targetDomainId = spark.domain_id;
       targetFounderId = spark.founder_id;
     }
 
@@ -119,8 +119,8 @@ export class InteractionService {
       throw new Error('Mismatched founderId: Does not match target spotlight/spark owner');
     }
 
-    if (targetDomain && explorer.domain && targetDomain !== explorer.domain) {
-      throw new Error(`Domain mismatch: Explorer is committed to '${explorer.domain}', target is '${targetDomain}'`);
+    if (targetDomainId && explorer.domain_id && targetDomainId !== explorer.domain_id) {
+      throw new Error(`Domain mismatch: Explorer is committed to '${explorer.domain_id}', target is '${targetDomainId}'`);
     }
 
     // 4. Duplicate prevention: Check for active interaction
@@ -164,6 +164,25 @@ export class InteractionService {
     });
     await StreakService.recordServerAction(explorerId, 'REVIEW');
 
+    if (sparkId) {
+      try {
+        const interactionsTable: any = supabase.from('interactions');
+        if (typeof interactionsTable?.select === 'function') {
+          const { count: totalSparkInts } = await interactionsTable
+            .select('*', { count: 'exact', head: true })
+            .eq('spark_id', sparkId);
+          if (totalSparkInts !== null && totalSparkInts !== undefined) {
+            await supabase
+              .from('sparks')
+              .update({ interaction_count: totalSparkInts })
+              .eq('id', sparkId);
+          }
+        }
+      } catch {
+        // non-blocking interaction_count sync
+      }
+    }
+
     // 6b. V20: Escrow hold for paid interactions (skipped completely if fee_paise is 0 / SCOUT)
     if (effectiveFeePaise > 0n) {
       await LedgerService.createEntry({
@@ -190,7 +209,7 @@ export class InteractionService {
           data: {
             sparkId,
             content: trimmedContent,
-            domain: targetDomain || 'Startup',
+            domain: targetDomainId || 'Startup',
           },
         });
       }
@@ -340,6 +359,12 @@ export class InteractionService {
       await DirectRequestService.completePaidInteraction(directReq.id);
     }
 
+    // 3. Evaluate Spotlight eligibility (>= 5 distinct non-founder Explorers)
+    if (updated.spark_id) {
+      const { SparkSpotlightService } = await import('./SparkSpotlightService');
+      await SparkSpotlightService.evaluateSparkEligibility(updated.spark_id);
+    }
+
     return updated;
   }
 
@@ -431,6 +456,11 @@ export class InteractionService {
 
     if (directReq && directReq.state !== 'COMPLETED') {
       await DirectRequestService.completePaidInteraction(directReq.id);
+    }
+
+    if (updated.spark_id) {
+      const { SparkSpotlightService } = await import('./SparkSpotlightService');
+      await SparkSpotlightService.evaluateSparkEligibility(updated.spark_id);
     }
 
     return updated;

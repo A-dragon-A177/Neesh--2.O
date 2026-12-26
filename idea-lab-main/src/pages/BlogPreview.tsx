@@ -256,6 +256,8 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
   const [otherInterestText, setOtherInterestText] = useState("");
   const [isSubmittingInterest, setIsSubmittingInterest] = useState(false);
   const [hasSubmittedInterest, setHasSubmittedInterest] = useState(false);
+  const [accessStatus, setAccessStatus] = useState<"NONE" | "REQUESTED" | "ACCEPTED" | "DECLINED">("NONE");
+  const [isRequestingAccess, setIsRequestingAccess] = useState(false);
   const [justSubmitted, setJustSubmitted] = useState(false);
   const [isUpdateSubmission, setIsUpdateSubmission] = useState(false);
   const [neeshCount, setNeeshCount] = useState<number>(0);
@@ -330,11 +332,13 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
 
     // 2. Fetch authoritative state from backend API
     apiClient.get<any>(
-      `/api/public/projects/${id}/check-interest?email=${encodeURIComponent(user.email)}`,
-      { skipAuth: true }
+      `/api/public/projects/${id}/check-interest?email=${encodeURIComponent(user.email)}`
     ).then(res => {
       if (!res) return;
       setUserActivity(res);
+      if (res.accessStatus) {
+        setAccessStatus(res.accessStatus);
+      }
 
       const isInterested = Boolean(res.alreadySubmitted || res.interested);
       if (isInterested) {
@@ -488,7 +492,7 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
         tagLabel: isOther ? "Other" : (selectedTag ? selectedTag.label : "Other"),
         tagPriority: isOther ? 99 : (selectedTag ? selectedTag.priority : 99),
         otherText: isOther ? otherInterestText.trim() : undefined,
-      }, { skipAuth: true });
+      });
 
       try {
         localStorage.setItem(`neesh_interest_${id}_${userEmail.toLowerCase()}`, JSON.stringify({
@@ -2082,8 +2086,8 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
               )}
             </div>
 
-            {/* Glowing Blue "I'm Interested" Button Alone */}
-            <div className="max-w-5xl mx-auto px-4 sm:px-6 mb-10 flex justify-center">
+            {/* Glowing Blue "I'm Interested" & "Ask for Access" CTA Row */}
+            <div className="max-w-5xl mx-auto px-4 sm:px-6 mb-10 flex flex-col sm:flex-row items-center justify-center gap-4">
               <Button
                 onClick={() => {
                   if (!user) {
@@ -2101,6 +2105,50 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
                   <Flame className="w-3.5 h-3.5 text-[#09daed] fill-[#09daed]" />
                   <span>{neeshCount} Neeshed</span>
                 </span>
+              </Button>
+
+              <Button
+                variant="outline"
+                disabled={isRequestingAccess || accessStatus === "REQUESTED" || accessStatus === "ACCEPTED"}
+                onClick={async () => {
+                  if (!user) {
+                    setShowSignInGate(true);
+                    return;
+                  }
+                  if (!id) return;
+                  setIsRequestingAccess(true);
+                  try {
+                    const res = await apiClient.post<{ accessStatus: "REQUESTED" | "ACCEPTED" }>(
+                      `/api/projects/${id}/request-access`,
+                      {}
+                    );
+                    const next = res?.accessStatus || "REQUESTED";
+                    setAccessStatus(next);
+                    toast({
+                      title: next === "ACCEPTED" ? "Access already approved" : "Access request sent!",
+                      description: "The founder will review your request in their Audience Inbox.",
+                    });
+                  } catch (err: any) {
+                    toast({
+                      title: "Could not request access",
+                      description: err?.message || "Please try again.",
+                      variant: "destructive",
+                    });
+                  } finally {
+                    setIsRequestingAccess(false);
+                  }
+                }}
+                className="w-full sm:w-auto h-14 sm:h-16 px-7 rounded-2xl border-2 border-[#0E7C86] text-[#0E7C86] hover:bg-[#0E7C86]/10 font-extrabold text-base cursor-pointer"
+              >
+                {accessStatus === "ACCEPTED"
+                  ? "Access Approved ✓"
+                  : accessStatus === "REQUESTED"
+                  ? "Access Requested"
+                  : accessStatus === "DECLINED"
+                  ? "Access Declined"
+                  : isRequestingAccess
+                  ? "Requesting..."
+                  : "Ask for Access"}
               </Button>
             </div>
 

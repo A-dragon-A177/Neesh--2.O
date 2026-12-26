@@ -17,6 +17,8 @@ import { LocalV19Store, DEFAULT_FEEDBACK_TAGS } from '../services/LocalV19Store'
 import { LocalHuddleStore } from '../services/LocalHuddleStore';
 import { AbuseCaseService } from '../services/AbuseCaseService';
 import { HuddleError } from '../services/HuddleService';
+import { SPARK_FEED_STATES, SPARK_STATES } from '../constants/sparkStates';
+import { SparkSpotlightError, SparkSpotlightService } from '../services/SparkSpotlightService';
 
 export class SparkController {
   /**
@@ -154,7 +156,7 @@ export class SparkController {
             current_traction: current_traction || 'Early ideation and initial market validation',
             biggest_unknown: biggest_unknown || 'Customer willingness to pay and retention',
             feedback_tags: sparkFeedbackTags,
-            state: 'SPARK',
+            state: SPARK_STATES.SPARK,
             interaction_count: 0,
           })
           .select('id, domain_id, feedback_tags, state, created_at')
@@ -339,7 +341,7 @@ export class SparkController {
       // Check for associated Spotlight
       const { data: spotlight } = await supabase
         .from('spotlights')
-        .select('id, state')
+        .select('id, state, project_id')
         .eq('spark_id', currentSpark.id)
         .maybeSingle();
 
@@ -363,11 +365,11 @@ export class SparkController {
         .select(
           huddlesFlag
             ? `
-          id, explorer_id, interaction_type, status, founder_rating, content, created_at,
+          id, explorer_id, interaction_type, state, founder_rating, founder_response, content, created_at,
           explorer_profiles (username, display_name, pioneer_grade, role_title, role_company, role_status, assists_count, huddles_count, paid_huddles_enabled, free_huddles_enabled, fixed_price_only)
         `
             : `
-          id, explorer_id, status, founder_rating, content, created_at,
+          id, explorer_id, state, founder_rating, founder_response, content, created_at,
           explorer_profiles (username, pioneer_grade)
         `
         )
@@ -394,10 +396,11 @@ export class SparkController {
         const ep = it.explorer_profiles as any;
         return {
           id: it.id,
-          status: it.status,
+          status: it.state,
+          state: it.state,
           rating: canSeeRatings ? it.founder_rating : null,
           founder_rating: canSeeRatings ? it.founder_rating : null,
-          founder_response: null as string | null,
+          founder_response: it.founder_response || null,
           content: it.content,
           created_at: it.created_at,
           explorerUsername: ep?.username || 'Verified Pioneer',
@@ -472,7 +475,8 @@ export class SparkController {
               : DEFAULT_FEEDBACK_TAGS,
         created_at: currentSpark.created_at,
         spotlightId: spotlight?.id || null,
-        isSpotlight: currentSpark.state === 'SPOTLIGHT' || !!spotlight,
+        projectId: spotlight?.project_id || null,
+        isSpotlight: currentSpark.state === SPARK_STATES.SPOTLIGHT || !!spotlight,
         activeSprint: activeSprint ? {
           id: activeSprint.id,
           pioneerCount: activeSprint.pioneer_count || 0,
@@ -484,6 +488,37 @@ export class SparkController {
     } catch (err: any) {
       console.error('[SparkController] getSparkById error:', err);
       res.status(500).json({ error: 'Internal server error' });
+    }
+  }
+
+  /**
+   * POST /api/sparks/:id/spotlight
+   * G3: Owner founder converts a SPOTLIGHT_ELIGIBLE Spark into ONE Spotlight + Project + Blog.
+   */
+  public static async createSpotlight(req: Request, res: Response): Promise<void> {
+    try {
+      const userId = (req as any).user?.id;
+      if (!userId) {
+        res.status(401).json({ error: 'Authentication required' });
+        return;
+      }
+      await AbuseCaseService.assertNotBanned(userId);
+
+      const sparkId = String(req.params.id || '').trim();
+      if (!sparkId) {
+        res.status(400).json({ error: 'Spark ID is required' });
+        return;
+      }
+
+      const result = await SparkSpotlightService.createSpotlightFromSpark(sparkId, userId);
+      res.status(result.alreadyExists ? 200 : 201).json(result);
+    } catch (err: any) {
+      if (err instanceof SparkSpotlightError || err instanceof HuddleError) {
+        res.status(err.statusCode).json({ error: err.message, code: err.code });
+        return;
+      }
+      console.error('[SparkController] createSpotlight error:', err);
+      res.status(500).json({ error: err?.message || 'Internal server error' });
     }
   }
 
@@ -594,6 +629,7 @@ export class SparkController {
           current_traction, biggest_unknown, feedback_tags, state, interaction_count, created_at,
           domains (id, name, slug)
         `)
+        .in('state', [...SPARK_FEED_STATES])
         .order('created_at', { ascending: false })
         .limit(limit);
 
@@ -726,6 +762,7 @@ export class SparkController {
           id, domain_id, one_sentence_pitch, problem_solving, interaction_count, created_at,
           domains (name, slug)
         `)
+        .in('state', [...SPARK_FEED_STATES])
         .order('created_at', { ascending: false })
         .limit(limit);
 

@@ -165,7 +165,7 @@ async function run() {
     const { data: sparkRow } = await admin.from('sparks').insert({
       founder_id: founder.userId, domain_id: domId, startup_name: `S4Spark_${suffix}`,
       one_sentence_pitch: 'Testing Stage 4 Huddle price rules and abuse cases on local Supabase.',
-      problem_solving: 'Security', current_traction: 'Seed', biggest_unknown: 'GTM', state: 'LIVE',
+      problem_solving: 'Security', current_traction: 'Seed', biggest_unknown: 'GTM', state: 'SPARK',
     }).select('id').single();
 
     // 2. HTTP: SCOUT calling API directly cannot enable paid, set prices, or receive paid Huddle / Direct Request

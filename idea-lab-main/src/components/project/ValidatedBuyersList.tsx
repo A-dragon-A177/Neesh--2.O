@@ -5,6 +5,7 @@ interface ValidatedBuyersListProps {
   buyers: ValidatedBuyer[];
   earlyAccessPrice?: number | null;
   compact?: boolean;
+  onDecideAccess?: (memberId: string, decision: "ACCEPT" | "DECLINE") => Promise<any>;
 }
 
 const tierConfig = {
@@ -43,7 +44,7 @@ const tierConfig = {
   },
 };
 
-const ValidatedBuyersList = ({ buyers, earlyAccessPrice, compact = false }: ValidatedBuyersListProps) => {
+const ValidatedBuyersList = ({ buyers, earlyAccessPrice, compact = false, onDecideAccess }: ValidatedBuyersListProps) => {
   if (buyers.length === 0) {
     return (
       <div className="text-center py-10 px-4 border border-dashed border-gray-200 rounded-2xl bg-slate-50/20 font-sans">
@@ -153,6 +154,49 @@ const ValidatedBuyersList = ({ buyers, earlyAccessPrice, compact = false }: Vali
                   </span>
                 </div>
               </div>
+
+              {/* Access Request Status & Decision Actions (G6) */}
+              {buyer.accessStatus && buyer.accessStatus !== "NONE" && (
+                <div className="flex flex-col gap-1 min-w-[150px]">
+                  <span className="text-[10px] uppercase font-bold tracking-wider text-gray-400">Access Request</span>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span
+                      className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
+                        buyer.accessStatus === "ACCEPTED"
+                          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                          : buyer.accessStatus === "DECLINED"
+                          ? "bg-rose-50 text-rose-700 border-rose-200"
+                          : "bg-amber-50 text-amber-800 border-amber-200"
+                      }`}
+                    >
+                      {buyer.accessStatus}
+                    </span>
+                    {onDecideAccess && buyer.accessStatus === "REQUESTED" && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => onDecideAccess(buyer.id, "ACCEPT")}
+                          className="px-2.5 py-1 rounded-lg bg-[#0E7C86] hover:bg-[#0B666E] text-white text-[11px] font-bold cursor-pointer"
+                        >
+                          Accept
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onDecideAccess(buyer.id, "DECLINE")}
+                          className="px-2.5 py-1 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-[11px] font-bold cursor-pointer"
+                        >
+                          Decline
+                        </button>
+                      </>
+                    )}
+                  </div>
+                  {buyer.accessNote && (
+                    <span className="text-[11px] text-slate-500 line-clamp-2" title={buyer.accessNote}>
+                      "{buyer.accessNote}"
+                    </span>
+                  )}
+                </div>
+              )}
 
               {/* Last interaction date */}
               {buyer.lastInteractionAt && (

@@ -82,7 +82,7 @@ export class ProjectController {
 
             const { data: projects, error } = await supabase
                 .from('projects')
-                .select('*, audience_members(count), question_clusters(count)')
+                .select('*')
                 .eq('owner_id', req.user?.id)
                 .eq('deleted', false)
                 .order('created_at', { ascending: false });
@@ -92,18 +92,30 @@ export class ProjectController {
                 return res.status(500).json({ error: 'Failed to fetch projects' });
             }
 
+            const projectIds = (projects || []).map((p: any) => p.id);
+            const membersCountMap: Record<string, number> = {};
+            const questionsCountMap: Record<string, number> = {};
+            if (projectIds.length > 0) {
+                const [{ data: memberRows }, { data: clusterRows }] = await Promise.all([
+                    supabase.from('audience_members').select('project_id').in('project_id', projectIds),
+                    supabase.from('question_clusters').select('project_id').in('project_id', projectIds),
+                ]);
+                for (const m of memberRows || []) {
+                    if (m.project_id) membersCountMap[m.project_id] = (membersCountMap[m.project_id] || 0) + 1;
+                }
+                for (const q of clusterRows || []) {
+                    if (q.project_id) questionsCountMap[q.project_id] = (questionsCountMap[q.project_id] || 0) + 1;
+                }
+            }
+
             console.log('[ProjectController] Retrieved projects:', projects?.length || 0);
 
-            // Transform to frontend format with audience view counts computed from related tables
-            const transformedProjects = (projects || []).map((project: any) => {
-                const membersCount = Array.isArray(project.audience_members) && project.audience_members[0]?.count != null
-                    ? Number(project.audience_members[0].count)
-                    : 0;
-                const questionsCount = Array.isArray(project.question_clusters) && project.question_clusters[0]?.count != null
-                    ? Number(project.question_clusters[0].count)
-                    : 0;
-                return this.transformPublicProject(project, undefined, undefined, { membersCount, questionsCount });
-            });
+            const transformedProjects = (projects || []).map((project: any) =>
+                this.transformPublicProject(project, undefined, undefined, {
+                    membersCount: membersCountMap[project.id] || 0,
+                    questionsCount: questionsCountMap[project.id] || 0,
+                })
+            );
 
             res.json(transformedProjects);
         } catch (error) {
@@ -245,6 +257,21 @@ export class ProjectController {
             }
             if (body.elevatorPitchUrl !== undefined || body.elevator_pitch_url !== undefined) {
                 updateData.elevator_pitch_url = body.elevatorPitchUrl || body.elevator_pitch_url;
+            }
+            const rawDuration = body.elevatorPitchDuration !== undefined ? body.elevatorPitchDuration : body.elevator_pitch_duration;
+            if (rawDuration !== undefined) {
+                if (rawDuration !== null && rawDuration !== '') {
+                    const numDur = Number(rawDuration);
+                    if (!Number.isFinite(numDur) || numDur <= 0 || numDur > 30) {
+                        return res.status(400).json({ error: 'Pitch video must be 30 seconds or less' });
+                    }
+                    updateData.elevator_pitch_duration = Math.round(numDur);
+                } else {
+                    updateData.elevator_pitch_duration = null;
+                }
+            }
+            if (body.elevatorPitchThumbnail !== undefined || body.elevator_pitch_thumbnail !== undefined) {
+                updateData.elevator_pitch_thumbnail = body.elevatorPitchThumbnail ?? body.elevator_pitch_thumbnail;
             }
             if (body.timerDeadline !== undefined || body.timer_deadline !== undefined) {
                 updateData.timer_deadline = body.timerDeadline || body.timer_deadline;
