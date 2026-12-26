@@ -619,8 +619,6 @@ const Project = () => {
                   onboardingCompleted: project.onboarding_completed,
                   elevatorPitchUrl: project.elevator_pitch_url || null,
                   earlyAccessPrice: project.early_access_price,
-                  timerDeadline: project.timer_deadline,
-                  stage3Deadline: project.stage3_deadline,
                   createdAt: project.created_at,
                 }}
                 validationAnswers={project.validation_answers || null}

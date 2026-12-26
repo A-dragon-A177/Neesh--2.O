@@ -124,7 +124,7 @@ export const useResponsePage = (projectId: string | undefined) => {
                         ? {
                             ...q,
                             customAdminAnswer: answer,
-                            status: "answered",
+                            status: "answered" as const,
                             respondedAt: res.respondedAt,
                             answeredAt: q.answeredAt || res.respondedAt,
                         }

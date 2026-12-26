@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef, type Context } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import apiClient from "@/lib/api";
 
@@ -26,7 +26,7 @@ interface SubscriptionContextType {
 }
 
 const globalObj = typeof window !== 'undefined' ? (window as any) : (globalThis as any);
-const SubscriptionContext = globalObj.__NEESH_SUBSCRIPTION_CONTEXT__ || (globalObj.__NEESH_SUBSCRIPTION_CONTEXT__ = createContext<SubscriptionContextType | undefined>(undefined));
+const SubscriptionContext: Context<SubscriptionContextType | undefined> = globalObj.__NEESH_SUBSCRIPTION_CONTEXT__ || (globalObj.__NEESH_SUBSCRIPTION_CONTEXT__ = createContext<SubscriptionContextType | undefined>(undefined));
 
 const defaultSubscriptionValue: SubscriptionContextType = {
   subscription: null,

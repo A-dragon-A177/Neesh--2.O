@@ -1,5 +1,4 @@
 import { useState, useEffect } from "react";
-import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "./useAuth";
 import { toast } from "sonner";
 import apiClient from "@/lib/api";
@@ -89,7 +88,7 @@ export const useDocuments = (projectId: string | undefined) => {
       // I'll quickly check if I can add a put variant to uploadFile or just use fetch with safeGetSession
       const session = await apiClient.safeGetSession();
       const token = session?.access_token;
-      const backendUrl = import.meta.env.VITE_BACKEND_URL || "http://localhost:8081";
+      const backendUrl = import.meta.env.VITE_API_URL || import.meta.env.VITE_BACKEND_URL || "http://localhost:5000";
 
       const formData = new FormData();
       formData.append("file", file);
@@ -127,13 +126,7 @@ export const useDocuments = (projectId: string | undefined) => {
     }
 
     try {
-      // Soft delete
-      const { error: deleteError } = await supabase
-        .from("documents")
-        .update({ is_active: false })
-        .eq("id", documentId);
-
-      if (deleteError) throw deleteError;
+      await apiClient.delete(`/api/documents/${documentId}`);
 
       setDocuments(prev => prev.filter(d => d.id !== documentId));
       toast.success("Document deleted successfully!");
@@ -153,12 +146,7 @@ export const useDocuments = (projectId: string | undefined) => {
     }
 
     try {
-      const { error: updateError } = await supabase
-        .from("documents")
-        .update({ original_filename: newName })
-        .eq("id", documentId);
-
-      if (updateError) throw updateError;
+      await apiClient.patch(`/api/documents/${documentId}`, { originalFilename: newName });
 
       setDocuments(prev => prev.map(d =>
         d.id === documentId ? { ...d, original_filename: newName } : d

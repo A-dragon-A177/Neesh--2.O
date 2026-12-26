@@ -60,6 +60,8 @@ interface Section {
   title: string;
   content: string;
   type: string;
+  imageUrl?: string;
+  videoUrl?: string;
   // For feedback sections
   feedbackTitle?: string;
   feedbackDescription?: string;
@@ -67,6 +69,7 @@ interface Section {
 }
 
 interface BlogData {
+  id?: string;
   title: string;
   coverImage?: string;
   sections: Section[];
@@ -722,8 +725,8 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
         // For public access (shared link), only fetch blog data via public endpoint
         // For owner preview (/project/:id/preview), fetch via authenticated owner endpoint first so drafts preview cleanly
         const blog = publicId
-          ? await getPublicBlog(id)
-          : ((typeof getBlog === "function" ? await getBlog(id).catch(() => null) : null) || await getPublicBlog(id));
+          ? await getPublicBlog(id).catch(() => null)
+          : ((typeof getBlog === "function" ? await getBlog(id).catch(() => null) : null) || await getPublicBlog(id).catch(() => null));
 
         const project = publicId 
           ? await apiClient.get<any>(`/api/public/projects/id/${id}`, { skipAuth: true }).catch(() => null)
@@ -762,8 +765,9 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
           let feedbackFormTitle = "Feedback Form";
           let feedbackFormDesc = "We'd love to hear your thoughts! Please fill out this form.";
 
-          if (blog?.custom_fields && Array.isArray(blog.custom_fields)) {
-            blog.custom_fields.forEach((field: any, idx: number) => {
+          const rawCustomFields = blog?.custom_fields || (blog as any)?.customFields;
+          if (rawCustomFields && Array.isArray(rawCustomFields)) {
+            rawCustomFields.forEach((field: any, idx: number) => {
               if (field.type === "feedback") {
                 // Feedback form section
                 feedbackFormTitle = field.title || feedbackFormTitle;
@@ -905,7 +909,8 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
 
 
           // Use DB image if available and non-empty, otherwise try localStorage fallback
-          const dbCoverImage = blog?.cover_image_url && blog.cover_image_url.length > 10 ? blog.cover_image_url : null;
+          const rawBlogCover = blog?.cover_image_url || (blog as any)?.coverImageUrl;
+          const dbCoverImage = rawBlogCover && rawBlogCover.length > 10 ? rawBlogCover : null;
           const finalCoverImage = dbCoverImage || coverImage || undefined;
 
           const pitchUrl = project?.elevatorPitchUrl || project?.elevator_pitch_url || null;

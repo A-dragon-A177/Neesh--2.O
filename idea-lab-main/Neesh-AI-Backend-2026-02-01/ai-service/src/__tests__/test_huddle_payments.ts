@@ -181,7 +181,7 @@ async function runTests() {
     // 3. Rule 3: Production blocks paid Huddles when CASHFREE_DEFERRED_HOLD_CONFIRMED=false, free works
     process.env.CASHFREE_MOCK = 'false';
     process.env.CASHFREE_DEFERRED_HOLD_CONFIRMED = 'false';
-    process.env.CASHFREE_APP_ID = 'real_looking_app_id';
+    process.env.CASHFREE_APP_ID = 'cf_test';
     process.env.CASHFREE_SECRET_KEY = 'real_looking_secret';
     let prodBlockCode = '';
     try {

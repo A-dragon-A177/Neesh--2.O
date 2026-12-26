@@ -15,12 +15,14 @@ const createWrapper = () => {
 
   const mockAuthValue = {
     user: null,
-    login: vi.fn(),
-    logout: vi.fn(),
+    session: null,
     loading: false,
-    error: null,
-    isAuthenticated: false,
-    token: null,
+    signOut: vi.fn().mockResolvedValue({ error: null }),
+    signUp: vi.fn().mockResolvedValue({ data: null, error: null }),
+    signIn: vi.fn().mockResolvedValue({ data: null, error: null }),
+    signInWithGoogle: vi.fn().mockResolvedValue({ data: null, error: null }),
+    signInWithGithub: vi.fn().mockResolvedValue({ data: null, error: null }),
+    syncWithBackend: vi.fn().mockResolvedValue(undefined),
   }
 
   return ({ children }: { children: React.ReactNode }) =>

@@ -3,16 +3,25 @@ import { render, screen, waitFor } from '@/test/test-utils'
 import BlogPreview from '../BlogPreview'
 import { mockApiResponses, setupFetchMock } from '@/test/api-mocks'
 
-// Mock the hooks
+// Mock the hooks (delegating to global.fetch so test fetchMock controls data cleanly)
 vi.mock('@/hooks/useBlogs', () => ({
   useBlogs: () => ({
-    getPublicBlog: vi.fn().mockResolvedValue(mockApiResponses.blog),
+    getPublicBlog: vi.fn(async () => {
+      const res: any = await global.fetch('/api/public/projects/test-project-id/blog', { method: 'GET' })
+      if (!res || res.ok === false) return null
+      return typeof res.json === 'function' ? await res.json() : null
+    }),
   }),
 }))
 
 vi.mock('@/hooks/useProjects', () => ({
   useProjects: () => ({
-    getProject: vi.fn().mockResolvedValue(mockApiResponses.project),
+    getProject: vi.fn(async () => {
+      const res: any = await global.fetch('/api/projects/test-project-id', { method: 'GET' })
+      if (!res || res.ok === false) return null
+      const data = typeof res.json === 'function' ? await res.json() : null
+      return data ? mockApiResponses.project : null
+    }),
   }),
 }))
 

@@ -11,6 +11,7 @@ import { NeeshLogo } from "@/components/NeeshLogo";
 import { TermsAndConditions } from "@/components/TermsAndConditions";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { SeoHead } from "@/components/SeoHead";
+import { supabase } from "@/integrations/supabase/client";
 
 const BASE_URL = import.meta.env.VITE_BACKEND_URL || "http://localhost:8082";
 

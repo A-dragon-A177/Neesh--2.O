@@ -4,7 +4,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
-import { RefreshCw, HelpCircle, Users, Trash2, Loader2, Rocket, ArrowRight, AlertTriangle, Copy, Check, Link as LinkIcon, Clapperboard, ChevronDown, ChevronUp, ShieldCheck, Zap, Activity, TrendingUp, Bot, BookOpen, Crown, Gem, Medal, Flame, Eye, UserCheck, MessageSquare, HeartHandshake, Sparkles } from "lucide-react";
+import { RefreshCw, HelpCircle, Users, Trash2, Loader2, Rocket, ArrowRight, AlertTriangle, Copy, Check, Link as LinkIcon, Clapperboard, ChevronDown, ChevronUp, ShieldCheck, Zap, Activity, TrendingUp, Bot, BookOpen, Crown, Gem, Medal, Flame, Eye, UserCheck, MessageSquare, HeartHandshake, Sparkles, CheckCircle2, Archive } from "lucide-react";
 import apiClient from "@/lib/api";
 import {
   AlertDialog,
@@ -49,8 +49,6 @@ interface ProjectOverviewProps {
     onboardingCompleted?: boolean;
     elevatorPitchUrl?: string | null;
     earlyAccessPrice?: number | null;
-    timerDeadline?: string | null;
-    stage3Deadline?: string | null;
     createdAt?: string | null;
   };
   validationAnswers?: string | null;
@@ -586,11 +584,9 @@ const ProjectOverview = ({
   const totalInteractions = audienceStats.totalMembers + totalQuestions;
 
   const validationStage = useMemo(() => computeValidationStage(totalInteractions), [totalInteractions]);
-  const isStage3Active = projectData.status?.toUpperCase() === "STAGE3_ACTIVE";
-  const isStage3Expired = Boolean(projectData.stage3Deadline && new Date(projectData.stage3Deadline).getTime() <= Date.now());
+  const isStage3Active = false;
+  const isClosed = false;
   const meetsSprintGoals = (buyersData?.goldCount || 0) >= 5 && (buyersData?.silverCount || 0) >= 10 && (buyersData?.bronzeCount || 0) >= 15;
-
-  const isClosed = projectData.status?.toUpperCase() === "CLOSED" || (isStage3Active && isStage3Expired);
   const healthScores = useMemo(
     () => computeHealthScores(totalFeedback, uniqueOccupations, totalQuestions, unansweredQuestions),
     [totalFeedback, uniqueOccupations, totalQuestions, unansweredQuestions]
@@ -1388,11 +1384,9 @@ const ProjectOverview = ({
                 </div>
 
                 <LinkedProjectsSection
-                  projectId={projectId}
                   linkedProjects={linkedProjects}
                   loading={linksLoading}
                   onUnlink={unlinkProject}
-                  onOpenModal={() => setLinkModalOpen(true)}
                 />
               </div>
 

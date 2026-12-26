@@ -200,6 +200,28 @@ class ApiClient {
         return this.handleResponse<T>(response, config?.skipAuth);
     }
 
+    async patch<T>(endpoint: string, data?: unknown, config?: RequestConfig): Promise<T> {
+        const headers = config?.skipAuth ? { 'Content-Type': 'application/json' } : await this.getAuthHeaders();
+        const fullUrl = `${this.baseUrl}${endpoint}`;
+        const timestamp = new Date().toISOString();
+
+        if (IS_DEV) {
+            console.log(`[API ${timestamp}] 🟣 PATCH Request`);
+            console.log(`  URL: ${fullUrl}`);
+            console.log(`  Body:`, data);
+        }
+
+        const response = await fetch(fullUrl, {
+            method: 'PATCH',
+            headers,
+            body: data ? JSON.stringify(data) : undefined,
+            ...config,
+        });
+
+        if (IS_DEV) console.log(`[API ${timestamp}] 🟣 PATCH Response - Status: ${response.status} ${response.statusText}`);
+        return this.handleResponse<T>(response, config?.skipAuth);
+    }
+
     async delete<T>(endpoint: string, config?: RequestConfig): Promise<T> {
         const headers = config?.skipAuth ? { 'Content-Type': 'application/json' } : await this.getAuthHeaders();
         const fullUrl = `${this.baseUrl}${endpoint}`;

@@ -37,17 +37,43 @@ if (!global.crypto) {
   } as any;
 }
 
-// Mock window.location
+// Mock window.location while keeping pathname/search/hash synced with history.pushState/replaceState
+const locState = {
+  origin: 'http://localhost:3000',
+  href: 'http://localhost:3000/',
+  pathname: '/',
+  search: '',
+  hash: '',
+};
 Object.defineProperty(window, 'location', {
-  value: {
-    origin: 'http://localhost:3000',
-    href: 'http://localhost:3000',
-    pathname: '/',
-    search: '',
-    hash: '',
-  },
+  value: locState,
   writable: true,
 });
+
+const syncMockLocation = (url?: string | URL | null) => {
+  if (!url) return;
+  try {
+    const parsed = new URL(String(url), locState.origin);
+    locState.pathname = parsed.pathname;
+    locState.search = parsed.search;
+    locState.hash = parsed.hash;
+    locState.href = parsed.href;
+  } catch {
+    // ignore invalid URLs
+  }
+};
+
+const origPushState = window.history.pushState.bind(window.history);
+window.history.pushState = function (data: any, unused: string, url?: string | URL | null) {
+  syncMockLocation(url);
+  return origPushState(data, unused, url);
+};
+
+const origReplaceState = window.history.replaceState.bind(window.history);
+window.history.replaceState = function (data: any, unused: string, url?: string | URL | null) {
+  syncMockLocation(url);
+  return origReplaceState(data, unused, url);
+};
 
 // Mock console methods to reduce noise in tests
 global.console = {

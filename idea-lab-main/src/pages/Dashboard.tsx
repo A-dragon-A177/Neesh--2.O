@@ -82,8 +82,6 @@ const statusStyles = {
   draft: "status-draft",
   active: "status-active",
   published: "status-published",
-  stage3_active: "bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-500/30 font-bold",
-  closed: "bg-slate-800 text-slate-300 border border-slate-700 font-bold",
 };
 
 // Helper function to get cover image URL from localStorage
@@ -582,15 +580,8 @@ const Dashboard = () => {
             {filteredProjects.map((project) => {
               const coverImage = getProjectCoverImage(project.id) || coverImages[project.id] || null;
 
-              const isStage3 = project.status?.toUpperCase() === "STAGE3_ACTIVE";
-              const isStage3Expired = Boolean(project.stage3_deadline && new Date(project.stage3_deadline).getTime() <= Date.now());
-
-              let effectiveStatus = (project.status || "draft").toLowerCase();
-              if (effectiveStatus === "locked") {
-                effectiveStatus = "draft";
-              } else if (project.status?.toUpperCase() === "CLOSED" || (isStage3 && isStage3Expired)) {
-                effectiveStatus = "closed";
-              }
+              const rawStatus = (project.status || "draft").toLowerCase();
+              const effectiveStatus = rawStatus === "published" ? "published" : "draft";
 
               return (
                 <Link

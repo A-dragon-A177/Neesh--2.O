@@ -2,6 +2,8 @@ import { Request, Response } from 'express';
 import { supabase } from '../config/supabase';
 import { randomUUID } from 'crypto';
 import multer from 'multer';
+import { AbuseCaseService } from '../services/AbuseCaseService';
+import { HuddleError } from '../services/HuddleService';
 
 // Configure multer for file uploads
 const upload = multer({
@@ -221,6 +223,126 @@ export class DocumentController {
         } catch (error) {
             console.error('[DocumentController] Error refreshing documents:', error);
             res.status(500).json({ error: 'Internal server error' });
+        }
+    }
+
+    /**
+     * PATCH /api/documents/:documentId (Part 1 Item 1: owner-checked document rename)
+     */
+    async renameDocument(req: Request, res: Response) {
+        try {
+            const userId = req.user?.id;
+            if (!userId) {
+                return res.status(401).json({ error: 'Authentication required' });
+            }
+            await AbuseCaseService.assertNotBanned(userId);
+
+            const { documentId } = req.params;
+            const originalFilename = String(req.body?.originalFilename || req.body?.original_filename || req.body?.name || '').trim();
+            if (!originalFilename || originalFilename.length > 255) {
+                return res.status(400).json({ error: 'Valid document filename (1–255 chars) is required' });
+            }
+
+            const { data: doc, error: docErr } = await supabase
+                .from('documents')
+                .select('id, project_id, uploaded_by, is_active')
+                .eq('id', documentId)
+                .maybeSingle();
+
+            if (docErr || !doc || !doc.is_active) {
+                return res.status(404).json({ error: 'Document not found' });
+            }
+
+            const { data: project } = await supabase
+                .from('projects')
+                .select('id, owner_id')
+                .eq('id', doc.project_id)
+                .maybeSingle();
+
+            if (!project || project.owner_id !== userId) {
+                return res.status(403).json({ error: 'Forbidden: Only the project owner can rename documents' });
+            }
+
+            const { data: updated, error: updErr } = await supabase
+                .from('documents')
+                .update({
+                    original_filename: originalFilename,
+                    updated_at: new Date().toISOString(),
+                })
+                .eq('id', documentId)
+                .select('*')
+                .single();
+
+            if (updErr || !updated) {
+                return res.status(500).json({ error: 'Failed to rename document' });
+            }
+
+            return res.json(updated);
+        } catch (error: any) {
+            if (error instanceof HuddleError) {
+                return res.status(error.statusCode).json({ error: error.message });
+            }
+            console.error('[DocumentController] Error renaming document:', error);
+            return res.status(500).json({ error: 'Internal server error' });
+        }
+    }
+
+    /**
+     * DELETE /api/documents/:documentId (Part 1 Item 1: owner-checked soft delete + embedding cleanup)
+     */
+    async deleteDocument(req: Request, res: Response) {
+        try {
+            const userId = req.user?.id;
+            if (!userId) {
+                return res.status(401).json({ error: 'Authentication required' });
+            }
+            await AbuseCaseService.assertNotBanned(userId);
+
+            const { documentId } = req.params;
+            const { data: doc, error: docErr } = await supabase
+                .from('documents')
+                .select('id, project_id, is_active')
+                .eq('id', documentId)
+                .maybeSingle();
+
+            if (docErr || !doc || !doc.is_active) {
+                return res.status(404).json({ error: 'Document not found' });
+            }
+
+            const { data: project } = await supabase
+                .from('projects')
+                .select('id, owner_id')
+                .eq('id', doc.project_id)
+                .maybeSingle();
+
+            if (!project || project.owner_id !== userId) {
+                return res.status(403).json({ error: 'Forbidden: Only the project owner can delete documents' });
+            }
+
+            const { error: delErr } = await supabase
+                .from('documents')
+                .update({
+                    is_active: false,
+                    updated_at: new Date().toISOString(),
+                })
+                .eq('id', documentId);
+
+            if (delErr) {
+                return res.status(500).json({ error: 'Failed to delete document' });
+            }
+
+            // Best-effort cleanup of embeddings tagged with this document_id if present
+            try {
+                await supabase.from('project_embeddings').delete().eq('document_id', documentId);
+            } catch {}
+
+            return res.json({ success: true, id: documentId });
+        } catch (error: any) {
+            if (error instanceof HuddleError) {
+                return res.status(error.statusCode).json({ error: error.message });
+            }
+            console.error('[DocumentController] Error deleting document:', error);
+            return res.status(500).json({ error: 'Internal server error' });
         }
     }
 }

@@ -16,7 +16,7 @@ interface AuthContextType {
 }
 
 const globalObj = typeof window !== 'undefined' ? (window as any) : (globalThis as any);
-const AuthContext = globalObj.__NEESH_AUTH_CONTEXT__ || (globalObj.__NEESH_AUTH_CONTEXT__ = createContext<AuthContextType | undefined>(undefined));
+const AuthContext: React.Context<AuthContextType | undefined> = globalObj.__NEESH_AUTH_CONTEXT__ || (globalObj.__NEESH_AUTH_CONTEXT__ = createContext<AuthContextType | undefined>(undefined));
 
 const defaultAuthValue: AuthContextType = {
   user: null,

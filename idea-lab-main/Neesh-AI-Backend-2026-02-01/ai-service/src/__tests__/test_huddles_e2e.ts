@@ -580,7 +580,7 @@ function sendCashfreePaidWebhook(orderId: string, amountRupees: number) {
 async function run() {
   process.env.HUDDLES_ENABLED = 'true';
   process.env.CASHFREE_MOCK = 'true';
-  process.env.CASHFREE_APP_ID = 'sandbox-app';
+  process.env.CASHFREE_APP_ID = 'cf-app';
   process.env.CASHFREE_SECRET_KEY = 'sandbox-secret-key-test';
   process.env.CASHFREE_WEBHOOK_SECRET = 'sandbox-secret-key-test';
   process.env.CASHFREE_DEFERRED_HOLD_CONFIRMED = 'true';

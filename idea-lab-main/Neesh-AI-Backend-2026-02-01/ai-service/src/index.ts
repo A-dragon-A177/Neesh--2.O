@@ -10,7 +10,7 @@ import { PublicVisibilityService } from './services/PublicVisibilityService';
 // ── Production Hardening Imports ─────────────────────────────────────
 import { validateEnvironment } from './config/validateEnv';
 import { requireProjectOwnership } from './middleware/projectOwnership';
-import { publicRateLimiter } from './middleware/publicRateLimit';
+import { publicRateLimiter, chatbotRateLimiter, searchRateLimiter } from './middleware/publicRateLimit';
 import { signupRateLimiter, otpRateLimiter, passwordResetRateLimiter, adminLoginRateLimiter } from './middleware/authRateLimit';
 import { requireRole } from './middleware/requireRole';
 import { sanitizeChatInput } from './middleware/inputSanitizer';
@@ -19,6 +19,7 @@ import { sanitizeChatInput } from './middleware/inputSanitizer';
 validateEnvironment();
 
 const app = express();
+app.set('trust proxy', process.env.TRUST_PROXY === 'true' ? 1 : false);
 const port = process.env.PORT || 3000;
 
 app.use(compression());
@@ -324,9 +325,6 @@ app.put('/api/projects/:id', (req, res) => projectController.updateProject(req, 
 app.delete('/api/projects/:id', (req, res) => projectController.deleteProject(req, res));
 app.post('/api/projects/:id/publish', (req, res) => projectController.setPublishStatus(req, res, 'published'));
 app.post('/api/projects/:id/unpublish', (req, res) => projectController.setPublishStatus(req, res, 'draft'));
-app.post('/api/projects/:id/unlock', (req, res) => projectController.unlockProject(req, res));
-app.post('/api/projects/:id/lock', (req, res) => projectController.lockProject(req, res));
-app.get('/api/projects/:id/timer-status', (req, res) => projectController.getTimerStatus(req, res));
 
 // Document API routes
 import { DocumentController, uploadMiddleware } from './controllers/DocumentController';
@@ -335,6 +333,8 @@ const documentController = new DocumentController();
 app.get('/api/documents/project/:projectId', (req, res) => documentController.getProjectDocuments(req, res));
 app.post('/api/documents/project/:projectId', uploadMiddleware, (req, res) => documentController.uploadDocument(req, res));
 app.put('/api/documents/:documentId/replace', uploadMiddleware, (req, res) => documentController.replaceDocument(req, res));
+app.patch('/api/documents/:documentId', (req, res) => documentController.renameDocument(req, res));
+app.delete('/api/documents/:documentId', (req, res) => documentController.deleteDocument(req, res));
 app.post('/api/documents/project/:projectId/refresh', (req, res) => documentController.refreshDocuments(req, res));
 
 // Chat API routes
@@ -343,17 +343,17 @@ const chatController = new ChatController();
 
 app.post('/api/projects/:id/chat', sanitizeChatInput, (req, res) => chatController.chatWithProject(req, res));
 
-// Public chat endpoint (no auth required) — with stricter rate limiting + input sanitization
-app.post('/api/public/projects/:id/chat', publicRateLimiter, sanitizeChatInput, (req, res) => chatController.publicChatWithProject(req, res));
+// Public chat endpoint (no auth required) — dedicated 10 req/min limiter + input sanitization
+app.post('/api/public/projects/:id/chat', chatbotRateLimiter, sanitizeChatInput, (req, res) => chatController.publicChatWithProject(req, res));
 
 // Public project endpoints (no auth required)
 app.get('/api/public/health', (req, res) => res.json({ status: 'healthy', timestamp: new Date().toISOString() }));
-app.get('/api/public/projects/id/:projectId', (req, res) => projectController.getPublicProjectById(req, res));
-app.get('/api/public/projects/blog/:slug', (req, res) => blogController.getPublicBlog(req, res));
-app.get('/api/public/projects/:projectId/blog', (req, res) => blogController.getPublicBlog(req, res));
-app.get('/api/public/projects/:projectId/early-access-price', (req, res) => projectController.getEarlyAccessPrice(req, res));
-app.get('/api/public/projects/:projectId/comments', (req, res) => projectController.getPublicComments(req, res));
-app.get('/api/public/projects/:slug', (req, res) => projectController.getPublicProject(req, res));
+app.get('/api/public/projects/id/:projectId', publicRateLimiter, (req, res) => projectController.getPublicProjectById(req, res));
+app.get('/api/public/projects/blog/:slug', publicRateLimiter, (req, res) => blogController.getPublicBlog(req, res));
+app.get('/api/public/projects/:projectId/blog', publicRateLimiter, (req, res) => blogController.getPublicBlog(req, res));
+app.get('/api/public/projects/:projectId/early-access-price', publicRateLimiter, (req, res) => projectController.getEarlyAccessPrice(req, res));
+app.get('/api/public/projects/:projectId/comments', publicRateLimiter, (req, res) => projectController.getPublicComments(req, res));
+app.get('/api/public/projects/:slug', publicRateLimiter, (req, res) => projectController.getPublicProject(req, res));
 
 import { supabase } from './config/supabase';
 
@@ -445,7 +445,7 @@ import { isLocalStoreEnabled } from './config/featureFlags';
 
 import { SPARK_FEED_STATES } from './constants/sparkStates';
 
-app.get('/api/public/pitches', async (req, res) => {
+app.get('/api/public/pitches', publicRateLimiter, async (req, res) => {
     try {
         const limit = parseInt(req.query.limit as string) || 30;
         const offset = parseInt(req.query.offset as string) || 0;

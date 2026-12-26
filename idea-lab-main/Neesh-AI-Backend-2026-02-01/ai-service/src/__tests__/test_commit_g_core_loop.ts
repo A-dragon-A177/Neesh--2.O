@@ -396,7 +396,7 @@ async function run() {
             Authorization: `Bearer ${founder.token}`,
           },
           body: JSON.stringify({
-            elevatorPitchUrl: 'http://127.0.0.1:54321/storage/v1/object/public/blog-media/demo/pitch.mp4',
+            elevatorPitchUrl: `http://127.0.0.1:54321/storage/v1/object/public/blog-media/${founder.userId}/pitches/pitch.mp4`,
             elevatorPitchDuration: 35,
           }),
         });
@@ -409,7 +409,7 @@ async function run() {
             Authorization: `Bearer ${founder.token}`,
           },
           body: JSON.stringify({
-            elevatorPitchUrl: 'http://127.0.0.1:54321/storage/v1/object/public/blog-media/demo/pitch-25s.mp4',
+            elevatorPitchUrl: `http://127.0.0.1:54321/storage/v1/object/public/blog-media/${founder.userId}/pitches/pitch-25s.mp4`,
             elevatorPitchDuration: 25,
           }),
         });
@@ -447,7 +447,7 @@ async function run() {
         );
         assert.strictEqual(
           matching[0].elevatorPitchUrl,
-          'http://127.0.0.1:54321/storage/v1/object/public/blog-media/demo/pitch-25s.mp4',
+          `http://127.0.0.1:54321/storage/v1/object/public/blog-media/${founder.userId}/pitches/pitch-25s.mp4`,
           'Reel must expose published elevatorPitchUrl'
         );
       }

@@ -28,7 +28,8 @@ export function createRateLimiter(options: {
     }, Math.min(options.windowMs, 60 * 1000)).unref();
 
     return function rateLimiterMiddleware(req: Request, res: Response, next: NextFunction) {
-        const ip = (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.ip || 'unknown';
+        // Trust Express req.ip only (never raw x-forwarded-for unless app.set('trust proxy', ...) is enabled)
+        const ip = req.ip || req.socket?.remoteAddress || 'unknown';
         const now = Date.now();
 
         // Evict if map exceeds maximum allowed size

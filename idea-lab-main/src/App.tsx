@@ -135,8 +135,6 @@ const App = () => (
                 <Route path="/dashboard/explorer" element={<ErrorBoundary><ExplorerDashboard /></ErrorBoundary>} />
                 <Route path="/dashboard/wallet" element={<ErrorBoundary><WalletPage /></ErrorBoundary>} />
                 <Route path="/spark/:id" element={<ErrorBoundary><SparkPage /></ErrorBoundary>} />
-                <Route path="/simulation" element={<Navigate to="/" replace />} />
-                <Route path="/innovation-ecosystem" element={<Navigate to="/" replace />} />
                 <Route path="/battle-of-innovation" element={<Navigate to="/" replace />} />
                 <Route path="/spotlight/:id" element={<ErrorBoundary><SpotlightPage /></ErrorBoundary>} />
                 <Route path="/guarantee-claim/:sprintId" element={<ProtectedRoute><ErrorBoundary><GuaranteeClaimPage /></ErrorBoundary></ProtectedRoute>} />

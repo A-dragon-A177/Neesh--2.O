@@ -305,7 +305,7 @@ async function run() {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${founder.token}` },
         body: JSON.stringify({
-          elevatorPitchUrl: 'http://127.0.0.1:54321/storage/v1/object/public/blog-media/demo/nonexistent-h4.mp4',
+          elevatorPitchUrl: `http://127.0.0.1:54321/storage/v1/object/public/blog-media/${founder.userId}/pitches/nonexistent-h4.mp4`,
           elevatorPitchDuration: 15,
         }),
       });
@@ -346,8 +346,8 @@ async function run() {
       });
     });
 
-    // H3: Expired timer_deadline never locks a Spotlight
-    await check('H3: getTimerStatus never auto-locks expired Spotlight', async () => {
+    // H3 + Part 1 Item 4: Lock/unlock/timer-status routes removed & expired timer_deadline never hides or locks a Spotlight
+    await check('H3: Expired timer_deadline never locks a Spotlight and timer-status route is removed (404)', async () => {
       await supabase
         .from('projects')
         .update({ timer_deadline: new Date(Date.now() - 3600_000).toISOString(), status: 'published' })
@@ -356,8 +356,10 @@ async function run() {
       const timerRes = await httpJson(`${baseUrl}/api/projects/${draftProjId}/timer-status`, {
         headers: { Authorization: `Bearer ${founder.token}` },
       });
-      assert.strictEqual(timerRes.status, 200, `timer-status failed: ${timerRes.status}`);
-      assert.notStrictEqual(timerRes.body?.status, 'LOCKED', 'Expired timer must NOT set status=LOCKED');
+      assert.strictEqual(timerRes.status, 404, `timer-status must be 404 after Part 1 Item 4, got ${timerRes.status}`);
+
+      const stillPub = await httpJson(`${baseUrl}/api/public/projects/id/${draftProjId}`);
+      assert.strictEqual(stillPub.status, 200, `Published project with past timer_deadline must remain visible, got ${stillPub.status}`);
 
       const { data: rowAfter } = await supabase.from('projects').select('status').eq('id', draftProjId).single();
       assert.strictEqual(rowAfter?.status, 'published', 'DB status must remain published, not LOCKED');
@@ -384,26 +386,26 @@ async function run() {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${founder.token}` },
         body: JSON.stringify({
-          elevatorPitchUrl: 'http://127.0.0.1:54321/storage/v1/object/public/blog-media/demo/no-dur.mp4',
+          elevatorPitchUrl: `http://127.0.0.1:54321/storage/v1/object/public/blog-media/${founder.userId}/pitches/no-dur.mp4`,
         }),
       });
       assert.strictEqual(noDur.status, 400, `New video without duration must return 400, got ${noDur.status}`);
 
-      // Synthesize a 35s MP4 locally with ffmpeg and serve via local HTTP to test ffprobe check
+      // Synthesize a 35s MP4 locally with ffmpeg and upload to founder's own Supabase blog-media folder to test ffprobe check
       const tmpVid = path.join(BACKEND_ROOT, `__tmp_test_35s_${suffix}.mp4`);
+      const storageObjectPath = `${founder.userId}/pitches/${draftProjId}/long-pitch-${suffix}.mp4`;
       try {
         execSync(
           `ffmpeg -y -f lavfi -i color=c=black:s=160x160:d=35 -c:v libx264 -t 35 -pix_fmt yuv420p "${tmpVid}"`,
           { stdio: 'ignore' }
         );
         const buf = fs.readFileSync(tmpVid);
-        videoServer = http.createServer((req, res) => {
-          res.writeHead(200, { 'Content-Type': 'video/mp4', 'Content-Length': buf.length });
-          res.end(buf);
+        const upRes = await supabase.storage.from('blog-media').upload(storageObjectPath, buf, {
+          contentType: 'video/mp4',
+          upsert: true,
         });
-        await new Promise<void>((resolve) => videoServer!.listen(0, '127.0.0.1', () => resolve()));
-        const port = (videoServer.address() as any).port;
-        const longUrl = `http://127.0.0.1:${port}/long-pitch.mp4`;
+        assert.ok(!upRes.error, `Failed to upload 35s MP4 to local Supabase storage: ${upRes.error?.message}`);
+        const longUrl = `${env.apiUrl}/storage/v1/object/public/blog-media/${storageObjectPath}`;
 
         // Even if client claims 15s, server ffprobe sees 35s -> 400
         const probeReject = await httpJson(`${baseUrl}/api/projects/${draftProjId}`, {
@@ -418,10 +420,7 @@ async function run() {
         );
       } finally {
         if (fs.existsSync(tmpVid)) fs.unlinkSync(tmpVid);
-        if (videoServer) {
-          videoServer.close();
-          videoServer = null;
-        }
+        await supabase.storage.from('blog-media').remove([storageObjectPath]).catch(() => {});
       }
     });
 

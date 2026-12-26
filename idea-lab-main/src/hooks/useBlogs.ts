@@ -2,7 +2,6 @@ import { useState } from "react";
 import { useAuth } from "./useAuth";
 import { toast } from "sonner";
 import apiClient from "@/lib/api";
-import { supabase } from "@/integrations/supabase/client";
 
 export interface CustomField {
   id: string;
@@ -112,58 +111,10 @@ export const useBlogs = () => {
       setError(null);
 
       console.log(`[useBlogs] Fetching blog for project ${projectId}`);
-      try {
-        const backendData = await apiClient.get<BackendBlogContent>(`/api/projects/${projectId}/blog`);
-        if (backendData && (backendData.heading || backendData.customFields?.length > 0 || backendData.introduction)) {
-          console.log("[useBlogs] Received blog data from backend:", backendData);
-          return transformBlog(projectId, backendData);
-        }
-      } catch (backendErr) {
-        console.warn("[useBlogs] Backend getBlog error, attempting Supabase fallback:", backendErr);
+      const backendData = await apiClient.get<BackendBlogContent>(`/api/projects/${projectId}/blog`);
+      if (backendData && (backendData.heading || backendData.customFields?.length > 0 || backendData.introduction)) {
+        return transformBlog(projectId, backendData);
       }
-
-      // Supabase direct fallback
-      const { data: supaBlog } = await supabase
-        .from("blogs" as any)
-        .select("*")
-        .eq("project_id", projectId)
-        .maybeSingle();
-
-      if (supaBlog) {
-        let customFields = [];
-        if (supaBlog.custom_fields) {
-          try {
-            customFields = typeof supaBlog.custom_fields === "string" ? JSON.parse(supaBlog.custom_fields) : supaBlog.custom_fields;
-          } catch (e) {
-            customFields = [];
-          }
-        }
-        let interestTags = [];
-        if (supaBlog.interest_tags) {
-          try {
-            interestTags = typeof supaBlog.interest_tags === "string" ? JSON.parse(supaBlog.interest_tags) : supaBlog.interest_tags;
-          } catch (e) {
-            interestTags = [];
-          }
-        }
-        return {
-          id: supaBlog.id || projectId,
-          project_id: projectId,
-          heading: supaBlog.heading,
-          cover_image_url: supaBlog.cover_image_url,
-          introduction: supaBlog.introduction,
-          content: supaBlog.content,
-          custom_fields: Array.isArray(customFields) ? customFields : [],
-          interest_tags: Array.isArray(interestTags) ? interestTags : [],
-          chatbot_name: supaBlog.chatbot_name || null,
-          welcome_message: supaBlog.welcome_message || null,
-          primary_color: supaBlog.primary_color || null,
-          bot_avatar_url: supaBlog.bot_avatar_url || null,
-          created_at: supaBlog.created_at || new Date().toISOString(),
-          updated_at: supaBlog.updated_at || new Date().toISOString(),
-        };
-      }
-
       return null;
     } catch (err) {
       console.warn("[useBlogs] Blog likely not found or error:", err);
@@ -185,49 +136,9 @@ export const useBlogs = () => {
 
       console.log(`[useBlogs] Saving blog for project ${projectId}`);
       const backendInput = transformInput(input);
-
-      try {
-        const backendData = await apiClient.put<BackendBlogContent>(`/api/projects/${projectId}/blog`, backendInput);
-        console.log("[useBlogs] Blog saved successfully via backend:", backendData);
-        return transformBlog(projectId, backendData);
-      } catch (backendErr) {
-        console.warn("[useBlogs] Backend save failed, saving to Supabase directly:", backendErr);
-        const { data: existing } = await supabase
-          .from("blogs" as any)
-          .select("id")
-          .eq("project_id", projectId)
-          .maybeSingle();
-
-        const blogData: any = {
-          project_id: projectId,
-          heading: input.heading || "",
-          cover_image_url: input.cover_image_url || "",
-          introduction: input.introduction || "",
-          content: input.content || "",
-          custom_fields: JSON.stringify(input.custom_fields || []),
-          interest_tags: JSON.stringify(input.interest_tags || []),
-          updated_at: new Date().toISOString(),
-        };
-
-        if (existing) {
-          await supabase.from("blogs" as any).update(blogData).eq("project_id", projectId);
-        } else {
-          await supabase.from("blogs" as any).insert({ ...blogData, id: crypto.randomUUID(), created_at: new Date().toISOString() });
-        }
-
-        return {
-          id: existing?.id || projectId,
-          project_id: projectId,
-          heading: input.heading || "",
-          cover_image_url: input.cover_image_url || "",
-          introduction: input.introduction || "",
-          content: input.content || "",
-          custom_fields: input.custom_fields || [],
-          interest_tags: input.interest_tags || [],
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        };
-      }
+      const backendData = await apiClient.put<BackendBlogContent>(`/api/projects/${projectId}/blog`, backendInput);
+      console.log("[useBlogs] Blog saved successfully via backend:", backendData);
+      return transformBlog(projectId, backendData);
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to save blog";
       setError(message);
@@ -240,99 +151,34 @@ export const useBlogs = () => {
   };
 
   const getPublicBlog = async (projectId: string): Promise<Blog | null> => {
-    try {
-      console.log(`[useBlogs] Fetching public blog for ${projectId}`);
-      try {
-        const backendData = await apiClient.get<BackendBlogContent>(`/api/public/projects/${projectId}/blog`, { skipAuth: true });
-        if (backendData && (backendData.heading || backendData.customFields?.length > 0)) {
-          return transformBlog(projectId, backendData);
-        }
-      } catch (backendErr) {
-        console.warn("[useBlogs] Backend public blog failed, querying Supabase directly:", backendErr);
-      }
-
-      const { data: supaBlog } = await supabase
-        .from("blogs" as any)
-        .select("*")
-        .eq("project_id", projectId)
-        .maybeSingle();
-
-      if (supaBlog) {
-        let customFields = [];
-        if (supaBlog.custom_fields) {
-          try {
-            customFields = typeof supaBlog.custom_fields === "string" ? JSON.parse(supaBlog.custom_fields) : supaBlog.custom_fields;
-          } catch (e) {
-            customFields = [];
-          }
-        }
-        let interestTags = [];
-        if (supaBlog.interest_tags) {
-          try {
-            interestTags = typeof supaBlog.interest_tags === "string" ? JSON.parse(supaBlog.interest_tags) : supaBlog.interest_tags;
-          } catch (e) {
-            interestTags = [];
-          }
-        }
-        return {
-          id: supaBlog.id || projectId,
-          project_id: projectId,
-          heading: supaBlog.heading,
-          cover_image_url: supaBlog.cover_image_url,
-          introduction: supaBlog.introduction,
-          content: supaBlog.content,
-          custom_fields: Array.isArray(customFields) ? customFields : [],
-          interest_tags: Array.isArray(interestTags) ? interestTags : [],
-          chatbot_name: supaBlog.chatbot_name || null,
-          welcome_message: supaBlog.welcome_message || null,
-          primary_color: supaBlog.primary_color || null,
-          bot_avatar_url: supaBlog.bot_avatar_url || null,
-          created_at: supaBlog.created_at || new Date().toISOString(),
-          updated_at: supaBlog.updated_at || new Date().toISOString(),
-        };
-      }
-      return null;
-    } catch (err) {
-      console.error("[useBlogs] Error fetching public blog:", err);
+    console.log(`[useBlogs] Fetching public blog for ${projectId}`);
+    const backendData = await apiClient.get<any>(`/api/public/projects/${projectId}/blog`, { skipAuth: true });
+    if (!backendData) {
       return null;
     }
+    if ('id' in backendData && !('project_id' in backendData)) {
+      return backendData as Blog;
+    }
+    if (backendData.heading || backendData.customFields?.length > 0 || backendData.introduction) {
+      return transformBlog(projectId, backendData);
+    }
+    return null;
   };
 
   const getPublicBlogBySlug = async (slug: string): Promise<Blog | null> => {
-    try {
-      console.log(`[useBlogs] Fetching public blog by slug: ${slug}`);
-      try {
-        const backendData = await apiClient.get<BackendBlogContent>(`/api/public/projects/blog/${slug}`, { skipAuth: true });
-        if (backendData && (backendData.heading || backendData.customFields?.length > 0)) {
-          const projectId = extractProjectIdFromSlug(slug);
-          if (projectId) {
-            return transformBlog(projectId, backendData);
-          }
-        }
-      } catch (backendErr) {
-        console.warn("[useBlogs] Backend public blog by slug failed, querying Supabase directly:", backendErr);
-      }
-
-      const projectId = extractProjectIdFromSlug(slug);
-      if (projectId) {
-        return getPublicBlog(projectId);
-      }
-
-      const { data: proj } = await supabase
-        .from("projects" as any)
-        .select("id")
-        .eq("slug", slug)
-        .maybeSingle();
-
-      if (proj?.id) {
-        return getPublicBlog(proj.id);
-      }
-
-      return null;
-    } catch (err) {
-      console.error("[useBlogs] Error fetching public blog by slug:", err);
+    console.log(`[useBlogs] Fetching public blog by slug: ${slug}`);
+    const backendData = await apiClient.get<any>(`/api/public/projects/blog/${slug}`, { skipAuth: true });
+    if (!backendData) {
       return null;
     }
+    if ('id' in backendData && !('project_id' in backendData)) {
+      return backendData as Blog;
+    }
+    const projectId = extractProjectIdFromSlug(slug);
+    if (projectId && (backendData.heading || backendData.customFields?.length > 0 || backendData.introduction)) {
+      return transformBlog(projectId, backendData);
+    }
+    return null;
   };
 
   const extractProjectIdFromSlug = (slug: string): string | null => {
