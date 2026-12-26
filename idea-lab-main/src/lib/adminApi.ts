@@ -34,7 +34,7 @@ async function adminFetch<T>(endpoint: string, options: RequestInit = {}): Promi
 
   if (response.status === 401) {
     storeAdminToken(null);
-    window.location.href = '/login';
+    window.location.href = '/admin/login';
     throw new Error('Admin session expired');
   }
 
@@ -423,4 +423,16 @@ export async function decideFounderTrust(
       body: JSON.stringify(payload),
     }
   );
+}
+
+// --- Safety Queues (Commit L FIX 2: always use AdminToken) ---
+export async function getAdminSafetyQueues<T = any>() {
+  return adminFetch<T>('/api/admin/safety-queues');
+}
+
+export async function postAdminSafetyAction<T = any>(endpoint: string, body: Record<string, any>) {
+  return adminFetch<T>(endpoint, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
 }

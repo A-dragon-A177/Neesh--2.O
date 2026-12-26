@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import apiClient from "@/lib/api";
+import { getAdminSafetyQueues, postAdminSafetyAction } from "@/lib/adminApi";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Loader2, ShieldAlert, RotateCcw } from "lucide-react";
@@ -24,7 +24,7 @@ export function AdminSafetyQueuesTab() {
   const load = async () => {
     setLoading(true);
     try {
-      const data = await apiClient.get<SafetyQueues>("/api/admin/safety-queues");
+      const data = await getAdminSafetyQueues<SafetyQueues>();
       setQueues(data);
     } catch (err: any) {
       toast.error(err?.message || "Failed to load safety queues");
@@ -46,7 +46,7 @@ export function AdminSafetyQueuesTab() {
     if (!window.confirm(`Confirm: ${label}?`)) return;
     setBusyId(key);
     try {
-      await apiClient.post(url, { ...body, reason, note: reason });
+      await postAdminSafetyAction(url, { ...body, reason, note: reason });
       toast.success(`${label} completed.`);
       await load();
     } catch (err: any) {
