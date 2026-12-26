@@ -26,6 +26,12 @@ function makeCard(overrides: Partial<ExplorerHuddleCardDTO> = {}): ExplorerHuddl
 
 describe('HuddleOfferSheet (S3)', () => {
   beforeEach(() => {
+    vi.stubEnv('VITE_PAID_HUDDLES_ENABLED', 'true');
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+  beforeEach(() => {
     vi.stubEnv('VITE_HUDDLES_ENABLED', 'true');
   });
 
