@@ -280,7 +280,7 @@ export class ConnectionsController {
       }
 
       const [{ data: uRow }, { data: projects }, { data: sparks }] = await Promise.all([
-        supabase.from('users').select('id, name, profile_image_url, bio, created_at').eq('id', userId).maybeSingle(),
+        supabase.from('users').select('id, name, profile_image_url, bio, status, deleted_at, created_at').eq('id', userId).maybeSingle(),
         supabase
           .from('projects')
           .select('id, title, slug, one_line_summary, industry, status, deleted, elevator_pitch_url, elevator_pitch_thumbnail, created_at')
@@ -292,6 +292,11 @@ export class ConnectionsController {
           .eq('founder_id', userId)
           .order('created_at', { ascending: false }),
       ]);
+
+      if (uRow && ((uRow as any).deleted_at || String((uRow as any).status || '').toUpperCase() === 'DELETED')) {
+        res.status(404).json({ error: 'Founder profile not found' });
+        return;
+      }
 
       let name = uRow?.name || null;
       if (!name) {

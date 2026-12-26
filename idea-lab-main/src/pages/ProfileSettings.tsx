@@ -35,6 +35,7 @@ import { isHuddlesEnabled } from "@/lib/featureFlags";
 import { ExplorerHuddleSettingsTab } from "@/components/huddles/ExplorerHuddleSettingsTab";
 import { HUDDLE_COPY } from "@/components/huddles/copy";
 import { NotificationPreferencesTab } from "@/components/NotificationPreferencesTab";
+import { AccountDataSection } from "@/components/safety/AccountDataSection";
 
 const ProfileSettings = () => {
     const { user, loading: authLoading, signOut } = useAuth();
@@ -835,6 +836,9 @@ const ProfileSettings = () => {
                         </div>
                     </div>
                 )}
+
+                {/* Data Export & Account Deletion (Item 37) */}
+                <AccountDataSection />
 
                 {/* Danger Zone — Sign Out */}
                 <div className="mt-6 bg-card border border-destructive/20 rounded-lg shadow-sm p-6">

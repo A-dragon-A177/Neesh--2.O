@@ -5,6 +5,7 @@ import FooterSection from '@/components/sections/FooterSection';
 import apiClient from '@/lib/api';
 import { generateShareableUrl } from '@/lib/slugify';
 import { Loader2, AlertCircle, User, Flame, Star, ArrowRight } from 'lucide-react';
+import { ReportButton } from '@/components/safety/ReportButton';
 
 interface FounderProfileData {
   id: string;
@@ -105,6 +106,7 @@ export const FounderPublicProfile: React.FC = () => {
                   <p className="text-xs text-slate-400">No bio added yet.</p>
                 )}
               </div>
+              <ReportButton targetType="PROFILE" targetId={profile.id} blockUserId={profile.id} compact={false} />
             </div>
 
             <section className="space-y-4">

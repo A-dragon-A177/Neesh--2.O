@@ -203,6 +203,7 @@ import { HuddleSettingsController } from './controllers/HuddleSettingsController
 import { HuddleController } from './controllers/HuddleController';
 import { HuddleCompletionService } from './services/HuddleCompletionService';
 import { AbuseCaseController } from './controllers/AbuseCaseController';
+import { SafetyController } from './controllers/SafetyController';
 import { isHuddlesEnabled, requireHuddlesEnabled } from './config/featureFlags';
 import { initV19BackgroundJobs, stopV19BackgroundJobs } from './jobs';
 
@@ -900,6 +901,17 @@ app.get('/api/admin/refund-failures', requireAdminAuth, requireRole('ADMIN'), (r
 app.get('/api/cases', (req, res) => AbuseCaseController.listMyCases(req, res));
 app.get('/api/cases/:id', (req, res) => AbuseCaseController.getMyCase(req, res));
 app.post('/api/cases/:id/appeal', (req, res) => AbuseCaseController.fileAppeal(req, res));
+
+// ── Part 7: Reports, Blocks, Unified Safety Queues, Export & Account Deletion ─
+app.post('/api/reports', (req, res) => SafetyController.submitReport(req, res));
+app.get('/api/admin/reports', requireAdminAuth, requireRole('ADMIN'), (req, res) => SafetyController.listReportsAdmin(req, res));
+app.post('/api/admin/reports/:id/decide', requireAdminAuth, requireRole('ADMIN'), (req, res) => SafetyController.decideReportAdmin(req, res));
+app.get('/api/admin/safety-queues', requireAdminAuth, requireRole('ADMIN'), (req, res) => SafetyController.getAdminSafetyQueues(req, res));
+app.get('/api/blocks', (req, res) => SafetyController.listMyBlocks(req, res));
+app.post('/api/blocks', (req, res) => SafetyController.blockUser(req, res));
+app.delete('/api/blocks/:blockedUserId', (req, res) => SafetyController.unblockUser(req, res));
+app.get('/api/me/export', (req, res) => SafetyController.exportMyData(req, res));
+app.post('/api/me/delete', (req, res) => SafetyController.deleteMyAccount(req, res));
 
 // Notifications stub routes (not yet implemented)
 app.get('/api/projects/:projectId/notifications', (req, res) => {

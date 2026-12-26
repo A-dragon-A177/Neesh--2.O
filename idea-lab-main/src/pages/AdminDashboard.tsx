@@ -28,6 +28,7 @@ import {
 import { isHuddlesEnabled } from "@/lib/featureFlags";
 import { AdminHuddlesTabs } from "@/components/huddles/AdminHuddlesTabs";
 import { FounderTrustAdminTab } from "@/components/huddles/FounderTrustAdminTab";
+import { AdminSafetyQueuesTab } from "@/components/safety/AdminSafetyQueuesTab";
 import { HUDDLE_COPY } from "@/components/huddles/copy";
 import { toast } from "sonner";
 import {
@@ -78,6 +79,7 @@ type Tab =
   | "roles"
   | "coupons"
   | "founder-trust"
+  | "safety-queues"
   | "grade-reviews"
   | "senior-lane"
   | "threat-reports"
@@ -746,6 +748,9 @@ const AdminDashboard = () => {
             <button className={`tab-btn ${activeTab === "founder-trust" ? "active" : ""}`} onClick={() => setActiveTab("founder-trust")}>
               <UserCheck className="w-4 h-4" /> Founder Trust
             </button>
+            <button className={`tab-btn ${activeTab === "safety-queues" ? "active" : ""}`} onClick={() => setActiveTab("safety-queues")}>
+              <ShieldCheck className="w-4 h-4" /> Safety Queues
+            </button>
             <button className={`tab-btn ${activeTab === "grade-reviews" ? "active" : ""}`} onClick={() => setActiveTab("grade-reviews")}>
               <Award className="w-4 h-4" /> Grade Reviews
               {gradeReviews.length > 0 && (
@@ -1179,6 +1184,11 @@ const AdminDashboard = () => {
               {activeTab === "founder-trust" && (
                 <div className="animate-fade-in-up" style={{ animationDelay: '0.3s' }}>
                   <FounderTrustAdminTab />
+                </div>
+              )}
+              {activeTab === "safety-queues" && (
+                <div className="animate-fade-in-up" style={{ animationDelay: '0.3s' }}>
+                  <AdminSafetyQueuesTab />
                 </div>
               )}
               {isHuddlesEnabled() &&
