@@ -109,10 +109,12 @@ async function filterCurrentlyVisibleResults(
   const spotlightIds = results.filter((r) => r.entityType === 'SPOTLIGHT').map((r) => r.id);
   const sparkIds = results.filter((r) => r.entityType === 'SPARK').map((r) => r.id);
 
-  const [bannedIds, hiddenSpotlights, hiddenSparks, earlyGateActive] = await Promise.all([
+  const [bannedIds, hiddenSpotlights, hiddenReels, hiddenSparks, blockedUserIds, earlyGateActive] = await Promise.all([
     PublicVisibilityService.getBannedUserIds(),
     SafetyEnforcementService.getHiddenTargetIds('SPOTLIGHT'),
+    SafetyEnforcementService.getHiddenTargetIds('REEL'),
     SafetyEnforcementService.getHiddenTargetIds('SPARK'),
+    SafetyEnforcementService.getBlockedUserIdsFor(viewerUserId),
     isEarlyAccessGateActive(viewerUserId),
   ]);
 
@@ -126,7 +128,9 @@ async function filterCurrentlyVisibleResults(
       if (
         PublicVisibilityService.isProjectStatusPublished(p) &&
         !bannedIds.has(String(p.owner_id || '')) &&
-        !hiddenSpotlights.has(String(p.id))
+        !hiddenSpotlights.has(String(p.id)) &&
+        !hiddenReels.has(String(p.id)) &&
+        !blockedUserIds.has(String(p.owner_id || ''))
       ) {
         visibleProjectSet.add(String(p.id));
       }
@@ -142,7 +146,7 @@ async function filterCurrentlyVisibleResults(
       .in('id', sparkIds);
     for (const s of sparkRows || []) {
       const stateOk = SPARK_FEED_STATES.includes(String(s.state || '') as any);
-      const ownerOk = !bannedIds.has(String(s.founder_id || ''));
+      const ownerOk = !bannedIds.has(String(s.founder_id || '')) && !blockedUserIds.has(String(s.founder_id || ''));
       const hiddenOk = !hiddenSparks.has(String(s.id));
       const earlyOk =
         !earlyGateActive ||
@@ -249,10 +253,12 @@ export class SearchService {
     const searchKeywords = specificKeywords.length > 0 ? specificKeywords : rawKeywords;
     const orPattern = searchKeywords.slice(0, 5);
 
-    const [bannedIds, hiddenSpotlights, hiddenSparks, earlyGateActive] = await Promise.all([
+    const [bannedIds, hiddenSpotlights, hiddenReels, hiddenSparks, blockedUserIds, earlyGateActive] = await Promise.all([
       PublicVisibilityService.getBannedUserIds(),
       SafetyEnforcementService.getHiddenTargetIds('SPOTLIGHT'),
+      SafetyEnforcementService.getHiddenTargetIds('REEL'),
       SafetyEnforcementService.getHiddenTargetIds('SPARK'),
+      SafetyEnforcementService.getBlockedUserIdsFor(params.viewerUserId),
       isEarlyAccessGateActive(params.viewerUserId),
     ]);
 
@@ -363,7 +369,9 @@ export class SearchService {
         if (
           !PublicVisibilityService.isProjectStatusPublished(p) ||
           bannedIds.has(String(p.owner_id || '')) ||
-          hiddenSpotlights.has(String(p.id))
+          hiddenSpotlights.has(String(p.id)) ||
+          hiddenReels.has(String(p.id)) ||
+          blockedUserIds.has(String(p.owner_id || ''))
         ) {
           continue;
         }
@@ -437,7 +445,11 @@ export class SearchService {
 
       const cutoffMs = Date.now() - 12 * 60 * 60 * 1000;
       for (const s of sparkRowsMap.values()) {
-        if (bannedIds.has(String(s.founder_id || '')) || hiddenSparks.has(String(s.id))) continue;
+        if (
+          bannedIds.has(String(s.founder_id || '')) ||
+          hiddenSparks.has(String(s.id)) ||
+          blockedUserIds.has(String(s.founder_id || ''))
+        ) continue;
         if (
           earlyGateActive &&
           (!params.viewerUserId || s.founder_id !== params.viewerUserId) &&

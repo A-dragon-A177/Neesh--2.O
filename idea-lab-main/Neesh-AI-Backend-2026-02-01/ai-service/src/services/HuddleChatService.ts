@@ -252,8 +252,17 @@ export class HuddleChatService {
       limit,
     });
 
+    // FIX 4: Redact upheld-hidden CHAT messages inside Huddle chats too
+    const { SafetyEnforcementService } = await import('./SafetyEnforcementService');
+    const hiddenIds = await SafetyEnforcementService.getHiddenTargetIds('CHAT');
+    const safeMessages = messages.map((m) =>
+      hiddenIds.has(String(m.id))
+        ? { ...m, body: '[Message hidden by moderation]' }
+        : m
+    );
+
     return {
-      messages,
+      messages: safeMessages,
       founderMsgCount: huddle.founder_msg_count,
       explorerMsgCount: huddle.explorer_msg_count,
       noteUnlocked: isClosingNoteUnlocked(huddle),

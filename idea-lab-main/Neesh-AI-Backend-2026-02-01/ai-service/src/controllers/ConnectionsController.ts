@@ -279,6 +279,27 @@ export class ConnectionsController {
         return;
       }
 
+      // FIX 4: Hide upheld-hidden PROFILEs and blocked founders
+      const { SafetyEnforcementService } = await import('../services/SafetyEnforcementService');
+      if (await SafetyEnforcementService.isContentHidden('PROFILE', userId)) {
+        res.status(404).json({ error: 'Founder profile not found' });
+        return;
+      }
+      let viewerId: string | null = (req as any).user?.id || null;
+      const authHdr = String(req.headers.authorization || '');
+      if (!viewerId && authHdr.startsWith('Bearer ')) {
+        try {
+          const { data: vr } = await supabase.auth.getUser(authHdr.slice(7).trim());
+          viewerId = vr?.user?.id || null;
+        } catch {}
+      }
+      if (viewerId && viewerId !== userId) {
+        if (await SafetyEnforcementService.isBlockedBetween(viewerId, userId)) {
+          res.status(404).json({ error: 'Founder profile not found' });
+          return;
+        }
+      }
+
       const [{ data: uRow }, { data: projects }, { data: sparks }] = await Promise.all([
         supabase.from('users').select('id, name, profile_image_url, bio, status, deleted_at, created_at').eq('id', userId).maybeSingle(),
         supabase
