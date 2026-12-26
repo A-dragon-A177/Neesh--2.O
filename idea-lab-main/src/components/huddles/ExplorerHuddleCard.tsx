@@ -3,6 +3,7 @@ import { Check, Star, MessageSquare, Lock, Gift, Briefcase } from 'lucide-react'
 import type { ExplorerHuddleCardDTO } from '@/lib/huddlesApi';
 import { isHuddlesEnabled } from '@/lib/featureFlags';
 import { HUDDLE_COPY } from './copy';
+import { isPaidHuddlesEnabled } from '@/lib/featureFlags';
 import { formatDurationLabel, formatRupees } from './money';
 import { ShowcaseNotes } from './ShowcaseNotes';
 
@@ -61,7 +62,7 @@ export const ExplorerHuddleCard: React.FC<ExplorerHuddleCardProps> = ({
               <Lock className="w-3 h-3" /> {HUDDLE_COPY.fixedPrice}
             </span>
           )}
-          {card.paidHuddles && card.fromPricePaise !== null && (
+          {isPaidHuddlesEnabled() && card.paidHuddles && card.fromPricePaise !== null && (
             <span className="inline-flex items-center px-2.5 py-0.5 rounded-sm bg-[#85CED1]/20 border border-[#85CED1] text-[#0E7C86] text-xs font-extrabold">
               from {formatRupees(card.fromPricePaise)}
             </span>
@@ -94,7 +95,7 @@ export const ExplorerHuddleCard: React.FC<ExplorerHuddleCardProps> = ({
       </div>
 
       {/* Accepted lengths */}
-      {card.prices.length > 0 && (
+      {isPaidHuddlesEnabled() && card.prices.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="text-slate-500 font-semibold">Accepted lengths:</span>
           {card.prices.map((p) => (

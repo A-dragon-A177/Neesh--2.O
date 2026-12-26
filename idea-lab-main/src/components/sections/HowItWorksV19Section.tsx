@@ -1,50 +1,50 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Lightbulb, Users, Zap, ShieldCheck, TrendingUp, Award } from "lucide-react";
+import { Lightbulb, Users, Clapperboard, Search, MessageSquare, Sparkles } from "lucide-react";
 
 const FOUNDER_STEPS = [
   {
     icon: Lightbulb,
     title: "Post your Spark",
-    desc: "Write a one-sentence pitch and choose your domain. Your startup stays anonymous until you choose to reveal it.",
+    desc: "Share your startup idea, problem, or discussion inside a domain. Invite real feedback from the community.",
   },
   {
-    icon: Zap,
-    title: "Launch a Sprint",
-    desc: "Pay $1/day to run a validation sprint. Minimum 3 Pioneers must engage — or your money back.",
+    icon: Users,
+    title: "Hear from 5 Explorers",
+    desc: "Once 5 different Explorers respond with rated feedback, your Spark unlocks a Spotlight page.",
   },
   {
-    icon: TrendingUp,
-    title: "Get domain feedback",
-    desc: "Receive structured feedback from verified domain Pioneers with 3–15 years of industry experience.",
+    icon: Clapperboard,
+    title: "Publish your Spotlight & pitch reel",
+    desc: "Build your public page, knowledge base, Q&A chatbot, and upload a short pitch video up to 30 seconds.",
   },
   {
-    icon: ShieldCheck,
-    title: "Sprint Guarantee",
-    desc: "If fewer than 3 Pioneers engage in your sprint, claim a full refund within 13 days of expiry.",
+    icon: MessageSquare,
+    title: "Turn interest into leads",
+    desc: "Review interested visitors, accept access requests with a private note, and answer unanswered chatbot questions.",
   },
 ];
 
 const EXPLORER_STEPS = [
   {
+    icon: Search,
+    title: "Search & discover startups",
+    desc: "Search across Sparks, published Spotlights, and opted-in knowledge bases to find startups in your niche.",
+  },
+  {
+    icon: Sparkles,
+    title: "Share real feedback",
+    desc: "Respond to Sparks in your domain. Useful responses earn Signatures from founders.",
+  },
+  {
+    icon: Clapperboard,
+    title: "Browse pitch reels",
+    desc: "Watch short pitch reels, follow startups you want to track, and request access to learn more.",
+  },
+  {
     icon: Users,
-    title: "Verify your domain",
-    desc: "Connect LinkedIn to prove your domain experience. We detect your tenure and assign your Pioneer grade.",
-  },
-  {
-    icon: Award,
-    title: "Start as SCOUT",
-    desc: "New Pioneers start at SCOUT grade. Senior Pioneers (5+ years) begin at PRO with an accelerated track.",
-  },
-  {
-    icon: TrendingUp,
-    title: "Engage with Sparks",
-    desc: "Browse anonymous startup pitches in your domain. Leave structured feedback — founders pay for your expertise.",
-  },
-  {
-    icon: ShieldCheck,
-    title: "Earn & rank up",
-    desc: "Each quality interaction earns commission credits and moves you toward MASTER and ELITE grades.",
+    title: "Join Huddles & build your record",
+    desc: "Connect directly with founders in focused Huddles and build your verified public Explorer profile.",
   },
 ];
 
@@ -73,11 +73,10 @@ export default function HowItWorksV19Section() {
             How it works
           </span>
           <h2 className="text-3xl md:text-4xl font-extrabold text-slate-950 tracking-tight">
-            Two sides. One validation loop.
+            From Spark to Spotlight, pitch reels, and leads.
           </h2>
         </motion.div>
 
-        {/* Tab switcher */}
         <div className="flex justify-center mb-10">
           <div className="inline-flex rounded-sm border border-[#85CED1]/60 p-1 bg-white shadow-sm">
             {(["founder", "explorer"] as const).map((t) => (
@@ -90,7 +89,7 @@ export default function HowItWorksV19Section() {
                     : "text-slate-600 hover:text-slate-950"
                 }`}
               >
-                {t === "founder" ? "For Founders" : "For Pioneers"}
+                {t === "founder" ? "For Founders" : "For Explorers"}
               </button>
             ))}
           </div>

@@ -188,20 +188,18 @@ const Login = () => {
 
     setIsSubmitting(true);
 
-    // Check for admin login only if email ends with @neeshai.com or @neeshi.ai
-    const isAdminEmail = email.toLowerCase().endsWith("@neeshai.com") || email.toLowerCase().endsWith("@neeshi.ai");
-    if (isAdminEmail) {
-      try {
-        const adminResult = await adminLogin(email, password);
-        if (adminResult && adminResult.token) {
-          setAdminSession(adminResult.token, adminResult.displayName);
-          toast.success("Admin login successful!");
-          navigate("/admin");
-          return;
-        }
-      } catch (err) {
-        console.warn("Admin login failed, falling back to user login:", err);
+    // K12: Never trust email suffixes. Attempt server-side admin login first;
+    // the server decides whether credentials belong to an ADMIN account.
+    try {
+      const adminResult = await adminLogin(email, password);
+      if (adminResult && adminResult.token) {
+        setAdminSession(adminResult.token, adminResult.displayName);
+        toast.success("Admin login successful!");
+        navigate("/admin");
+        return;
       }
+    } catch {
+      // Not an admin login — continue to standard Supabase user sign-in.
     }
 
     const { error } = await signIn(email, password);

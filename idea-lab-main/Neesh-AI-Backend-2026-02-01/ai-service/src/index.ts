@@ -708,18 +708,12 @@ app.get('/api/public/pitches', publicRateLimiter, async (req, res) => {
         }
 
         if (items.length === 0) {
-            if (isLocalStoreEnabled()) {
-                return res.json(FALLBACK_SPOTLIGHT_PITCHES.slice(offset, offset + limit));
-            }
             return res.json([]);
         }
 
         return res.json(items.slice(offset, offset + limit));
     } catch (error) {
         console.error('[PitchController] error fetching pitches:', error);
-        if (isLocalStoreEnabled()) {
-            return res.json(FALLBACK_SPOTLIGHT_PITCHES);
-        }
         return res.status(500).json({ error: 'Failed to fetch pitches' });
     }
 });

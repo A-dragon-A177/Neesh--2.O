@@ -8,6 +8,7 @@ import {
 } from '@/lib/huddlesApi';
 import { isHuddlesEnabled } from '@/lib/featureFlags';
 import { HUDDLE_COPY } from './copy';
+import { isPaidHuddlesEnabled } from '@/lib/featureFlags';
 import {
   formatDurationLabel,
   formatRupees,
@@ -47,7 +48,8 @@ export const HuddleOfferSheet: React.FC<HuddleOfferSheetProps> = ({
 }) => {
   const defaultMode: OfferMode = useMemo(() => {
     if (initialFree && card.freeHuddles) return 'free';
-    if (card.paidHuddles && card.prices.length > 0) return 'listed';
+    const paidOn = isPaidHuddlesEnabled() && card.paidHuddles;
+    if (paidOn && card.prices.length > 0) return 'listed';
     if (card.freeHuddles) return 'free';
     return 'listed';
   }, [initialFree, card.freeHuddles, card.paidHuddles, card.prices.length]);
@@ -202,7 +204,7 @@ export const HuddleOfferSheet: React.FC<HuddleOfferSheetProps> = ({
         </label>
 
         <div className="grid sm:grid-cols-2 gap-2.5">
-          {card.paidHuddles &&
+          {isPaidHuddlesEnabled() && card.paidHuddles &&
             card.prices.map((row) => {
               const checked = mode === 'listed' && selectedDuration === row.durationMinutes;
               return (
@@ -272,7 +274,7 @@ export const HuddleOfferSheet: React.FC<HuddleOfferSheetProps> = ({
         </div>
 
         {/* Propose my own button — HIDDEN if fixedPriceOnly */}
-        {!card.fixedPriceOnly && card.paidHuddles && card.prices.length > 0 && (
+        {isPaidHuddlesEnabled() && !card.fixedPriceOnly && card.paidHuddles && card.prices.length > 0 && (
           <button
             type="button"
             data-testid="propose-own-button"
