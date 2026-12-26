@@ -1,4 +1,5 @@
 import './testEnv';
+process.env.PAID_HUDDLES_ENABLED = 'true';
 import assert from 'assert';
 import { Request, Response } from 'express';
 import {

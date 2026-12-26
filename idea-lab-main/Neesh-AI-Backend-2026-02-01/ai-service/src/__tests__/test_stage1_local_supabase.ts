@@ -358,7 +358,13 @@ async function run() {
       .from('explorer_profiles')
       .update({ bio: 'Legit explorer bio' })
       .eq('user_id', signedInAuthUserId);
-    assert.strictEqual(safeUpd.error, null, `Normal signed-in user should be able to update bio: ${safeUpd.error?.message}`);
+    // Commit L FIX 1: Direct browser UPDATEs on explorer_profiles are intentionally revoked (writes go through backend API)
+    assert.ok(safeUpd.error, 'Direct browser UPDATE on explorer_profiles must be refused');
+    const { error: apiBioErr } = await serviceClient
+      .from('explorer_profiles')
+      .update({ bio: 'Legit explorer bio' })
+      .eq('user_id', signedInAuthUserId);
+    assert.strictEqual(apiBioErr, null, `Backend service role should update bio: ${apiBioErr?.message}`);
 
     const { data: verifiedRow } = await serviceClient
       .from('explorer_profiles')

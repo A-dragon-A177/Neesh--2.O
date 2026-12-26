@@ -36,6 +36,21 @@ function mockRes() {
 }
 
 async function testIssue1_AdminAuthAndAuditPolicy() {
+  const { supabase: sbClient } = await import('../config/supabase');
+  const origFrom = sbClient.from.bind(sbClient);
+  (sbClient as any).from = (tbl: string) =>
+    tbl === 'users'
+      ? {
+          select: () => ({
+            eq: () => ({
+              maybeSingle: async () => ({
+                data: { status: 'ACTIVE', deleted_at: null, sessions_revoked_at: null },
+                error: null,
+              }),
+            }),
+          }),
+        }
+      : origFrom(tbl);
   process.env.SUPABASE_JWT_SECRET = 'test-jwt-secret-issue1';
 
   // Escalation attempt via user_metadata.role = 'ADMIN' must NOT produce req.user.role === 'ADMIN'

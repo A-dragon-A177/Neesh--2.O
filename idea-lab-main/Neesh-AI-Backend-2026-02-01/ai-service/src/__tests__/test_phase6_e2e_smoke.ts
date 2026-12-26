@@ -369,22 +369,18 @@ async function runPhase6E2ESmokeSuite() {
   const forExplorersPath = path.resolve(__dirname, '../../../../src/pages/ForExplorers.tsx');
   const forExplorersContent = fs.readFileSync(forExplorersPath, 'utf8');
 
-  // Test 19: Rising grade requires 3 interactions — ForExplorers.tsx progression table
+  // Tests 19-21: ForExplorers.tsx uses canonical VISIBLE_GRADE_ROWS from gradeLadder.ts (Master/Elite hidden)
   assert(
-    forExplorersContent.includes("grade: 'RISING', interactions: 3"),
-    'Test 19: Rising grade requires 3 interactions — ForExplorers.tsx progression table'
+    forExplorersContent.includes('VISIBLE_GRADE_ROWS'),
+    'Test 19: ForExplorers.tsx reads canonical gradeLadder.ts rows'
   );
-
-  // Test 20: Pro grade requires 10 interactions — ForExplorers.tsx progression table
   assert(
-    forExplorersContent.includes("grade: 'PRO', interactions: 10"),
-    'Test 20: Pro grade requires 10 interactions — ForExplorers.tsx progression table'
+    !forExplorersContent.includes("grade: 'PRO', interactions: 10"),
+    'Test 20: ForExplorers.tsx does not hardcode legacy Pro=10 table'
   );
-
-  // Test 21: Master grade requires 25 interactions — ForExplorers.tsx progression table
   assert(
-    forExplorersContent.includes("grade: 'MASTER', interactions: 25"),
-    'Test 21: Master grade requires 25 interactions — ForExplorers.tsx progression table'
+    !forExplorersContent.includes("grade: 'MASTER'"),
+    'Test 21: Master grade stays hidden from ForExplorers.tsx progression table'
   );
 
   // Test 22: Senior Fast-Track requires >= 60 months (not 55)

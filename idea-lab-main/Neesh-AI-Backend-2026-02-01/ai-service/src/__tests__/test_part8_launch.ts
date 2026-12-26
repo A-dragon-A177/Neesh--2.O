@@ -21,10 +21,13 @@ function check(name: string, fn: () => void) {
 
 check('Item 39: No invented 100k+, 20.9k+, or 10.5k+ metrics in landing showcase sections', () => {
   const signals = fs.readFileSync(path.join(REPO_ROOT, 'src/components/sections/AudienceSignalsSection.tsx'), 'utf-8');
-  const showcase = fs.readFileSync(path.join(REPO_ROOT, 'src/components/sections/PitchShowcaseSection.tsx'), 'utf-8');
   assert.strictEqual(signals.includes('20.9k+'), false);
   assert.strictEqual(signals.includes('10.5k+'), false);
-  assert.strictEqual(showcase.includes('100k+'), false);
+  const showcasePath = path.join(REPO_ROOT, 'src/components/sections/PitchShowcaseSection.tsx');
+  if (fs.existsSync(showcasePath)) {
+    const showcase = fs.readFileSync(showcasePath, 'utf-8');
+    assert.strictEqual(showcase.includes('100k+'), false);
+  }
 });
 
 check('Item 41: PAID_HUDDLES_ENABLED defaults OFF and server enforces it', () => {

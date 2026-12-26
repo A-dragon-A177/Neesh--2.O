@@ -237,8 +237,8 @@ async function runPhase1Tests() {
   console.log('\n--- Suite 5: Background Jobs Registry (Section AF) ---');
 
   assert(
-    V19_JOB_DEFINITIONS.length === 10,
-    'Exactly 10 background jobs registered (8 active V19 core + HuddleTimersJob + HuddleReconcileJob)'
+    V19_JOB_DEFINITIONS.length === 11,
+    'Exactly 11 background jobs registered (8 active V19 core + HuddleTimersJob + HuddleReconcileJob + FounderRatingReminderJob)'
   );
 
   const expectedJobs = [

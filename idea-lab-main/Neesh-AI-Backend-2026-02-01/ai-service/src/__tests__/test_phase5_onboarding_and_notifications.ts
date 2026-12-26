@@ -84,7 +84,7 @@ async function runPhase5Tests() {
 
   const faqContent = fs.readFileSync(path.join(frontendSrcDir, 'pages/ExplorerFAQ.tsx'), 'utf8');
   assert(
-    faqContent.includes('4.25+') && faqContent.includes('1,999') && !faqContent.includes('200–₹800'),
+    faqContent.includes('VISIBLE_GRADE_ROWS') && faqContent.includes('isPaidHuddlesEnabled') && !faqContent.includes('200–₹800'),
     'Test 2: ExplorerFAQ copy aligns to v3 GRADE_LADDER thresholds'
   );
 

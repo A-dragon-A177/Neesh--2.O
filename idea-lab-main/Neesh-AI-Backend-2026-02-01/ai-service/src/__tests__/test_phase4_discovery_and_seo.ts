@@ -256,16 +256,16 @@ async function runPhase4Tests() {
   assert(seniorFastTrackContent.includes('3,000') && seniorFastTrackContent.includes('10,000'), 'Test 55: SeniorFastTrackScreen acknowledges Pro fee ceiling (₹3,000) and Elite ceiling (₹10,000)');
 
   // Elite Tier Roadmap & FAQ
-  assert(forExplorersContent.includes('50 completed paid interactions') && forExplorersContent.includes('4.5+') && forExplorersContent.includes('10,000'), 'Test 56: ForExplorers.tsx explains Elite roadmap: 50 completed paid interactions, >=4.5 rating, up to ₹10,000');
+  assert(
+    forExplorersContent.includes('VISIBLE_GRADE_ROWS') && !forExplorersContent.includes('Elite Pioneer Tier'),
+    'Test 56: ForExplorers.tsx uses VISIBLE_GRADE_ROWS from gradeLadder.ts and hides Elite tier'
+  );
   const explorerFaqPath = path.join(frontendSrcDir, 'pages/ExplorerFAQ.tsx');
   assert(fs.existsSync(explorerFaqPath), 'Test 57: ExplorerFAQ page exists');
   const faqContent = fs.readFileSync(explorerFaqPath, 'utf8');
   assert(
-    faqContent.includes('399') &&
-      faqContent.includes('799') &&
-      faqContent.includes('1,999') &&
-      !faqContent.includes('200–₹800'),
-    'Test 58: ExplorerFAQ reflects canonical v3 GRADE_LADDER limits (up to ₹1,999 PRO)'
+    faqContent.includes('VISIBLE_GRADE_ROWS') && faqContent.includes('isPaidHuddlesEnabled') && !faqContent.includes('200–₹800'),
+    'Test 58: ExplorerFAQ reflects canonical v3 GRADE_LADDER rows and gates prices behind isPaidHuddlesEnabled'
   );
 
   // robots.txt audit

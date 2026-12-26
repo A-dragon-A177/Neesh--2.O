@@ -75,6 +75,7 @@ async function run() {
   process.env.ADMIN_TOKEN_SECRET = 'stage4-admin-token-secret-at-least-32chars';
   process.env.IDENTITY_HASH_SECRET = 'stage4-identity-hash-secret-at-least-32c';
   process.env.HUDDLES_ENABLED = 'true';
+  process.env.PAID_HUDDLES_ENABLED = 'true';
 
   const { supabaseAuth } = await import('../middleware/supabaseAuth');
   const { requireRole } = await import('../middleware/requireRole');

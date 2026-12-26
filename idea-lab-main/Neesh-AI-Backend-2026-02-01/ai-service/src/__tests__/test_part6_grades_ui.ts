@@ -106,6 +106,7 @@ async function main() {
     SUPABASE_ANON_KEY: sbEnv.anonKey,
     ALLOW_LOCAL_STORE: 'false',
     HUDDLES_ENABLED: 'true',
+    EARLY_ACCESS_ENABLED: 'true',
     IDENTITY_HASH_SECRET: 'part6_grades_secret_12345',
   });
 
@@ -168,7 +169,34 @@ async function main() {
     });
 
     // Item 33: 12h early Sparks access for SCOUT+ & FounderRatingReminderJob registered
+    // Seed 20 active SCOUT Explorers so J14's 20-Scout threshold is satisfied
     await check('Item 33: SCOUT sees brand-new Spark immediately; NEW Explorer waits 12h; FounderRatingReminderJob registered', async () => {
+      const { data: domRow } = await adminDb.from('domains').select('id').limit(1).maybeSingle();
+      const extraScoutIds: string[] = [];
+      for (let i = 0; i < 20; i++) {
+        const { data: u } = await adminDb.auth.admin.createUser({
+          email: `p6_sc_${i}_${runId}@example.com`,
+          password: 'TestPassword123!',
+          email_confirm: true,
+        });
+        if (u?.user?.id) {
+          extraScoutIds.push(u.user.id);
+          createdUserIds.push(u.user.id);
+          await adminDb.from('users').upsert(
+            { id: u.user.id, email: `p6_sc_${i}_${runId}@example.com`, name: `Scout ${i}`, status: 'ACTIVE' },
+            { onConflict: 'id' }
+          );
+          await adminDb.from('explorer_profiles').insert({
+            user_id: u.user.id,
+            domain_id: domRow!.id,
+            username: `p6_sc_${i}_${runId}`,
+            display_name: `Scout ${i}`,
+            pioneer_grade: 'SCOUT',
+            is_banned: false,
+          });
+        }
+      }
+
       const scoutFeed = await httpJson(`${baseUrl}/api/sparks?limit=50`, {
         headers: { Authorization: `Bearer ${scoutExp.token}` },
       });

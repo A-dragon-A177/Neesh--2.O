@@ -287,6 +287,23 @@ async function runTests() {
     assert.strictEqual(badRoleRes.out.statusCode, 403);
 
     // 1c. Supabase FOUNDER Bearer JWT -> 403
+    // Stub users account-status lookup for offline unit test (keeps production 503 fail-closed intact)
+    const { supabase: sbClient } = await import('../config/supabase');
+    const origFrom = sbClient.from.bind(sbClient);
+    (sbClient as any).from = (tbl: string) =>
+      tbl === 'users'
+        ? {
+            select: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({
+                  data: { status: 'ACTIVE', deleted_at: null, sessions_revoked_at: null },
+                  error: null,
+                }),
+              }),
+            }),
+          }
+        : origFrom(tbl);
+
     const founderJwt = jwt.sign(
       { sub: 'founder-1', email: 'f@x.com', user_metadata: { role: 'FOUNDER' } },
       process.env.SUPABASE_JWT_SECRET

@@ -203,6 +203,7 @@ async function runTests() {
     assert.strictEqual(tapRes.out.statusCode, 201);
     assert.strictEqual(tapRes.out.body.assistsCount, 11);
     assert.strictEqual(db.explorers.get('exp-1')!.assists_count, 11);
+    await new Promise((r) => setTimeout(r, 100));
     assert.strictEqual(NotificationService.sentNotificationsLog.length, 1);
     assert.strictEqual(NotificationService.sentNotificationsLog[0].type, 'HELPED');
     assert.strictEqual(NotificationService.sentNotificationsLog[0].to, 'priya@example.com');
