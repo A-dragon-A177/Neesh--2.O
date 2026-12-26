@@ -782,8 +782,19 @@ app.get('/api/public/search', searchRateLimiter, async (req, res) => {
         const q = typeof req.query.q === 'string' ? req.query.q : '';
         const domain = typeof req.query.domain === 'string' ? req.query.domain : null;
         const type = typeof req.query.type === 'string' ? req.query.type : 'all';
+
+        // B: Read optional signed-in viewer so blocks are enforced in search without breaking logged-out search
+        let viewerUserId: string | null = (req as any).user?.id || null;
+        const authHdr = String(req.headers.authorization || '');
+        if (!viewerUserId && authHdr.startsWith('Bearer ')) {
+            try {
+                const { data: vr } = await supabase.auth.getUser(authHdr.slice(7).trim());
+                viewerUserId = vr?.user?.id || null;
+            } catch {}
+        }
+
         const { searchService } = await import('./services/SearchService');
-        const result = await searchService.search({ query: q, domain, type });
+        const result = await searchService.search({ query: q, domain, type, viewerUserId });
         return res.json(result);
     } catch (error) {
         console.error('[Search] public search error:', error);
