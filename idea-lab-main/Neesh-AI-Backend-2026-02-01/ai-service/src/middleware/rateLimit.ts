@@ -21,7 +21,7 @@ export function rateLimiter(req: Request, res: Response, next: NextFunction) {
         return next();
     }
 
-    const ip = (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.ip || 'unknown';
+    const ip = req.ip || 'unknown';
     const now = Date.now();
 
     // Prevent map from overflowing under DDoS / massive IP space scan

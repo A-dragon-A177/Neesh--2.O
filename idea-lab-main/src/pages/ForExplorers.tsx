@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { Sparkles, ArrowRight, CheckCircle2, TrendingUp, Award, Lock, Mail } from 'lucide-react';
+import { Sparkles, ArrowRight, CheckCircle2, TrendingUp } from 'lucide-react';
 import Navbar from '@/components/Navbar';
 import FooterSection from '@/components/sections/FooterSection';
 import { DomainProofWidget } from '@/components/DomainProofWidget';
@@ -8,16 +8,6 @@ import { PioneerGradeBadge } from '@/components/pioneer/PioneerGradeBadge';
 import { VISIBLE_GRADE_ROWS } from '@/constants/gradeLadder';
 
 export const ForExplorers: React.FC = () => {
-  const [eliteEmail, setEliteEmail] = useState('');
-  const [eliteInterestSent, setEliteInterestSent] = useState(false);
-
-  const handleEliteInterest = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!eliteEmail.trim()) return;
-    window.location.href = `mailto:pioneers@neesh.ai?subject=Elite%20Pioneer%20Interest&body=Email%3A%20${encodeURIComponent(eliteEmail.trim())}`;
-    setEliteInterestSent(true);
-  };
-
   useEffect(() => {
     document.title = "Neesh for Explorers — Monetize Your Domain Expertise";
     const metaDesc = document.querySelector('meta[name="description"]');
@@ -171,79 +161,7 @@ export const ForExplorers: React.FC = () => {
           </div>
         </div>
 
-        {/* Elite Tier Roadmap Section */}
-        <div className="mt-12 bg-gradient-to-br from-[#85CED1]/15 via-white to-slate-50 border border-[#85CED1] rounded-sm p-8 shadow-sm">
-          <div className="flex items-center gap-3 mb-2">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-sm bg-[#85CED1]/20 border border-[#85CED1] text-[#0E7C86] text-xs font-bold uppercase tracking-wider">
-              <Lock className="w-3 h-3" /> Currently in Beta
-            </div>
-          </div>
-
-          <h2 className="text-2xl font-extrabold text-slate-950 mb-3 flex items-center gap-3">
-            <Award className="w-6 h-6 text-[#0E7C86]" /> Elite Pioneer Tier
-          </h2>
-          <p className="text-slate-600 text-sm leading-relaxed mb-6 font-medium">
-            Elite is the highest Pioneer grade — reserved for Explorers who have proven consistent, top-rated domain insight across 50+ verified interactions. It is currently in beta, meaning we are onboarding a small cohort and refining the tier mechanics before opening it broadly.
-          </p>
-
-          <div className="grid sm:grid-cols-2 gap-5 mb-8">
-            <div className="p-5 rounded-sm bg-white border border-slate-200">
-              <h3 className="text-sm font-bold uppercase tracking-wider text-[#0E7C86] mb-4">Requirements to Reach Elite</h3>
-              <ul className="space-y-2.5 text-sm text-slate-700">
-                <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-[#0E7C86] flex-shrink-0" />50+ verified paid interactions</li>
-                <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-[#0E7C86] flex-shrink-0" />4.50+ Weighted Average Rating (WAR)</li>
-                <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-[#0E7C86] flex-shrink-0" />6+ months of continuous active presence</li>
-                <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-[#0E7C86] flex-shrink-0" />No recent disputes or policy violations</li>
-              </ul>
-              <p className="text-xs text-slate-500 mt-4">
-                Estimated time to reach Elite from Scout:{' '}
-                <span className="text-slate-900 font-semibold">typically 8–18 months</span> of consistent activity.
-              </p>
-            </div>
-
-            <div className="p-5 rounded-sm bg-white border border-slate-200">
-              <h3 className="text-sm font-bold uppercase tracking-wider text-[#0E7C86] mb-4">What Elite Unlocks</h3>
-              <ul className="space-y-2.5 text-sm text-slate-700">
-                <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />Fee ceiling ₹3,000–₹10,000 / interaction</li>
-                <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />Priority matching with top-tier founders</li>
-                <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />Direct inbound requests from founders</li>
-                <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />Elite badge on public Pioneer profile</li>
-              </ul>
-            </div>
-          </div>
-
-          <div className="p-5 rounded-sm bg-white border border-[#85CED1]/60">
-            <div className="flex items-center gap-2 mb-3">
-              <Mail className="w-4 h-4 text-[#0E7C86]" />
-              <h3 className="text-sm font-bold text-slate-950">Express Early Interest in Elite</h3>
-            </div>
-            <p className="text-xs text-slate-600 mb-4">
-              We'll notify you when the Elite beta opens to new Pioneers and give you a head start on requirements.
-            </p>
-            {eliteInterestSent ? (
-              <div className="flex items-center gap-2 text-sm text-emerald-700 font-semibold">
-                <CheckCircle2 className="w-4 h-4" /> Interest noted — we'll reach out when Elite opens.
-              </div>
-            ) : (
-              <form onSubmit={handleEliteInterest} className="flex gap-3 flex-col sm:flex-row">
-                <input
-                  type="email"
-                  required
-                  value={eliteEmail}
-                  onChange={(e) => setEliteEmail(e.target.value)}
-                  placeholder="your@email.com"
-                  className="flex-1 bg-slate-50 border border-slate-200 rounded-sm px-4 py-2.5 text-sm text-slate-950 placeholder-slate-400 focus:outline-none focus:border-[#0E7C86] transition-colors"
-                />
-                <button
-                  type="submit"
-                  className="px-5 py-2.5 rounded-sm bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 font-bold text-sm transition-all whitespace-nowrap"
-                >
-                  Notify Me
-                </button>
-              </form>
-            )}
-          </div>
-        </div>
+        {/* Grade ladder ends at Pro; Master and Elite stay hidden until formally launched (J16). */}
 
         {/* Bottom CTA Banner */}
         <div className="mt-14 text-center bg-white border border-[#85CED1] rounded-sm p-10 shadow-[0_12px_36px_rgba(133,206,209,0.2)]">

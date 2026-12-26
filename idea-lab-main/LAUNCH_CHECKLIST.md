@@ -12,21 +12,28 @@
 - `SUPABASE_URL`
 - `SUPABASE_SERVICE_ROLE_KEY`
 - `SUPABASE_ANON_KEY`
+- `SUPABASE_JWT_SECRET`
+- `CORS_ALLOWED_ORIGINS` (comma-separated allowed origins)
 - `HUDDLES_ENABLED` (`true` / `false`)
 - `PAID_HUDDLES_ENABLED` (default `false` — keep `false` until Cashfree deferred settlement is confirmed in writing)
+- `EARLY_ACCESS_ENABLED` (default `false` — 12h Scout early access applies only when ON and >=20 active SCOUT+ Explorers)
 - `ALLOW_LOCAL_STORE` (must be `false` in production)
 - `IDENTITY_HASH_SECRET` (random >= 16 chars, required when `HUDDLES_ENABLED=true`)
-- `ADMIN_JWT_SECRET`
+- `ADMIN_TOKEN_SECRET`
 - `ADMIN_USERNAME` / `ADMIN_PASSWORD`
 - `RESEND_API_KEY`
+- `RESEND_FROM_EMAIL`
+- `DISABLE_EXTERNAL_AI` (optional; `true` disables both OpenAI and Gemini external calls)
 - `GEMINI_API_KEY`
 - `GEMINI_CHAT_MODEL` (optional; defaults to `gemini-2.5-flash-lite`)
 - `GEMINI_SEARCH_MODEL` (optional; defaults to `GEMINI_CHAT_MODEL`)
 - `GEMINI_EMBEDDING_MODEL` (optional; defaults to `gemini-embedding-001`)
 - `AI_SEARCH_DAILY_LIMIT` (optional integer cap; defaults to `500`)
+- `AI_CHAT_DAILY_LIMIT` (optional integer cap; defaults to `500`)
 - `OPENAI_API_KEY` (optional embedding/fallback key)
 - `CASHFREE_APP_ID`
 - `CASHFREE_SECRET_KEY`
+- `CASHFREE_WEBHOOK_SECRET`
 - `CASHFREE_ENV` (`SANDBOX` initially, `PRODUCTION` only after written confirmation)
 - `CASHFREE_MOCK` (must be `false` / unset in production)
 - `CASHFREE_DEFERRED_HOLD_CONFIRMED` (must remain `false` until Cashfree confirms Easy Split Deferred Settlement in writing)
@@ -50,6 +57,8 @@
    - `20270108000000_part4_rag_kb_indexing.sql`
    - `20270109000000_part5_search.sql`
    - `20270111000000_part7_reports_blocks_deletion.sql`
+   - `20270112000000_commit_j_safety_moderation.sql`
+   - `20270113000000_commit_j_search_rag.sql`
 4. Verify Row Level Security is enabled on every `public` table and `anon`/`authenticated` hold no unauthorized write access.
 
 ## 3. Backup & Undo Plan

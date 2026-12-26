@@ -73,14 +73,14 @@ export default function Navbar() {
           <BetaBadgeLight variant="glow" type="beta" />
         </div>
 
-        <div className="hidden md:flex items-center gap-8 h-full">
+        <div className="hidden md:flex items-center gap-4 xl:gap-6 h-full min-w-0">
           {NAV_ITEMS.map((item) => {
             const isActive = location.pathname === item.to;
             return (
               <Link
                 key={item.label}
                 to={item.to}
-                className={`text-sm transition-all duration-200 font-semibold relative py-1.5 ${
+                className={`text-sm whitespace-nowrap shrink-0 transition-all duration-200 font-semibold relative py-1.5 ${
                   isActive 
                     ? "text-[#0E7C86] font-extrabold" 
                     : "text-slate-700 hover:text-slate-950"
@@ -99,8 +99,8 @@ export default function Navbar() {
           })}
         </div>
 
-        <div className="hidden md:flex items-center gap-2.5">
-          <form onSubmit={handleNavSearch} className="relative">
+        <div className="hidden md:flex items-center gap-2 shrink-0">
+          <form onSubmit={handleNavSearch} className="relative shrink-0">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="search"
@@ -108,7 +108,7 @@ export default function Navbar() {
               onChange={(e) => setNavQuery(e.target.value)}
               placeholder="Search startups..."
               aria-label="Search startups and Sparks"
-              className="h-8 w-44 lg:w-56 rounded-sm border border-slate-200 bg-slate-50/70 pl-8 pr-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#85CED1] focus:bg-white focus:outline-none"
+              className="h-8 w-36 xl:w-48 rounded-sm border border-slate-200 bg-slate-50/70 pl-8 pr-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#85CED1] focus:bg-white focus:outline-none"
             />
           </form>
           {user ? (
@@ -116,20 +116,20 @@ export default function Navbar() {
               <NotificationBell />
               <Link
                 to="/following"
-                className="flex items-center gap-1 px-2.5 py-2 rounded-sm border border-slate-200 bg-white text-slate-700 hover:border-[#85CED1] font-semibold text-xs transition-colors"
+                className="flex items-center gap-1 whitespace-nowrap shrink-0 px-2.5 py-2 rounded-sm border border-slate-200 bg-white text-slate-700 hover:border-[#85CED1] font-semibold text-xs transition-colors"
                 title="Following & Saved"
               >
                 <Heart className="w-3.5 h-3.5 text-[#0E7C86]" /> Following
               </Link>
               <Link
                 to="/onboarding/founder"
-                className="flex items-center gap-1.5 px-4 py-2 rounded-sm bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 font-extrabold text-xs shadow-sm transition-all"
+                className="flex items-center gap-1.5 whitespace-nowrap shrink-0 px-3.5 py-2 rounded-sm bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 font-extrabold text-xs shadow-sm transition-all"
               >
                 <PlusCircle className="w-3.5 h-3.5" /> Post Spark
               </Link>
               <Link
                 to="/dashboard/founder"
-                className="flex items-center gap-1.5 px-3.5 py-2 rounded-sm border border-[#85CED1]/60 bg-white text-slate-800 hover:bg-[#85CED1]/15 font-semibold text-xs transition-colors"
+                className="flex items-center gap-1.5 whitespace-nowrap shrink-0 px-3 py-2 rounded-sm border border-[#85CED1]/60 bg-white text-slate-800 hover:bg-[#85CED1]/15 font-semibold text-xs transition-colors"
               >
                 <LayoutDashboard className="w-3.5 h-3.5 text-[#0E7C86]" /> Dashboard
               </Link>
@@ -138,11 +138,11 @@ export default function Navbar() {
             <>
               <Link
                 to="/onboarding/founder"
-                className="flex items-center gap-1.5 px-4 py-2 rounded-sm bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 font-extrabold text-xs transition-all shadow-sm"
+                className="flex items-center gap-1.5 whitespace-nowrap shrink-0 px-4 py-2 rounded-sm bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 font-extrabold text-xs transition-all shadow-sm"
               >
                 <PlusCircle className="w-3.5 h-3.5" /> Post a Spark
               </Link>
-              <Link to="/login" className="text-slate-700 hover:text-[#0E7C86] text-sm transition-colors px-3 py-2 font-semibold">
+              <Link to="/login" className="text-slate-700 hover:text-[#0E7C86] text-sm whitespace-nowrap shrink-0 transition-colors px-3 py-2 font-semibold">
                 Sign in
               </Link>
             </>

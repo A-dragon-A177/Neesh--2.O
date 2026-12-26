@@ -756,6 +756,26 @@ app.get('/api/public/unsubscribe', publicRateLimiter, (req, res) => ConnectionsC
 app.post('/api/public/unsubscribe', publicRateLimiter, (req, res) => ConnectionsController.publicUnsubscribe(req, res));
 app.get('/api/projects/:projectId/visitor-questions', supabaseAuth, (req, res) => audienceController.listVisitorQuestions(req, res));
 app.post('/api/projects/:projectId/visitor-questions/:questionId/reply', supabaseAuth, (req, res) => audienceController.replyVisitorQuestion(req, res));
+app.get('/api/public/projects/:id/faqs', publicRateLimiter, async (req, res) => {
+    try {
+        const projectId = String(req.params.id || '').trim();
+        const visible = await PublicVisibilityService.getPublicProjectIfVisible(projectId);
+        if (!visible) {
+            return res.status(404).json({ error: 'Spotlight not found' });
+        }
+        const { data: answered } = await supabase
+            .from('spotlight_visitor_questions')
+            .select('id, question, answer, answered_at')
+            .eq('project_id', projectId)
+            .eq('status', 'ANSWERED')
+            .not('answer', 'is', null)
+            .order('answered_at', { ascending: false })
+            .limit(20);
+        return res.json({ faqs: answered || [] });
+    } catch {
+        return res.json({ faqs: [] });
+    }
+});
 app.get('/api/public/search', searchRateLimiter, async (req, res) => {
     try {
         const q = typeof req.query.q === 'string' ? req.query.q : '';
