@@ -57,3 +57,22 @@ Branch: `feature/huddles`
   - Frontend `npm run test -- --run`: 15 files, 99/99 passed
 - **Not tested yet:** Live browser walkthrough & Parts 4–8 features.
 - **Next step:** Part 4 (Spotlight, Chatbot and Reels).
+
+## Part 4: Spotlight, Chatbot and Reels — DONE
+- **Done:**
+  18. Enforced max 1 video section + XSS/unsafe HTML stripping on save and display (`htmlSanitizer.ts`, `sanitizeText.ts`, `BlogController`, `ProjectController`, `BlogPreview`), added editable custom section headings in `SpotlightEditorTab`, and added 1.5s debounced autosave with indicator in `Project.tsx`.
+  19. Added `pdf-parse` + `mammoth` extraction, `index_status` (`PROCESSING`/`READY`/`FAILED`) + `index_error`, pasted-text ingestion (`POST /api/documents/project/:projectId/text`), retry (`POST /api/documents/:documentId/retry`), and full `project_embeddings` deletion on document delete (`20270108000000_part4_rag_kb_indexing.sql`, `DocumentController`, `useDocuments`, `KnowledgeTab`).
+  20 & 5. Replaced the `substring(0, 2000)` summary prompt with full chunked RAG indexing (`SpotlightRagService`) of Spotlight pages + KB documents via `match_project_embeddings`, source citations (`sources[]`), missing-info fallback (`"The founder hasn't shared this yet"` + `canSendToFounder`), `"Send question to founder"` (`POST /api/public/projects/:projectId/ask-founder` -> `spotlight_visitor_questions` with strict RLS + founder notification), prompt-injection guards, and strict project isolation.
+  21. Replaced deprecated `gemini-1.5-flash` (and old `gemini-2.0-flash` refs) with central `AI_CHAT_MODEL` / `AI_EXPANSION_MODEL` config (`config/aiModels.ts`, defaulting to `gemini-2.5-flash-lite` with `gemini-3.5-flash-lite` compatibility).
+  22. Restricted `/api/public/pitches` to published, non-deleted, non-banned projects with videos, added session `exclude=` + `seenIdsRef` anti-repeat tracking, authenticated round-robin mixing of new, user-domain, and followed startups, muted autoplay with `"Tap for sound"` control, and early next-reel video preloading (`PitchFeed`, `usePitches`).
+  23. Removed artificial `Math.max` view inflation in `AudienceController.getSpotlightAnalytics` and `ProjectOverview`, returning exact `pitchViews`, `interestClicks`, `accessRequestsCount`, `followsCount`, `feedbackSubmissions`, and `chatbotInteractions`.
+- **Tests run:**
+  - `npx --no-install supabase db reset --yes`: passed
+  - `src/__tests__/test_part4_spotlight_rag_reels.ts`: 6/6 passed
+  - `src/__tests__/test_part1_security.ts`: 5/5 passed
+  - `src/__tests__/test_commit_h_fixes.ts`: 9/9 passed
+  - Backend `npx --no-install tsc --noEmit`: 0 errors
+  - Frontend `npx --no-install tsc --noEmit -p tsconfig.app.json`: 0 errors
+  - Frontend `npm run test -- --run`: 16 files, 102/102 passed
+- **Not tested yet:** Live Gemini chat/embedding responses (test suite verified grounded RAG retrieval + Postgres pgvector RPC without live `GEMINI_API_KEY`); live browser walkthrough & Parts 5–8 features.
+- **Next step:** Part 5 (Search with Explained Answers).

@@ -33,6 +33,7 @@ import MoreLikeThis from "@/components/project/MoreLikeThis";
 import BlogMetaTags from "@/components/BlogMetaTags";
 import { useAuth } from "@/hooks/useAuth";
 import neeshLogo from "@/assets/neesh-logo.png";
+import { sanitizeSpotlightText } from "@/lib/sanitizeText";
 
 import {
   Dialog,
@@ -84,11 +85,22 @@ interface BlogData {
   interestTags?: Array<{ id: string; label: string; priority: number; color?: string }>;
 }
 
+interface ChatSourceCitation {
+  index: number;
+  title: string;
+  sourceType: string;
+  excerpt?: string;
+}
+
 interface ChatMessage {
   id: string;
   role: "user" | "bot";
   content: string;
   timestamp: Date;
+  sources?: ChatSourceCitation[];
+  canSendToFounder?: boolean;
+  originalQuery?: string;
+  sentToFounder?: boolean;
 }
 
 interface BlogPreviewProps {
@@ -1302,8 +1314,11 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
       const botMessage: ChatMessage = {
         id: (Date.now() + 1).toString(),
         role: "bot",
-        content: response?.answer || response?.response || response?.text || "Thank you for your question! Feel free to ask anything about this project.",
+        content: response?.answer || response?.response || response?.text || "The founder hasn't shared this yet.",
         timestamp: new Date(),
+        sources: Array.isArray(response?.sources) ? response.sources : [],
+        canSendToFounder: Boolean(response?.canSendToFounder),
+        originalQuery: message,
       };
 
       setChatMessages((prev) => [...prev, botMessage]);
@@ -2140,7 +2155,7 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
                             {section.title}
                           </h2>
                           <div className="text-foreground/90 text-base sm:text-lg leading-relaxed space-y-3 [&_h1]:text-2xl [&_h1]:font-bold [&_h1]:mt-4 [&_h1]:mb-2 [&_h2]:text-xl [&_h2]:font-bold [&_h2]:mt-5 [&_h2]:mb-2 [&_h3]:text-lg [&_h3]:font-semibold [&_h3]:mt-4 [&_h3]:mb-1.5 [&_p]:leading-relaxed [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_strong]:font-bold">
-                            <ReactMarkdown>{section.content}</ReactMarkdown>
+                            <ReactMarkdown>{sanitizeSpotlightText(section.content)}</ReactMarkdown>
                           </div>
                         </div>
                       )}
@@ -2539,10 +2554,50 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
                         {msg.role === "user" ? (
                           <p className="text-sm leading-relaxed whitespace-pre-wrap">{msg.content}</p>
                         ) : (
-                          <div className="prose prose-sm dark:prose-invert max-w-none text-left w-full break-words [&>p]:mb-2 [&>p:last-child]:mb-0 [&>ul]:mb-2 [&>ol]:mb-2 [&>ul]:pl-5 [&>ol]:pl-5 [&>li]:mb-1 [&>ul>li]:list-disc [&>ol>li]:list-decimal leading-relaxed text-sm">
-                            <ReactMarkdown>
-                              {msg.content}
-                            </ReactMarkdown>
+                          <div className="space-y-2">
+                            <div className="prose prose-sm dark:prose-invert max-w-none text-left w-full break-words [&>p]:mb-2 [&>p:last-child]:mb-0 [&>ul]:mb-2 [&>ol]:mb-2 [&>ul]:pl-5 [&>ol]:pl-5 [&>li]:mb-1 [&>ul>li]:list-disc [&>ol>li]:list-decimal leading-relaxed text-sm">
+                              <ReactMarkdown>
+                                {sanitizeSpotlightText(msg.content)}
+                              </ReactMarkdown>
+                            </div>
+                            {msg.sources && msg.sources.length > 0 && (
+                              <div className="pt-1.5 border-t border-border/40 text-[11px] text-muted-foreground space-y-0.5">
+                                <div className="font-semibold text-foreground/80">Sources:</div>
+                                {msg.sources.map((src) => (
+                                  <div key={`${msg.id}-${src.index}`} className="truncate">
+                                    [{src.index}] {src.title}
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                            {msg.canSendToFounder && id && (
+                              <div className="pt-1.5">
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={msg.sentToFounder}
+                                  onClick={async () => {
+                                    try {
+                                      await apiClient.post(
+                                        `/api/public/projects/${id}/ask-founder`,
+                                        { question: msg.originalQuery || msg.content },
+                                        { skipAuth: !user }
+                                      );
+                                      setChatMessages((prev) =>
+                                        prev.map((m) => (m.id === msg.id ? { ...m, sentToFounder: true } : m))
+                                      );
+                                      toast({ title: "Sent to founder", description: "The founder received your question." });
+                                    } catch (e: any) {
+                                      toast({ title: "Could not send", description: e?.message || "Please try again.", variant: "destructive" });
+                                    }
+                                  }}
+                                  className="h-7 text-xs"
+                                >
+                                  {msg.sentToFounder ? "Sent to founder" : "Send this question to the founder"}
+                                </Button>
+                              </div>
+                            )}
                           </div>
                         )}
                       </div>

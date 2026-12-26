@@ -1164,27 +1164,40 @@ export class AudienceController {
 
     /**
      * GET /api/projects/:projectId/spotlight-analytics
+     * Item 23: Honest founder analytics — exact DB counts without artificial inflation.
      */
     async getSpotlightAnalytics(req: Request, res: Response) {
         try {
             const { projectId } = req.params;
 
-            const { data: project } = await supabase
-                .from('projects')
-                .select('pitch_view_count')
-                .eq('id', projectId)
-                .maybeSingle();
+            const [{ data: project }, { data: members }, { count: followsCountRaw }, { count: visitorQuestionsCount }] = await Promise.all([
+                supabase
+                    .from('projects')
+                    .select('pitch_view_count')
+                    .eq('id', projectId)
+                    .maybeSingle(),
+                supabase
+                    .from('audience_members')
+                    .select('id, interested_at, access_status, feedback_text, feedback_submitted_at')
+                    .eq('project_id', projectId),
+                supabase
+                    .from('startup_follows')
+                    .select('id', { count: 'exact', head: true })
+                    .eq('project_id', projectId),
+                supabase
+                    .from('spotlight_visitor_questions')
+                    .select('id', { count: 'exact', head: true })
+                    .eq('project_id', projectId),
+            ]);
 
-            const rawPitchViews = project?.pitch_view_count ? Number(project.pitch_view_count) : 0;
-
-            const { data: members } = await supabase
-                .from('audience_members')
-                .select('id, interested_at, feedback_text, feedback_submitted_at')
-                .eq('project_id', projectId);
-
+            const pitchViews = project?.pitch_view_count ? Number(project.pitch_view_count) : 0;
             const memberList = members || [];
             const interestClicks = memberList.filter(m => Boolean(m.interested_at)).length;
+            const accessRequestsCount = memberList.filter(m =>
+                m.access_status === 'REQUESTED' || m.access_status === 'ACCEPTED' || m.access_status === 'DECLINED'
+            ).length;
             const feedbackSubmissions = memberList.filter(m => Boolean((m.feedback_text && m.feedback_text.trim()) || m.feedback_submitted_at)).length;
+            const followsCount = followsCountRaw || 0;
 
             const memberIds = memberList.map(m => m.id);
             let audQCount = 0;
@@ -1196,42 +1209,86 @@ export class AudienceController {
                 audQCount = count || 0;
             }
 
-            const { data: clusters } = await supabase
-                .from('question_clusters')
-                .select('total_ask_count')
-                .eq('project_id', projectId);
-            const clusterQCount = (clusters || []).reduce((sum: number, c: any) => sum + (c.total_ask_count || 1), 0);
-
-            const chatbotInteractions = Math.max(audQCount, clusterQCount);
-            const spotlightOpens = Math.max(rawPitchViews, Math.max(memberList.length, chatbotInteractions));
-            const pitchViews = Math.max(rawPitchViews, spotlightOpens);
+            const chatbotInteractions = audQCount + (visitorQuestionsCount || 0);
 
             return res.json({
                 pitchViews,
-                spotlightOpens,
+                spotlightOpens: pitchViews,
                 chatbotInteractions,
                 interestClicks,
+                accessRequestsCount,
+                followsCount,
                 feedbackSubmissions,
-                totalViews: spotlightOpens,
-                uniqueViews: spotlightOpens,
+                totalViews: pitchViews,
+                uniqueViews: pitchViews,
                 interestedClicks: interestClicks,
-                conversionRate: spotlightOpens > 0 ? Math.round((interestClicks / spotlightOpens) * 100) : 0,
+                conversionRate: pitchViews > 0 ? Math.round((interestClicks / pitchViews) * 100) : 0,
                 history: []
             });
         } catch (error) {
             console.error('[AudienceController] getSpotlightAnalytics error:', error);
-            return res.json({
-                pitchViews: 0,
-                spotlightOpens: 0,
-                chatbotInteractions: 0,
-                interestClicks: 0,
-                feedbackSubmissions: 0,
-                totalViews: 0,
-                uniqueViews: 0,
-                interestedClicks: 0,
-                conversionRate: 0,
-                history: []
-            });
+            return res.status(500).json({ error: 'Failed to load spotlight analytics' });
+        }
+    }
+
+    /**
+     * POST /api/public/projects/:projectId/ask-founder
+     * Item 20: When the RAG chatbot lacks an answer, visitor can send the question to the founder.
+     */
+    async askFounderFromSpotlight(req: Request, res: Response) {
+        try {
+            const { projectId } = req.params;
+            const visible = await PublicVisibilityService.getPublicProjectIfVisible(projectId);
+            if (!visible) {
+                return res.status(404).json({ error: 'Spotlight not found' });
+            }
+
+            const actor = await resolveAuthenticatedUser(req);
+            if (actor) {
+                await AbuseCaseService.assertNotBanned(actor.id);
+            }
+
+            const rawQuestion = String(req.body?.question || req.body?.query || '').trim();
+            if (!rawQuestion || rawQuestion.length < 4 || rawQuestion.length > 1000) {
+                return res.status(400).json({ error: 'Question must be between 4 and 1000 characters' });
+            }
+
+            const visitorName = actor?.name || String(req.body?.visitorName || 'Spotlight Visitor').trim().slice(0, 80);
+
+            const { data: saved, error: insErr } = await supabase
+                .from('spotlight_visitor_questions')
+                .insert({
+                    project_id: projectId,
+                    visitor_user_id: actor?.id || null,
+                    visitor_name: visitorName,
+                    question: rawQuestion,
+                    status: 'OPEN',
+                })
+                .select('*')
+                .single();
+
+            if (insErr || !saved) {
+                return res.status(500).json({ error: 'Failed to send question to founder' });
+            }
+
+            try {
+                await InAppNotificationService.notify({
+                    userId: visible.owner_id,
+                    kind: 'SPOTLIGHT_QUESTION',
+                    title: `Unanswered visitor question on ${visible.title || 'your Spotlight'}`,
+                    body: `${visitorName} asked: "${rawQuestion.slice(0, 140)}"`,
+                    link: `/project/${projectId}`,
+                    dedupKey: `spotlight_q_${saved.id}`,
+                });
+            } catch {}
+
+            return res.status(201).json({ success: true, question: saved });
+        } catch (error: any) {
+            if (error instanceof HuddleError) {
+                return res.status(error.statusCode).json({ error: error.message });
+            }
+            console.error('[AudienceController] askFounderFromSpotlight error:', error);
+            return res.status(500).json({ error: 'Failed to send question to founder' });
         }
     }
 

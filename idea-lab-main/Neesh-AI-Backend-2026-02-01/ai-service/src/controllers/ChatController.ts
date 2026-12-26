@@ -3,6 +3,8 @@ import { supabase } from '../config/supabase';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { PublicVisibilityService } from '../services/PublicVisibilityService';
 import { decryptApiKey } from '../services/CryptoService';
+import { AI_CHAT_MODEL, buildGeminiGenerationConfig } from '../config/aiModels';
+import { spotlightRagService } from '../services/SpotlightRagService';
 
 interface ChatRequest {
     query: string;
@@ -118,9 +120,9 @@ export class ChatController {
             // Get project context
             const projectContext = await this.getProjectContext(projectId);
 
-            // Initialize Gemini with working model from your API key
+            // Initialize Gemini using configured low-cost model
             const genAI = new GoogleGenerativeAI(geminiApiKey);
-            const model = genAI.getGenerativeModel({ model: 'models/gemini-2.5-flash' });
+            const model = genAI.getGenerativeModel({ model: AI_CHAT_MODEL });
 
             // Build conversation context
             let conversationContext = '';
@@ -148,9 +150,10 @@ Please provide a helpful, accurate response based on the project context and con
             let answer: string;
             try {
                 if (geminiApiKey) {
-                    const genAI = new GoogleGenerativeAI(geminiApiKey);
-                    const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
-                    const result = await model.generateContent(prompt);
+                    const result = await model.generateContent({
+                        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+                        generationConfig: buildGeminiGenerationConfig({ maxOutputTokens: 700, temperature: 0.2 }),
+                    });
                     answer = result.response.text();
                 } else {
                     throw new Error('No Gemini key');
@@ -214,70 +217,8 @@ Please provide a helpful, accurate response based on the project context and con
                 return res.status(400).json({ error: 'Query is required' });
             }
 
-            // Use system Gemini API key for public chats
-            const geminiApiKey = process.env.GEMINI_API_KEY;
-
-            if (!geminiApiKey) {
-                return res.status(500).json({
-                    error: 'Chat service temporarily unavailable'
-                });
-            }
-
-            // Get project context
-            const projectContext = await this.getProjectContext(projectId);
-
-            // Initialize Gemini with most basic model name
-            const genAI = new GoogleGenerativeAI(geminiApiKey);
-            const model = genAI.getGenerativeModel({ model: 'models/gemini-1.5-flash' });
-
-            // Create prompt for public chat (simpler, no conversation history)
-            const prompt = `You are a chatbot for the project: "${project.title}".
-
-Project Information:
-${projectContext}
-
-User Question: ${query}
-
-Please provide a helpful response about this project. Keep it concise and relevant to the project.`;
-
-            let answer: string;
-            try {
-                if (geminiApiKey) {
-                    const genAI = new GoogleGenerativeAI(geminiApiKey);
-                    const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
-                    const result = await model.generateContent(prompt);
-                    answer = result.response.text();
-                } else {
-                    throw new Error('No Gemini key');
-                }
-            } catch (llmErr) {
-                console.warn('[ChatController] Gemini public chat failed, falling back to OpenAI...');
-                if (process.env.OPENAI_API_KEY) {
-                    const res = await fetch('https://api.openai.com/v1/chat/completions', {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`
-                        },
-                        body: JSON.stringify({
-                            model: 'gpt-4o-mini',
-                            messages: [{ role: 'user', content: prompt }],
-                            max_tokens: 500
-                        })
-                    });
-                    const json: any = await res.json();
-                    answer = json.choices?.[0]?.message?.content || 'I am ready to assist with any questions about this project.';
-                } else {
-                    throw llmErr;
-                }
-            }
-
-            res.json({
-                answer,
-                projectId,
-                query,
-                timestamp: new Date().toISOString()
-            });
+            const ragResponse = await spotlightRagService.answerVisitorQuestion(projectId, query);
+            return res.json(ragResponse);
 
         } catch (error) {
             console.error('[ChatController] Error in public chat:', error);

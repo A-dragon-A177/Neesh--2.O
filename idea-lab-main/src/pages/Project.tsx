@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Link, useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { getSpotlightTitle } from "@/lib/spotlightTitles";
 import { mergeSectionsWithValidationAnswers } from "@/lib/spotlightSections";
@@ -176,6 +176,8 @@ const Project = () => {
     { id: "4", label: "Join Team", priority: 4, color: "#94A3B8" },
   ]);
   const [isSavingTags, setIsSavingTags] = useState(false);
+  const [autosaveStatus, setAutosaveStatus] = useState<"idle" | "saving" | "saved">("idle");
+  const blogHydratedRef = useRef(false);
 
   // Load project from database
   useEffect(() => {
@@ -219,9 +221,64 @@ const Project = () => {
       });
 
       setSections(loadedSections);
+      blogHydratedRef.current = true;
     };
     loadBlog();
   }, [id, project?.id, project?.validation_answers, project?.industry]);
+
+  // Debounced autosave for Spotlight editor changes (Item 18)
+  useEffect(() => {
+    if (!id || !blogHydratedRef.current || activeTab !== "blog") return;
+    const timer = setTimeout(async () => {
+      try {
+        setAutosaveStatus("saving");
+        const introSection = sections.find((s) => s.id === "1");
+        const contentSection = sections.find((s) => s.id === "2");
+        const customSections = sections.filter((s) => s.id !== "1" && s.id !== "2");
+        const customFields = customSections.map((s, index) => {
+          if (s.type === "feedback") {
+            return {
+              id: s.id,
+              type: "feedback",
+              title: s.feedbackTitle || s.title,
+              description: s.feedbackDescription || s.content,
+              fields: s.feedbackFields || [],
+              order: index,
+            };
+          }
+          if (s.type === "image") {
+            const val = s.imageUrl || s.content || "";
+            if (isBase64(val)) return { id: s.id, type: "image", value: "", order: index };
+            return { id: s.id, type: "image", value: val, order: index };
+          }
+          if (s.type === "video") {
+            const val = s.videoUrl || s.content || "";
+            if (isBase64(val)) return { id: s.id, type: "video", value: "", order: index };
+            return { id: s.id, type: "video", value: val, order: index };
+          }
+          return {
+            id: s.id,
+            type: s.type,
+            value: s.content,
+            order: index,
+            sectionTitle: s.sectionTitle || s.title,
+          };
+        });
+        await upsertBlog(id, {
+          heading: project?.title,
+          cover_image_url: coverImage && !isBase64(coverImage) ? coverImage : undefined,
+          introduction: introSection?.content || "",
+          content: contentSection?.content || "",
+          custom_fields: customFields,
+          interest_tags: interestTags,
+        });
+        setAutosaveStatus("saved");
+      } catch {
+        setAutosaveStatus("idle");
+      }
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [id, activeTab, sections, project?.title, coverImage, interestTags]);
 
   const handleSaveTags = async (updatedTags: Array<{ id: string; label: string; priority: number; color?: string }>) => {
     setInterestTags(updatedTags);
@@ -564,6 +621,11 @@ const Project = () => {
           <div className="flex items-center gap-3">
             {activeTab === "blog" && (
               <>
+                {autosaveStatus !== "idle" && (
+                  <span className="text-xs text-muted-foreground font-medium">
+                    {autosaveStatus === "saving" ? "Autosaving..." : "Autosaved"}
+                  </span>
+                )}
                 <Button
                   variant="outline"
                   size="sm"

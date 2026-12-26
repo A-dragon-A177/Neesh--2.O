@@ -540,6 +540,8 @@ const ProjectOverview = ({
     spotlightOpens: number;
     chatbotInteractions: number;
     interestClicks: number;
+    accessRequestsCount?: number;
+    followsCount?: number;
     feedbackSubmissions: number;
   } | null>(null);
 
@@ -553,6 +555,8 @@ const ProjectOverview = ({
           spotlightOpens: number;
           chatbotInteractions: number;
           interestClicks: number;
+          accessRequestsCount?: number;
+          followsCount?: number;
           feedbackSubmissions: number;
         }>(`/api/projects/${projectId}/spotlight-analytics`);
         if (res && typeof res.pitchViews === "number") {
@@ -924,8 +928,8 @@ const ProjectOverview = ({
         </div>
         <div>
           <AudienceAcquisitionFunnel
-            visitors={spotlightAnalytics?.spotlightOpens ?? audienceStats.totalMembers}
-            readers={Math.max(1, Math.round((spotlightAnalytics?.spotlightOpens ?? audienceStats.totalMembers) * 0.78))}
+            visitors={spotlightAnalytics?.spotlightOpens ?? 0}
+            readers={Math.round((spotlightAnalytics?.spotlightOpens ?? 0) * 0.78)}
             chatInteractions={spotlightAnalytics?.chatbotInteractions ?? totalQuestions}
             feedbackCount={spotlightAnalytics?.feedbackSubmissions ?? totalFeedback}
           />
@@ -983,7 +987,7 @@ const ProjectOverview = ({
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                    <div className="grid grid-cols-2 sm:grid-cols-6 gap-3">
                       {/* Pitch Views */}
                       <div className="bg-gradient-to-br from-cyan-50/80 to-blue-50/40 border border-cyan-100/80 rounded-xl p-3 text-center transition-all hover:border-cyan-200">
                         <Eye className="w-5 h-5 text-cyan-600 mx-auto mb-1" />
@@ -991,18 +995,40 @@ const ProjectOverview = ({
                           {spotlightAnalytics?.pitchViews ?? 0}
                         </div>
                         <div className="text-[10px] font-bold text-cyan-800 uppercase tracking-wider mt-0.5 font-sans">
-                          Pitch Views
+                          Views
                         </div>
                       </div>
 
-                      {/* Spotlight Opens */}
+                      {/* Interested Clicks */}
+                      <div className="bg-gradient-to-br from-amber-50 to-yellow-50/50 border border-amber-200/60 rounded-xl p-3 text-center shadow-[0_0_12px_rgba(245,158,11,0.1)]">
+                        <Flame className="w-5 h-5 text-amber-500 fill-amber-500 mx-auto mb-1 animate-pulse" />
+                        <div className="text-xl font-black text-amber-900 font-display">
+                          {spotlightAnalytics?.interestClicks ?? 0}
+                        </div>
+                        <div className="text-[10px] font-bold text-amber-700 uppercase tracking-wider mt-0.5 font-sans">
+                          Interest
+                        </div>
+                      </div>
+
+                      {/* Access Requests */}
                       <div className="bg-gradient-to-br from-teal-50/80 to-cyan-50/40 border border-teal-100/80 rounded-xl p-3 text-center transition-all hover:border-teal-200">
                         <UserCheck className="w-5 h-5 text-teal-600 mx-auto mb-1" />
                         <div className="text-xl font-black text-slate-900 font-display">
-                          {spotlightAnalytics?.spotlightOpens ?? 0}
+                          {spotlightAnalytics?.accessRequestsCount ?? 0}
                         </div>
                         <div className="text-[10px] font-bold text-teal-800 uppercase tracking-wider mt-0.5 font-sans">
-                          Spotlight Opens
+                          Access Requests
+                        </div>
+                      </div>
+
+                      {/* Followers */}
+                      <div className="bg-gradient-to-br from-indigo-50/80 to-sky-50/40 border border-indigo-100/80 rounded-xl p-3 text-center transition-all hover:border-indigo-200">
+                        <Users className="w-5 h-5 text-indigo-600 mx-auto mb-1" />
+                        <div className="text-xl font-black text-slate-900 font-display">
+                          {spotlightAnalytics?.followsCount ?? 0}
+                        </div>
+                        <div className="text-[10px] font-bold text-indigo-800 uppercase tracking-wider mt-0.5 font-sans">
+                          Followers
                         </div>
                       </div>
 
@@ -1014,17 +1040,6 @@ const ProjectOverview = ({
                         </div>
                         <div className="text-[10px] font-bold text-blue-800 uppercase tracking-wider mt-0.5 font-sans">
                           Chat Questions
-                        </div>
-                      </div>
-
-                      {/* Interested Clicks */}
-                      <div className="bg-gradient-to-br from-amber-50 to-yellow-50/50 border border-amber-200/60 rounded-xl p-3 text-center shadow-[0_0_12px_rgba(245,158,11,0.1)]">
-                        <Flame className="w-5 h-5 text-amber-500 fill-amber-500 mx-auto mb-1 animate-pulse" />
-                        <div className="text-xl font-black text-amber-900 font-display">
-                          {spotlightAnalytics?.interestClicks ?? 0}
-                        </div>
-                        <div className="text-[10px] font-bold text-amber-700 uppercase tracking-wider mt-0.5 font-sans">
-                          Interested (Neeshed)
                         </div>
                       </div>
 

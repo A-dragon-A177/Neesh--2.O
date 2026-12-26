@@ -8,6 +8,8 @@
  * The combined result is deduplicated and limited to 4 total variations
  * (original + up to 3 alternatives) to keep the retrieval cost bounded.
  */
+import { AI_EXPANSION_MODEL, buildGeminiGenerationConfig } from '../config/aiModels';
+
 export class QueryExpansionService {
     private synonymDict: Map<string, string[]> = new Map();
     private queryCache: Map<string, string[]> = new Map();
@@ -192,14 +194,14 @@ export class QueryExpansionService {
     }
 
     private async callGemini(apiKey: string, prompt: string): Promise<string> {
-        const model = 'gemini-2.0-flash';
+        const model = AI_EXPANSION_MODEL;
         const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
         const res = await fetch(url, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 contents: [{ role: 'user', parts: [{ text: prompt }] }],
-                generationConfig: { maxOutputTokens: 200, temperature: 0.4 },
+                generationConfig: buildGeminiGenerationConfig({ maxOutputTokens: 200, temperature: 0.4, model }),
             })
         });
         if (!res.ok) throw new Error(`Gemini ${res.status}`);

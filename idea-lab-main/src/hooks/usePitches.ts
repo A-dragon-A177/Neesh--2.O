@@ -45,6 +45,7 @@ export const usePitches = () => {
   const LIMIT = 20;
 
   const seedRef = useRef<number>(getSessionSeed());
+  const seenIdsRef = useRef<Set<string>>(new Set());
 
   const fetchPitches = useCallback(async (reset = false) => {
     if (loading) return;
@@ -53,8 +54,10 @@ export const usePitches = () => {
     setIsWakingServer(false);
 
     try {
-      const currentPitches = reset ? [] : pitches;
-      const excludeIds = currentPitches.map((p) => p.projectId).join(",");
+      if (reset) {
+        seenIdsRef.current = new Set();
+      }
+      const excludeIds = Array.from(seenIdsRef.current).join(",");
 
       let url = `/api/public/pitches?limit=${LIMIT}&offset=0&seed=${seedRef.current}`;
       if (excludeIds) {
@@ -73,7 +76,6 @@ export const usePitches = () => {
         const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
         try {
           const response = await apiClient.get<PitchFeedItem[]>(url, {
-            skipAuth: true,
             signal: controller.signal,
           });
           clearTimeout(timeoutId);
@@ -89,13 +91,19 @@ export const usePitches = () => {
         throw lastErr instanceof Error ? lastErr : new Error("Server did not respond in time.");
       }
 
+      const uniqueFresh = data.filter((p) => {
+        if (!p?.projectId || seenIdsRef.current.has(p.projectId)) return false;
+        seenIdsRef.current.add(p.projectId);
+        return true;
+      });
+
       if (reset) {
         const newSeed = Math.floor(Math.random() * 2147483647);
         sessionStorage.setItem("neesh_feed_seed", newSeed.toString());
         seedRef.current = newSeed;
-        setPitches(data);
+        setPitches(uniqueFresh);
       } else {
-        setPitches((prev) => [...prev, ...data]);
+        setPitches((prev) => [...prev, ...uniqueFresh]);
       }
       setHasMore(data.length === LIMIT);
     } catch (err: any) {

@@ -360,6 +360,8 @@ const documentController = new DocumentController();
 
 app.get('/api/documents/project/:projectId', (req, res) => documentController.getProjectDocuments(req, res));
 app.post('/api/documents/project/:projectId', uploadMiddleware, (req, res) => documentController.uploadDocument(req, res));
+app.post('/api/documents/project/:projectId/text', (req, res) => documentController.createTextDocument(req, res));
+app.post('/api/documents/:documentId/retry', (req, res) => documentController.retryDocument(req, res));
 app.put('/api/documents/:documentId/replace', uploadMiddleware, (req, res) => documentController.replaceDocument(req, res));
 app.patch('/api/documents/:documentId', (req, res) => documentController.renameDocument(req, res));
 app.delete('/api/documents/:documentId', (req, res) => documentController.deleteDocument(req, res));
@@ -485,14 +487,38 @@ app.get('/api/public/pitches', publicRateLimiter, async (req, res) => {
                 .filter(Boolean)
         );
 
-        const [promotionsRes, blogsRes, projectsRes, spotlightsRes, usersRes, explorerProfilesRes, dbSparksRes, interestRowsRes, bannedIds] = await Promise.all([
+        // Optional authenticated visitor context for Reel personalization (domain + followed startups)
+        let viewerId: string | null = null;
+        let viewerDomainName: string | null = null;
+        const followedProjectIds = new Set<string>();
+        const authHdr = String(req.headers.authorization || '');
+        if (authHdr.startsWith('Bearer ')) {
+            const token = authHdr.slice(7).trim();
+            if (token) {
+                try {
+                    const { data: viewerRes } = await supabase.auth.getUser(token);
+                    if (viewerRes?.user?.id) {
+                        viewerId = viewerRes.user.id;
+                        const [followsRes, explorerDomRes] = await Promise.all([
+                            supabase.from('startup_follows').select('project_id').eq('user_id', viewerId),
+                            supabase.from('explorer_profiles').select('primary_domain_id, domains(name)').eq('user_id', viewerId).maybeSingle(),
+                        ]);
+                        for (const f of followsRes.data || []) {
+                            if (f.project_id) followedProjectIds.add(f.project_id);
+                        }
+                        viewerDomainName = String((explorerDomRes.data as any)?.domains?.name || '').trim().toLowerCase() || null;
+                    }
+                } catch {}
+            }
+        }
+
+        const [promotionsRes, blogsRes, projectsRes, spotlightsRes, usersRes, explorerProfilesRes, interestRowsRes, bannedIds] = await Promise.all([
             supabase.from('blog_promotions').select('*').eq('status', 'ACTIVE').order('created_at', { ascending: false }),
             supabase.from('blogs').select('id, heading, project_id, cover_image_url'),
             supabase.from('projects').select('id, title, slug, one_line_summary, introduction, industry, status, elevator_pitch_url, elevator_pitch_thumbnail, elevator_pitch_duration, owner_id, deleted, created_at').order('created_at', { ascending: false }),
             supabase.from('spotlights').select('id, spark_id, project_id, founder_id, domain_id, elevator_pitch_video_url, elevator_pitch_text, state'),
             supabase.from('users').select('id, name, email, profile_image_url'),
             supabase.from('explorer_profiles').select('user_id, display_name'),
-            supabase.from('sparks').select('id, founder_id, domain_id, startup_name, one_sentence_pitch, problem_solving, current_traction, biggest_unknown, state, created_at, domains (name, slug)').in('state', [...SPARK_FEED_STATES]).order('created_at', { ascending: false }),
             supabase.from('audience_members').select('project_id').not('interested_at', 'is', null),
             PublicVisibilityService.getBannedUserIds(),
         ]);
@@ -502,8 +528,7 @@ app.get('/api/public/pitches', publicRateLimiter, async (req, res) => {
             blogsRes.error ||
             projectsRes.error ||
             spotlightsRes.error ||
-            usersRes.error ||
-            dbSparksRes.error;
+            usersRes.error;
         if (dbError && !isLocalStoreEnabled()) {
             console.error('[PitchController] database error fetching pitches:', dbError);
             return res.status(500).json({ error: dbError.message || 'Failed to fetch pitches' });
@@ -511,7 +536,7 @@ app.get('/api/public/pitches', publicRateLimiter, async (req, res) => {
 
         const promotions: any[] = promotionsRes.data || [];
         const blogs: any[] = blogsRes.data || [];
-        // H1 + H9: Only published, non-deleted, non-banned-owner projects appear in reels
+        // H1 + H9 + Item 22: Only published, non-deleted, non-banned-owner projects WITH a video appear in reels
         const projects: any[] = (projectsRes.data || []).filter(
             (p: any) =>
                 PublicVisibilityService.isProjectStatusPublished(p) &&
@@ -520,9 +545,6 @@ app.get('/api/public/pitches', publicRateLimiter, async (req, res) => {
         const spotlights: any[] = spotlightsRes.data || [];
         const users: any[] = usersRes.data || [];
         const explorerProfiles: any[] = explorerProfilesRes.data || [];
-        const dbSparks: any[] = (dbSparksRes.data || []).filter(
-            (s: any) => !bannedIds.has(String(s.founder_id || ''))
-        );
 
         const interestCountMap = new Map<string, number>();
         for (const r of (interestRowsRes.data || []) as any[]) {
@@ -567,9 +589,6 @@ app.get('/api/public/pitches', publicRateLimiter, async (req, res) => {
         for (const p of projects) {
             if (p.owner_id && needsAuthNameLookup(p.owner_id)) ownerIdsToResolve.add(p.owner_id);
         }
-        for (const s of dbSparks) {
-            if (s.founder_id && needsAuthNameLookup(s.founder_id)) ownerIdsToResolve.add(s.founder_id);
-        }
         if (ownerIdsToResolve.size > 0) {
             await Promise.all(
                 Array.from(ownerIdsToResolve).slice(0, 50).map(async (uid) => {
@@ -609,11 +628,15 @@ app.get('/api/public/pitches', publicRateLimiter, async (req, res) => {
         const seenIds = new Set<string>(excludeIds);
         const seenSparkIds = new Set<string>();
 
-        const pushProjectReel = (project: any, promoBlog?: any) => {
-            if (!project || seenIds.has(project.id)) return;
+        const buildProjectReelItem = (project: any, promoBlog?: any) => {
+            if (!project || seenIds.has(project.id)) return null;
             const linkedSpot = spotlightByProjectMap.get(project.id);
-            if (linkedSpot?.spark_id && seenSparkIds.has(linkedSpot.spark_id)) return;
-            if (linkedSpot?.spark_id && excludeIds.has(linkedSpot.spark_id)) return;
+            if (linkedSpot?.spark_id && seenSparkIds.has(linkedSpot.spark_id)) return null;
+            if (linkedSpot?.spark_id && excludeIds.has(linkedSpot.spark_id)) return null;
+
+            const videoUrl = project.elevator_pitch_url || linkedSpot?.elevator_pitch_video_url || null;
+            // Item 22: Show ONLY published projects with videos in Reels
+            if (!videoUrl || !String(videoUrl).trim()) return null;
 
             seenIds.add(project.id);
             if (linkedSpot?.spark_id) {
@@ -623,9 +646,8 @@ app.get('/api/public/pitches', publicRateLimiter, async (req, res) => {
 
             const blog = promoBlog || blogByProjectMap.get(project.id);
             const author = resolveFounder(project.owner_id);
-            const videoUrl = project.elevator_pitch_url || linkedSpot?.elevator_pitch_video_url || null;
 
-            items.push({
+            return {
                 projectId: project.id,
                 sparkId: linkedSpot?.spark_id || null,
                 isSpotlight: Boolean(linkedSpot) || String(project.status || '').toLowerCase() === 'published',
@@ -641,75 +663,40 @@ app.get('/api/public/pitches', publicRateLimiter, async (req, res) => {
                 authorProfileImageUrl: author.profile_image_url,
                 domain: project.industry || 'Spotlight',
                 interestCount: interestCountMap.get(project.id) || 0,
-            });
+            };
         };
 
-        // 1. Active promoted elevator pitches
+        // 1. Active promoted elevator pitches with videos
         for (const promo of promotions) {
             const blog = blogs.find((b: any) => b.id === promo.blog_id);
             if (!blog) continue;
             const project = projectMap.get(blog.project_id);
-            pushProjectReel(project, blog);
+            const item = buildProjectReelItem(project, blog);
+            if (item) items.push(item);
         }
 
-        // 2. Published Spotlight projects (videos first)
-        const publishedProjects = [...projects]
-            .sort((a: any, b: any) => (b.elevator_pitch_url ? 1 : 0) - (a.elevator_pitch_url ? 1 : 0));
+        // 2. Collect remaining published video Spotlights and mix new, user's domain, and followed startups
+        const followedBucket: any[] = [];
+        const domainBucket: any[] = [];
+        const freshBucket: any[] = [];
 
-        for (const project of publishedProjects) {
-            pushProjectReel(project);
-        }
-
-        // 3. Remaining Sparks NOT yet linked to a Spotlight/Project (draft Spotlights must stay hidden until published)
-        const sparkReels: any[] = [];
-        for (const s of dbSparks) {
-            const linkedSpot = spotlightBySparkMap.get(s.id);
-            if (linkedSpot) {
-                continue; // Already governed by the Spotlight's Project publish status
-            }
-            if (seenIds.has(s.id) || seenSparkIds.has(s.id)) continue;
-            seenIds.add(s.id);
-            seenSparkIds.add(s.id);
-
-            const author = resolveFounder(s.founder_id);
-            sparkReels.push({
-                projectId: s.id,
-                sparkId: s.id,
-                isSpotlight: s.state === 'SPOTLIGHT' || Boolean(linkedSpot),
-                title: s.startup_name || 'Startup Spark',
-                oneLineSummary: s.one_sentence_pitch || s.problem_solving,
-                slug: (s.startup_name || s.id).toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 48),
-                elevatorPitchUrl: linkedSpot?.elevator_pitch_video_url || null,
-                elevatorPitchThumbnail: null,
-                elevatorPitchDuration: linkedSpot?.elevator_pitch_video_url ? 30 : null,
-                coverImageUrl: null,
-                authorId: author.id,
-                authorName: author.name,
-                authorProfileImageUrl: author.profile_image_url,
-                domain: (s.domains as any)?.name || 'Startup',
-                traction: s.current_traction,
-                biggestUnknown: s.biggest_unknown,
-                isSparkSpotlight: true,
-                interestCount: 0,
-                _isSpotlight: s.state === 'SPOTLIGHT',
-            });
-        }
-        if (isLocalStoreEnabled()) {
-            for (const lr of LocalV19Store.listSpotlightReels()) {
-                if (seenIds.has(lr.projectId)) continue;
-                seenIds.add(lr.projectId);
-                sparkReels.push({ ...lr, _isSpotlight: lr.authorName === 'Spotlight Founder' });
-            }
-        }
-        sparkReels.sort((a, b) => (b._isSpotlight ? 1 : 0) - (a._isSpotlight ? 1 : 0));
-        for (const sr of sparkReels) {
-            const { _isSpotlight, ...clean } = sr;
-            items.push(clean);
-        }
-
-        // 4. Remaining draft projects
         for (const project of projects) {
-            pushProjectReel(project);
+            const item = buildProjectReelItem(project);
+            if (!item) continue;
+            if (followedProjectIds.has(project.id)) {
+                followedBucket.push(item);
+            } else if (viewerDomainName && String(project.industry || '').toLowerCase().includes(viewerDomainName)) {
+                domainBucket.push(item);
+            } else {
+                freshBucket.push(item);
+            }
+        }
+
+        // Round-robin mix: new startup -> domain startup -> followed startup -> repeat
+        while (freshBucket.length > 0 || domainBucket.length > 0 || followedBucket.length > 0) {
+            if (freshBucket.length > 0) items.push(freshBucket.shift()!);
+            if (domainBucket.length > 0) items.push(domainBucket.shift()!);
+            if (followedBucket.length > 0) items.push(followedBucket.shift()!);
         }
 
         if (items.length === 0) {
@@ -769,6 +756,7 @@ app.post('/api/public/unsubscribe', publicRateLimiter, (req, res) => Connections
 app.post('/api/public/projects/:projectId/feedback', (req, res) => audienceController.submitPublicFeedback(req, res));
 app.post('/api/public/projects/:projectId/comments', (req, res) => audienceController.submitPublicFeedback(req, res));
 app.post('/api/public/projects/:projectId/interest', (req, res) => audienceController.recordInterest(req, res));
+app.post('/api/public/projects/:projectId/ask-founder', chatbotRateLimiter, (req, res) => audienceController.askFounderFromSpotlight(req, res));
 app.get('/api/public/projects/:projectId/interest-count', (req, res) => audienceController.getInterestCount(req, res));
 app.get('/api/public/projects/:projectId/check-interest', (req, res) => audienceController.checkUserInterest(req, res));
 

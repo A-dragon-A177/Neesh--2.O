@@ -4,6 +4,8 @@ import { randomUUID } from 'crypto';
 import { PublicVisibilityService } from '../services/PublicVisibilityService';
 import { AbuseCaseService } from '../services/AbuseCaseService';
 import { HuddleError } from '../services/HuddleService';
+import { sanitizeRichTextInput, sanitizeCustomFields, countVideoSections } from '../utils/htmlSanitizer';
+import { spotlightRagService } from '../services/SpotlightRagService';
 
 export function buildCustomFieldsFromAnswers(answers: Record<string, any>, project?: any): any[] {
     const fields: any[] = [];
@@ -165,12 +167,16 @@ export class BlogController {
             }
         }
 
+        const safeCoverUrl = /^(?:javascript|vbscript):/i.test(String(blog.cover_image_url || '').trim())
+            ? ''
+            : (blog.cover_image_url || '');
+
         return {
-            heading: blog.heading || '',
-            coverImageUrl: blog.cover_image_url || '',
-            introduction: blog.introduction || '',
-            content: blog.content || '',
-            customFields: Array.isArray(customFields) ? customFields : [],
+            heading: sanitizeRichTextInput(blog.heading || ''),
+            coverImageUrl: safeCoverUrl,
+            introduction: sanitizeRichTextInput(blog.introduction || ''),
+            content: sanitizeRichTextInput(blog.content || ''),
+            customFields: sanitizeCustomFields(Array.isArray(customFields) ? customFields : []),
             interestTags: Array.isArray(interestTags) ? interestTags : [],
             chatbotName: blog.chatbot_name || null,
             welcomeMessage: blog.welcome_message || null,
@@ -286,14 +292,23 @@ export class BlogController {
                 return res.status(404).json({ error: 'Project not found' });
             }
 
+            if (countVideoSections(customFields) > 1) {
+                return res.status(400).json({ error: 'Spotlights support at most 1 video section.' });
+            }
+
+            const sanitizedCustomFields = sanitizeCustomFields(customFields || []);
+            const safeCover = /^(?:javascript|vbscript|data\s*:\s*text\/html):/i.test(String(coverImageUrl || '').trim())
+                ? ''
+                : String(coverImageUrl || '').trim();
+
             const rawInterestTags = interestTags || interest_tags;
             const blogData: any = {
                 project_id: projectId,
-                heading: heading || '',
-                cover_image_url: coverImageUrl || '',
-                introduction: introduction || '',
-                content: content || '',
-                custom_fields: JSON.stringify(customFields || []),
+                heading: sanitizeRichTextInput(heading || ''),
+                cover_image_url: safeCover,
+                introduction: sanitizeRichTextInput(introduction || ''),
+                content: sanitizeRichTextInput(content || ''),
+                custom_fields: JSON.stringify(sanitizedCustomFields),
                 updated_at: new Date().toISOString(),
             };
 
@@ -326,6 +341,10 @@ export class BlogController {
                 if (error) throw error;
                 blog = data;
             }
+
+            await spotlightRagService.indexSpotlightPage(projectId).catch((err) => {
+                console.warn('[BlogController] Spotlight re-index warning:', err?.message);
+            });
 
             res.json(this.transformBlog(blog));
         } catch (error: any) {

@@ -42,7 +42,7 @@ const PitchCard = ({ pitch, isActive, onBlogOpen }: PitchCardProps) => {
   const navigate = useNavigate();
   const { user } = useAuth();
   const videoRef = useRef<HTMLVideoElement>(null);
-  const [muted, setMuted] = useState(false);
+  const [muted, setMuted] = useState(true);
   const [playing, setPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
   const [copied, setCopied] = useState(false);
@@ -343,6 +343,8 @@ const PitchCard = ({ pitch, isActive, onBlogOpen }: PitchCardProps) => {
             src={pitch.elevatorPitchUrl}
             poster={pitch.elevatorPitchThumbnail || undefined}
             muted={muted}
+            autoPlay={isActive}
+            preload="auto"
             loop
             playsInline
             onPlay={() => setPlaying(true)}
@@ -351,6 +353,15 @@ const PitchCard = ({ pitch, isActive, onBlogOpen }: PitchCardProps) => {
             onClick={togglePlay}
             className="w-full h-full object-contain cursor-pointer"
           />
+          {muted && isActive && (
+            <button
+              type="button"
+              onClick={toggleMute}
+              className="absolute bottom-20 left-4 z-30 inline-flex items-center gap-1.5 rounded-full bg-black/70 text-white px-3 py-1.5 text-xs font-semibold border border-white/20"
+            >
+              <VolumeX className="w-3.5 h-3.5" /> Tap for sound
+            </button>
+          )}
         </div>
       ) : (
         <div className="w-full h-full relative flex flex-col justify-center bg-gradient-to-b from-white via-[#F4FAFB] to-[#E8F6F7] px-6 pt-20 pb-24">
@@ -969,6 +980,7 @@ const PitchFeed = () => {
   }
 
   const currentPitch = pitches[currentIndex];
+  const nextPitch = pitches[currentIndex + 1];
 
   return (
     <div
@@ -977,6 +989,18 @@ const PitchFeed = () => {
       onTouchEnd={handleTouchEnd}
       onWheel={handleWheel}
     >
+      {/* Preload next video reel early */}
+      {nextPitch?.elevatorPitchUrl && (
+        <video
+          key={`preload-${nextPitch.projectId}`}
+          src={nextPitch.elevatorPitchUrl}
+          preload="auto"
+          muted
+          playsInline
+          className="hidden"
+          aria-hidden="true"
+        />
+      )}
       {/* Background Aqua Splash Grid */}
       <div
         className="absolute inset-0 opacity-[0.16] pointer-events-none"

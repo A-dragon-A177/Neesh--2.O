@@ -11,6 +11,9 @@ export interface Document {
   original_filename: string;
   storage_path: string;
   mime_type: string;
+  source_type?: "FILE" | "TEXT";
+  index_status?: "PROCESSING" | "READY" | "FAILED";
+  index_error?: string | null;
   version: number;
   is_active: boolean;
   created_at: string;
@@ -67,10 +70,53 @@ export const useDocuments = (projectId: string | undefined) => {
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to upload document";
       toast.error(message);
+      await fetchDocuments();
       console.error("Error uploading document:", err);
       return null;
     } finally {
       setUploading(false);
+    }
+  };
+
+  const uploadPastedText = async (title: string, text: string): Promise<Document | null> => {
+    if (!user || !projectId) {
+      toast.error("You must be logged in to add knowledge");
+      return null;
+    }
+    try {
+      setUploading(true);
+      const newDoc = await apiClient.post<Document>(`/api/documents/project/${projectId}/text`, {
+        title,
+        text,
+      });
+      setDocuments((prev) => [newDoc, ...prev]);
+      toast.success(`"${newDoc.original_filename}" saved & indexed!`);
+      return newDoc;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Failed to save pasted text";
+      toast.error(message);
+      await fetchDocuments();
+      return null;
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const retryDocument = async (documentId: string): Promise<Document | null> => {
+    if (!user) return null;
+    try {
+      setDocuments((prev) =>
+        prev.map((d) => (d.id === documentId ? { ...d, index_status: "PROCESSING", index_error: null } : d))
+      );
+      const updated = await apiClient.post<Document>(`/api/documents/${documentId}/retry`, {});
+      setDocuments((prev) => prev.map((d) => (d.id === documentId ? updated : d)));
+      toast.success("Document indexed successfully!");
+      return updated;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Retry failed";
+      toast.error(message);
+      await fetchDocuments();
+      return null;
     }
   };
 
@@ -190,6 +236,8 @@ export const useDocuments = (projectId: string | undefined) => {
     error,
     fetchDocuments,
     uploadDocument,
+    uploadPastedText,
+    retryDocument,
     replaceDocument,
     deleteDocument,
     renameDocument,

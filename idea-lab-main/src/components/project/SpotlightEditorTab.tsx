@@ -79,19 +79,24 @@ export default function SpotlightEditorTab({
   isSavingTags,
 }: SpotlightEditorTabProps) {
   const addSection = (type: "text" | "image" | "video") => {
+    if (type === "video" && sections.some((s) => s.type === "video")) {
+      return;
+    }
     const titleMap = {
       text: `Section ${sections.length + 1}`,
       image: `Image ${sections.filter((s) => s.type === "image").length + 1}`,
-      video: `Video ${sections.filter((s) => s.type === "video").length + 1}`,
+      video: `Video`,
     };
     const newSection: SectionItem = {
       id: String(Date.now()),
       title: titleMap[type],
+      sectionTitle: type === "text" ? titleMap[type] : undefined,
       content: "",
       type,
     };
     setSections([...sections, newSection]);
   };
+  const hasVideoSection = sections.some((s) => s.type === "video");
 
   const moveSection = (index: number, direction: "up" | "down") => {
     if (
@@ -207,10 +212,26 @@ export default function SpotlightEditorTab({
             className="bg-card rounded-2xl border border-border/30 p-6 shadow-card relative group"
           >
             {/* Section Controls */}
-            <div className="flex items-center justify-between mb-4">
-              <span className="text-sm font-semibold text-primary">
-                {section.title}
-              </span>
+            <div className="flex items-center justify-between gap-2 mb-4">
+              {section.type === "text" && section.id !== "1" && section.id !== "2" ? (
+                <Input
+                  value={section.sectionTitle ?? section.title}
+                  onChange={(e) => {
+                    const nextHeading = e.target.value;
+                    setSections((prev) =>
+                      prev.map((s) =>
+                        s.id === section.id ? { ...s, sectionTitle: nextHeading, title: nextHeading } : s
+                      )
+                    );
+                  }}
+                  placeholder="Section heading..."
+                  className="max-w-xs h-8 text-sm font-semibold text-primary bg-background"
+                />
+              ) : (
+                <span className="text-sm font-semibold text-primary">
+                  {section.sectionTitle || section.title}
+                </span>
+              )}
               <div className="flex items-center gap-1">
                 <Button
                   variant="ghost"
@@ -369,8 +390,11 @@ export default function SpotlightEditorTab({
             <DropdownMenuItem onClick={() => addSection("image")}>
               <ImageIcon className="w-4 h-4 mr-2" /> Image Section
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => addSection("video")}>
-              <Video className="w-4 h-4 mr-2" /> Video Section
+            <DropdownMenuItem
+              disabled={hasVideoSection}
+              onClick={() => addSection("video")}
+            >
+              <Video className="w-4 h-4 mr-2" /> {hasVideoSection ? "Video Section (Max 1)" : "Video Section"}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

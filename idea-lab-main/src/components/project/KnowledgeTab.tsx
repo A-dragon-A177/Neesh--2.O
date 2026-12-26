@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Database,
   Upload,
@@ -14,6 +15,7 @@ import {
   Loader2,
   CheckCircle2,
   Sparkles,
+  AlertTriangle,
 } from "lucide-react";
 import { useDocuments } from "@/hooks/useDocuments";
 
@@ -26,6 +28,8 @@ export default function KnowledgeTab({ projectId }: KnowledgeTabProps) {
     documents,
     uploading,
     uploadDocument,
+    uploadPastedText,
+    retryDocument,
     deleteDocument: removeDocument,
     renameDocument,
     refreshKnowledge,
@@ -37,6 +41,10 @@ export default function KnowledgeTab({ projectId }: KnowledgeTabProps) {
   const [editingName, setEditingName] = useState("");
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
+  const [pasteMode, setPasteMode] = useState(false);
+  const [pasteTitle, setPasteTitle] = useState("");
+  const [pasteText, setPasteText] = useState("");
+  const [retryingId, setRetryingId] = useState<string | null>(null);
 
   // Simulated live progress timer when uploading is active
   useEffect(() => {
@@ -123,6 +131,25 @@ export default function KnowledgeTab({ projectId }: KnowledgeTabProps) {
     await removeDocument(docId);
   };
 
+  const handleSavePastedText = async () => {
+    if (!pasteText.trim()) return;
+    const doc = await uploadPastedText(pasteTitle.trim() || "Pasted Knowledge Note", pasteText.trim());
+    if (doc) {
+      setPasteTitle("");
+      setPasteText("");
+      setPasteMode(false);
+    }
+  };
+
+  const handleRetryDoc = async (docId: string) => {
+    setRetryingId(docId);
+    try {
+      await retryDocument(docId);
+    } finally {
+      setRetryingId(null);
+    }
+  };
+
   const isUploadingActive = uploading || (uploadingFile !== null && uploadProgress < 100);
 
   return (
@@ -141,17 +168,62 @@ export default function KnowledgeTab({ projectId }: KnowledgeTabProps) {
               </p>
             </div>
           </div>
-          <Button
-            variant="outline"
-            size="sm"
-            className="rounded-xl gap-2 w-full sm:w-auto shrink-0 justify-center h-9 sm:h-8 text-xs sm:text-sm"
-            onClick={handleRefreshKnowledge}
-            disabled={isRefreshing || isUploadingActive}
-          >
-            <RefreshCw className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${isRefreshing ? "animate-spin" : ""}`} />
-            {isRefreshing ? "Updating..." : "Refresh Knowledge"}
-          </Button>
+          <div className="flex flex-wrap gap-2 w-full sm:w-auto">
+            <Button
+              type="button"
+              variant={pasteMode ? "default" : "outline"}
+              size="sm"
+              className="rounded-xl gap-2 h-9 sm:h-8 text-xs sm:text-sm"
+              onClick={() => setPasteMode((prev) => !prev)}
+            >
+              <FileText className="w-3.5 h-3.5" />
+              {pasteMode ? "Upload File Instead" : "Paste Text"}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="rounded-xl gap-2 shrink-0 justify-center h-9 sm:h-8 text-xs sm:text-sm"
+              onClick={handleRefreshKnowledge}
+              disabled={isRefreshing || isUploadingActive}
+            >
+              <RefreshCw className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${isRefreshing ? "animate-spin" : ""}`} />
+              {isRefreshing ? "Updating..." : "Refresh Knowledge"}
+            </Button>
+          </div>
         </div>
+
+        {pasteMode ? (
+          <div className="rounded-2xl border border-border/60 bg-muted/20 p-4 sm:p-6 space-y-4">
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-foreground">Title</label>
+              <Input
+                value={pasteTitle}
+                onChange={(e) => setPasteTitle(e.target.value)}
+                placeholder="e.g., Pricing & SLA FAQ"
+                disabled={uploading}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-foreground">Knowledge Base Content</label>
+              <Textarea
+                value={pasteText}
+                onChange={(e) => setPasteText(e.target.value)}
+                placeholder="Paste product specs, pricing details, onboarding docs, or FAQs..."
+                rows={7}
+                disabled={uploading}
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={() => setPasteMode(false)} disabled={uploading}>
+                Cancel
+              </Button>
+              <Button type="button" size="sm" onClick={handleSavePastedText} disabled={uploading || pasteText.trim().length < 3}>
+                {uploading ? "Indexing..." : "Save & Index Text"}
+              </Button>
+            </div>
+          </div>
+        ) : (
+        <>
 
         <input
           type="file"
@@ -278,6 +350,8 @@ export default function KnowledgeTab({ projectId }: KnowledgeTabProps) {
             </p>
           </label>
         )}
+        </>
+        )}
       </div>
 
       {/* Document Library */}
@@ -360,17 +434,49 @@ export default function KnowledgeTab({ projectId }: KnowledgeTabProps) {
                 )}
 
                 <div className="flex flex-col gap-1 text-xs text-muted-foreground">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <span
                       className="font-medium text-primary bg-primary/10 px-2 py-0.5 rounded text-[10px] uppercase truncate max-w-[130px] inline-block"
                       title={doc.mime_type || "FILE"}
                     >
-                      {doc.mime_type?.includes("wordprocessingml")
+                      {doc.source_type === "TEXT"
+                        ? "TEXT"
+                        : doc.mime_type?.includes("wordprocessingml")
                         ? "DOCX"
                         : doc.mime_type?.split("/")[1] || "FILE"}
                     </span>
                     <span className="flex-shrink-0">v{doc.version || 1}</span>
+                    {doc.index_status === "FAILED" ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800">
+                        <AlertTriangle className="w-3 h-3" /> Failed
+                      </span>
+                    ) : doc.index_status === "PROCESSING" ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">
+                        <Loader2 className="w-3 h-3 animate-spin" /> Processing
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                        <CheckCircle2 className="w-3 h-3" /> Ready
+                      </span>
+                    )}
                   </div>
+                  {doc.index_status === "FAILED" && (
+                    <div className="mt-1.5 space-y-1.5">
+                      {doc.index_error && (
+                        <p className="text-[11px] text-rose-700 line-clamp-2">{doc.index_error}</p>
+                      )}
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={retryingId === doc.id}
+                        onClick={() => handleRetryDoc(doc.id)}
+                        className="h-7 px-2.5 text-xs"
+                      >
+                        {retryingId === doc.id ? "Retrying..." : "Retry Indexing"}
+                      </Button>
+                    </div>
+                  )}
                   <div className="flex items-center gap-1.5 mt-1">
                     <Calendar className="w-3 h-3" />
                     <span>{new Date(doc.created_at).toLocaleDateString()}</span>

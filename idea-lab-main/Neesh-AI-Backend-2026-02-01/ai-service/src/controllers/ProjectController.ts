@@ -6,6 +6,8 @@ import { buildCustomFieldsFromAnswers, mergeCustomFieldsWithAnswers } from './Bl
 import { PublicVisibilityService } from '../services/PublicVisibilityService';
 import { AbuseCaseService } from '../services/AbuseCaseService';
 import { HuddleError } from '../services/HuddleService';
+import { sanitizeRichTextInput } from '../utils/htmlSanitizer';
+import { spotlightRagService } from '../services/SpotlightRagService';
 
 interface CreateProjectRequest {
     title: string;
@@ -200,6 +202,10 @@ export class ProjectController {
                 return res.status(404).json({ error: 'Project not found' });
             }
 
+            await spotlightRagService.indexSpotlightPage(project.id).catch((err) => {
+                console.warn('[ProjectController] updateProject re-index warning:', err?.message);
+            });
+
             res.json(this.transformPublicProject(project));
         } catch (error) {
             console.error('[ProjectController] Error getting project:', error);
@@ -223,12 +229,12 @@ export class ProjectController {
                 updated_at: new Date().toISOString()
             };
 
-            if (body.title !== undefined) updateData.title = body.title;
+            if (body.title !== undefined) updateData.title = sanitizeRichTextInput(body.title);
             if (body.oneLineSummary !== undefined || body.one_line_summary !== undefined) {
-                updateData.one_line_summary = body.oneLineSummary || body.one_line_summary;
+                updateData.one_line_summary = sanitizeRichTextInput(body.oneLineSummary || body.one_line_summary);
             }
-            if (body.introduction !== undefined) updateData.introduction = body.introduction;
-            if (body.description !== undefined) updateData.description = body.description;
+            if (body.introduction !== undefined) updateData.introduction = sanitizeRichTextInput(body.introduction);
+            if (body.description !== undefined) updateData.description = sanitizeRichTextInput(body.description);
             if (body.status !== undefined) {
                 const normalizedStatus = String(body.status || '').trim().toLowerCase();
                 if (normalizedStatus === 'draft' || normalizedStatus === 'published') {
@@ -388,6 +394,10 @@ export class ProjectController {
                 }
             }
 
+            await spotlightRagService.indexSpotlightPage(project.id).catch((err) => {
+                console.warn('[ProjectController] updateProject re-index warning:', err?.message);
+            });
+
             res.json(this.transformPublicProject(project));
         } catch (error: any) {
             if (error instanceof HuddleError) {
@@ -437,6 +447,11 @@ export class ProjectController {
 
             if (updErr || !updated) {
                 return res.status(500).json({ error: updErr?.message || 'Failed to update publish status' });
+            }
+            if (targetStatus === 'published') {
+                await spotlightRagService.indexSpotlightPage(updated.id).catch((err) => {
+                    console.warn('[ProjectController] publish re-index warning:', err?.message);
+                });
             }
             return res.json(this.transformPublicProject(updated));
         } catch (error: any) {
