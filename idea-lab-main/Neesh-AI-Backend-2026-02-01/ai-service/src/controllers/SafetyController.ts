@@ -788,11 +788,11 @@ export class SafetyController {
         if (projErr) errors.push(`projects_update: ${projErr.message}`);
       }
 
-      // K2e: Recursively delete ALL nested uploaded files (blog-media/<userId>/...), avatars/<userId>-*, branding/<userId>-*
+      // FIX 5: All user files live inside the `blog-media` bucket (including avatars/<userId>-* and branding/<userId>-*)
       const storageErrors = await Promise.all([
         SafetyEnforcementService.removeStorageFolderRecursive('blog-media', userId),
-        SafetyEnforcementService.removeStoragePrefixFiles('avatars', `${userId}-`),
-        SafetyEnforcementService.removeStoragePrefixFiles('branding', `${userId}-`),
+        SafetyEnforcementService.removeStoragePrefixFiles('blog-media', 'avatars', `${userId}-`),
+        SafetyEnforcementService.removeStoragePrefixFiles('blog-media', 'branding', `${userId}-`),
       ]);
       for (const list of storageErrors) {
         errors.push(...list);

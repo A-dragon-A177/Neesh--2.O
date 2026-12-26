@@ -231,18 +231,19 @@ export class SafetyEnforcementService {
     return errors;
   }
 
-  public static async removeStoragePrefixFiles(bucket: string, filenamePrefix: string): Promise<string[]> {
-    const { data: entries, error } = await supabase.storage.from(bucket).list('', { limit: 1000, search: filenamePrefix });
+  public static async removeStoragePrefixFiles(bucket: string, folderPrefix: string, filenamePrefix: string): Promise<string[]> {
+    const cleanFolder = folderPrefix.replace(/^\/+|\/+$/g, '');
+    const { data: entries, error } = await supabase.storage.from(bucket).list(cleanFolder, { limit: 1000, search: filenamePrefix });
     if (error) {
       if (/not found/i.test(error.message || '')) return [];
-      return [`${bucket} list(${filenamePrefix}): ${error.message}`];
+      return [`${bucket}/${cleanFolder} list(${filenamePrefix}): ${error.message}`];
     }
     const matching = (entries || [])
       .filter((e) => e?.name && e.name.startsWith(filenamePrefix))
-      .map((e) => e.name);
+      .map((e) => (cleanFolder ? `${cleanFolder}/${e.name}` : e.name));
     if (matching.length === 0) return [];
     const { error: remErr } = await supabase.storage.from(bucket).remove(matching);
-    return remErr ? [`${bucket} remove: ${remErr.message}`] : [];
+    return remErr ? [`${bucket}/${cleanFolder} remove: ${remErr.message}`] : [];
   }
 
   /**
