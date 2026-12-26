@@ -26,10 +26,19 @@ export const ForExplorers: React.FC = () => {
       title: "Browse 3 real Sparks before signing up",
       description: "Preview actual founder questions and hypotheses in your domain before creating an account.",
     },
-    {
-      title: "Set your own fee (grade-based)",
-      description: "Charge between ₹100 and ₹10,000 per interaction based on your objective Pioneer Grade.",
-    },
+    ...(isPaidHuddlesEnabled()
+      ? [
+          {
+            title: "Build toward paid Huddles (grade-based)",
+            description: "Max Huddle prices follow the official Explorer grade ladder as you advance.",
+          },
+        ]
+      : [
+          {
+            title: "Earn Signatures in your domain",
+            description: "Build a verified track record by helping founders validate real startup ideas.",
+          },
+        ]),
     {
       title: "Commission-free 90 days (Founding Explorer)",
       description: "The first 65 verified Explorers pay 0% platform commission on all earnings for 90 days.",

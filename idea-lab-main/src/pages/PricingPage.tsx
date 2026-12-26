@@ -4,6 +4,7 @@ import PageLayout from "../components/PageLayout";
 import { useInView } from "../hooks/useScrollProgress";
 import { SeoHead } from "../components/SeoHead";
 import { VISIBLE_GRADE_ROWS } from "../constants/gradeLadder";
+import { isPaidHuddlesEnabled } from "@/lib/featureFlags";
 
 const SPRINT_DAY_PRICE = 1; // $1/day
 const SPRINT_DURATIONS = [1, 3, 7, 14, 30] as const;
@@ -104,7 +105,8 @@ export default function PricingPage() {
         </div>
       </section>
 
-      {/* Pioneer grade fee table */}
+      {/* Explorer grade fee table — hidden when paid Huddles are off (keep Sprint prices above) */}
+      {isPaidHuddlesEnabled() && (
       <section className="bg-slate-50 py-20">
         <div className="max-w-4xl mx-auto px-6">
           <div className="text-center mb-10">
@@ -142,10 +144,11 @@ export default function PricingPage() {
           </div>
 
           <p className="text-xs text-gray-400 mt-4 text-center">
-            SCOUT interactions are always free — no Sprint budget is consumed. SCOUT Pioneers graduate to SEED automatically once they reach N≥3 qualifying interactions with WAR≥3.50 and LinkedIn verified.
+            New and Scout Huddles are always free. Max Huddle prices follow the official Explorer grade ladder.
           </p>
         </div>
       </section>
+      )}
 
       {/* FAQ */}
       <section className="bg-white py-20">
