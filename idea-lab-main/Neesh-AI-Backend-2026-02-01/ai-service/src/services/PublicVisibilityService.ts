@@ -107,6 +107,14 @@ export class PublicVisibilityService {
     if (project?.owner_id && (await this.isUserBanned(project.owner_id))) {
       return false;
     }
+    if (project?.id) {
+      const { SafetyEnforcementService } = await import('./SafetyEnforcementService');
+      const [hiddenSpotlight, hiddenReel] = await Promise.all([
+        SafetyEnforcementService.isContentHidden('SPOTLIGHT', project.id),
+        SafetyEnforcementService.isContentHidden('REEL', project.id),
+      ]);
+      if (hiddenSpotlight || hiddenReel) return false;
+    }
     return true;
   }
 

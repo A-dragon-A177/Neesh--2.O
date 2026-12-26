@@ -4,6 +4,7 @@ import { AbuseCaseService } from '../services/AbuseCaseService';
 import { PublicVisibilityService } from '../services/PublicVisibilityService';
 import { InAppNotificationService } from '../services/InAppNotificationService';
 import { HuddleError } from '../services/HuddleService';
+import { SafetyEnforcementService } from '../services/SafetyEnforcementService';
 
 export interface SparkCommentDTO {
   id: string;
@@ -64,19 +65,30 @@ export class SparkCommentController {
     return null;
   }
 
-  public static async listCommentsForSpark(sparkId: string): Promise<SparkCommentDTO[]> {
-    const { data: rows, error } = await supabase
-      .from('spark_comments')
-      .select('id, spark_id, parent_id, author_id, body, edited_at, created_at')
-      .eq('spark_id', sparkId)
-      .is('deleted_at', null)
-      .order('created_at', { ascending: true });
+  public static async listCommentsForSpark(sparkId: string, viewerId?: string | null): Promise<SparkCommentDTO[]> {
+    const [{ data: rows, error }, hiddenCommentIds, blockedUserIds] = await Promise.all([
+      supabase
+        .from('spark_comments')
+        .select('id, spark_id, parent_id, author_id, body, edited_at, created_at')
+        .eq('spark_id', sparkId)
+        .is('deleted_at', null)
+        .order('created_at', { ascending: true }),
+      SafetyEnforcementService.getHiddenTargetIds('COMMENT'),
+      SafetyEnforcementService.getBlockedUserIdsFor(viewerId),
+    ]);
 
     if (error || !rows || rows.length === 0) {
       return [];
     }
 
-    const authorIds = Array.from(new Set(rows.map((r: any) => String(r.author_id))));
+    const visibleRows = rows.filter(
+      (r: any) => !hiddenCommentIds.has(String(r.id)) && !blockedUserIds.has(String(r.author_id))
+    );
+    if (visibleRows.length === 0) {
+      return [];
+    }
+
+    const authorIds = Array.from(new Set(visibleRows.map((r: any) => String(r.author_id))));
     const [usersRes, explorerRes] = await Promise.all([
       supabase.from('users').select('id, name, profile_image_url').in('id', authorIds),
       supabase
@@ -107,7 +119,7 @@ export class SparkCommentController {
     const result: SparkCommentDTO[] = [];
     const pendingReplies: any[] = [];
 
-    for (const row of rows as any[]) {
+    for (const row of visibleRows as any[]) {
       const uid = String(row.author_id);
       const u = userMap.get(uid);
       const ep = explorerMap.get(uid);
@@ -171,7 +183,7 @@ export class SparkCommentController {
         return;
       }
 
-      const comments = await this.listCommentsForSpark(sparkId);
+      const comments = await this.listCommentsForSpark(sparkId, viewerId);
       const total = comments.reduce((acc, c) => acc + 1 + c.replies.length, 0);
       res.status(200).json({ comments, total });
     } catch (err: any) {
@@ -212,17 +224,21 @@ export class SparkCommentController {
         res.status(404).json({ error: 'Spark not found' });
         return;
       }
+      await SafetyEnforcementService.assertNotBlocked(userId, spark.founder_id, 'comment on this Spark');
 
       if (parentId) {
         const { data: parent, error: pErr } = await supabase
           .from('spark_comments')
-          .select('id, spark_id, parent_id, deleted_at')
+          .select('id, spark_id, parent_id, author_id, deleted_at')
           .eq('id', parentId)
           .maybeSingle();
 
         if (pErr || !parent || parent.deleted_at) {
           res.status(404).json({ error: 'Parent comment not found' });
           return;
+        }
+        if (parent.author_id) {
+          await SafetyEnforcementService.assertNotBlocked(userId, parent.author_id, 'reply to this comment');
         }
         if (parent.spark_id !== sparkId) {
           res.status(400).json({ error: 'Reply must belong to the same Spark' });

@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button';
 import apiClient from '@/lib/api';
 import { useAuth } from '@/hooks/useAuth';
 import { Send, Loader2, Ban, Lock, MessageCircle } from 'lucide-react';
+import { ReportButton } from '@/components/safety/ReportButton';
 
 interface ChatMessage {
   id: string;
@@ -139,7 +140,10 @@ export const AccessChatPanel: React.FC<{ chatId: string }> = ({ chatId }) => {
                       : 'bg-white border border-slate-200 text-slate-900'
                   }`}
                 >
-                  <div className="text-[10px] opacity-80 font-bold mb-0.5">{m.senderName}</div>
+                  <div className="flex items-center justify-between gap-2 text-[10px] opacity-80 font-bold mb-0.5">
+                    <span>{m.senderName}</span>
+                    {!mine && <ReportButton targetType="CHAT" targetId={m.id} blockUserId={m.senderId} />}
+                  </div>
                   <p className="whitespace-pre-wrap break-words">{m.body}</p>
                 </div>
               </div>

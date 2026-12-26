@@ -62,7 +62,7 @@ export class AbuseCaseService {
       throw new HuddleError(500, 'DB_ERROR', 'Failed to verify account status.');
     }
     if (ep && (ep.is_banned === true || ep.pioneer_grade === 'SUSPENDED' || ep.pioneer_grade === 'DELETED')) {
-      throw new HuddleError(403, 'USER_BANNED', 'This account is banned or suspended from platform actions.');
+      throw new HuddleError(403, 'USER_BANNED', 'This account is banned or suspended from platform actions. You can review your case or appeal at /cases.');
     }
 
     const { data: banCases, error: caseErr } = await supabase
@@ -77,7 +77,7 @@ export class AbuseCaseService {
       throw new HuddleError(500, 'DB_ERROR', 'Failed to verify abuse status.');
     }
     if ((banCases || []).length > 0) {
-      throw new HuddleError(403, 'USER_BANNED', 'This account is banned from platform actions.');
+      throw new HuddleError(403, 'USER_BANNED', 'This account is banned from platform actions. You can review your case or appeal at /cases.');
     }
   }
 

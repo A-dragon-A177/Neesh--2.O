@@ -12,12 +12,34 @@ interface UserCase {
   type: string;
   step: number;
   status: string;
-  evidence?: any;
-  reason?: string | null;
-  appeal_deadline_at?: string | null;
-  appeal_reason?: string | null;
-  appeal_decision?: string | null;
+  evidence?: unknown;
+  decision_note?: string | null;
+  appeal_deadline?: string | null;
+  appeal_text?: string | null;
+  appeal_decision_note?: string | null;
   created_at: string;
+}
+
+function formatEvidencePlainText(evidence: unknown): string {
+  if (!evidence) return "";
+  if (typeof evidence === "string") return evidence.trim();
+  if (Array.isArray(evidence)) {
+    return evidence.map((item) => formatEvidencePlainText(item)).filter(Boolean).join("; ");
+  }
+  if (typeof evidence === "object") {
+    const entries = Object.entries(evidence as Record<string, unknown>).filter(
+      ([, v]) => v !== null && v !== undefined && v !== ""
+    );
+    if (entries.length === 0) return "";
+    return entries
+      .map(([k, v]) => {
+        const label = k.replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2");
+        const val = typeof v === "object" ? formatEvidencePlainText(v) : String(v);
+        return `${label}: ${val}`;
+      })
+      .join("\n");
+  }
+  return String(evidence);
 }
 
 export default function MyCasesPage() {
@@ -46,14 +68,14 @@ export default function MyCasesPage() {
   }, []);
 
   const handleAppeal = async (caseId: string) => {
-    const reason = (appealDrafts[caseId] || "").trim();
-    if (reason.length < 10) {
+    const appealText = (appealDrafts[caseId] || "").trim();
+    if (appealText.length < 10) {
       toast.error("Please explain your appeal in at least 10 characters.");
       return;
     }
     setSubmittingId(caseId);
     try {
-      await apiClient.post(`/api/cases/${caseId}/appeal`, { reason });
+      await apiClient.post(`/api/cases/${caseId}/appeal`, { appealText });
       toast.success("Appeal submitted for admin review.");
       await loadCases();
     } catch (err: any) {
@@ -101,7 +123,8 @@ export default function MyCasesPage() {
           {cases.map((c) => {
             const canAppeal =
               c.status === "APPLIED" &&
-              (!c.appeal_deadline_at || new Date(c.appeal_deadline_at).getTime() > Date.now());
+              (!c.appeal_deadline || new Date(c.appeal_deadline).getTime() > Date.now());
+            const evidenceText = formatEvidencePlainText(c.evidence);
             return (
               <div key={c.id} className="p-5 rounded-sm border border-slate-200 bg-white space-y-3 shadow-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -116,29 +139,35 @@ export default function MyCasesPage() {
                   </span>
                 </div>
 
-                {c.reason && (
+                {c.decision_note && (
                   <p className="text-sm text-slate-700">
-                    <strong>Reason:</strong> {c.reason}
+                    <strong>Decision note:</strong> {c.decision_note}
                   </p>
                 )}
 
-                {c.evidence && (
+                {evidenceText && (
                   <div className="text-xs bg-slate-50 border border-slate-200 rounded-sm p-3 text-slate-700 whitespace-pre-wrap">
-                    <strong>Evidence:</strong>{" "}
-                    {typeof c.evidence === "string" ? c.evidence : JSON.stringify(c.evidence, null, 2)}
+                    <strong>Evidence:</strong>{"\n"}
+                    {evidenceText}
                   </div>
                 )}
 
                 <div className="text-xs text-slate-500 flex flex-wrap gap-4">
                   <span>Opened: {new Date(c.created_at).toLocaleDateString()}</span>
-                  {c.appeal_deadline_at && (
-                    <span>Appeal deadline: {new Date(c.appeal_deadline_at).toLocaleDateString()}</span>
+                  {c.appeal_deadline && (
+                    <span>Appeal deadline: {new Date(c.appeal_deadline).toLocaleDateString()}</span>
                   )}
                 </div>
 
-                {c.appeal_decision && (
+                {c.appeal_text && (
+                  <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-sm p-2.5">
+                    <strong>Your appeal:</strong> {c.appeal_text}
+                  </p>
+                )}
+
+                {c.appeal_decision_note && (
                   <p className="text-xs font-semibold text-[#0E7C86]">
-                    Appeal decision: {c.appeal_decision}
+                    Appeal decision: {c.appeal_decision_note}
                   </p>
                 )}
 

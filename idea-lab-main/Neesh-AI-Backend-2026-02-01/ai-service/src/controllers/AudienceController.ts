@@ -7,6 +7,7 @@ import { HuddleError } from '../services/HuddleService';
 import { PublicVisibilityService } from '../services/PublicVisibilityService';
 import { InAppNotificationService } from '../services/InAppNotificationService';
 import { AccessChatController } from './AccessChatController';
+import { SafetyEnforcementService } from '../services/SafetyEnforcementService';
 
 async function resolveAuthenticatedUser(req: Request): Promise<{ id: string; email: string; name: string } | null> {
     const reqUser = (req as any).user;
@@ -559,39 +560,39 @@ export class AudienceController {
             }
 
             const buyers = filtered.map(m => {
-                    // Inject question_count for tier computation
-                    const enrichedMember = { ...m, question_count: questionCountMap[m.id] || 0 };
-                    const tier = computeValidationTier(enrichedMember);
-                    const emailPrefix = String(m.email || '').split('@')[0]?.trim() || '';
-                    const exp = m.requester_user_id ? explorerByUserId.get(String(m.requester_user_id)) : undefined;
-                    const usr = m.requester_user_id ? userById.get(String(m.requester_user_id)) : undefined;
-                    const rawMemberName = m.name && m.name.trim() && m.name.trim() !== emailPrefix ? m.name.trim() : null;
-                    const displayName = exp?.displayName || usr?.name || rawMemberName || 'Neesh Explorer';
-                    return {
-                        id: m.id,
-                        name: displayName,
-                        explorerUsername: exp?.username || null,
-                        email: m.email,
-                        occupation: m.occupation || null,
-                        validationTier: tier,
-                        engagementScore: m.engagement_score || 30,
-                        hasExplicitIntent: Boolean(m.has_explicit_intent || m.interested_at),
-                        interestTagLabel: m.interest_tag_label || null,
-                        interestTagPriority: m.interest_tag_priority || null,
-                        interestOtherText: m.interest_other_text || null,
-                        lastInteractionAt: m.last_interaction_at || m.interested_at || null,
-                        inPilotCohort: Boolean(m.in_pilot_cohort),
-                        pilotEnrolledAt: m.pilot_enrolled_at || null,
-                        accessStatus: m.access_status || 'NONE',
-                        accessNote: m.access_note || null,
-                        founderNote: m.founder_note || null,
-                        accessChatId: chatMap.get(String(m.id)) || null,
-                        accessMessage: m.access_status === 'ACCEPTED' ? (m.access_message || null) : null,
-                        accessLink: m.access_status === 'ACCEPTED' ? (m.access_link || null) : null,
-                        accessRequestedAt: m.access_requested_at || null,
-                        accessDecidedAt: m.access_decided_at || null,
-                    };
-                });
+                // Inject question_count for tier computation
+                const enrichedMember = { ...m, question_count: questionCountMap[m.id] || 0 };
+                const tier = computeValidationTier(enrichedMember);
+                const emailPrefix = String(m.email || '').split('@')[0]?.trim() || '';
+                const exp = m.requester_user_id ? explorerByUserId.get(String(m.requester_user_id)) : undefined;
+                const usr = m.requester_user_id ? userById.get(String(m.requester_user_id)) : undefined;
+                const rawMemberName = m.name && m.name.trim() && m.name.trim() !== emailPrefix ? m.name.trim() : null;
+                const displayName = exp?.displayName || usr?.name || rawMemberName || 'Neesh Explorer';
+                return {
+                    id: m.id,
+                    name: displayName,
+                    explorerUsername: exp?.username || null,
+                    email: m.email,
+                    occupation: m.occupation || null,
+                    validationTier: tier,
+                    engagementScore: m.engagement_score || 30,
+                    hasExplicitIntent: Boolean(m.has_explicit_intent || m.interested_at),
+                    interestTagLabel: m.interest_tag_label || null,
+                    interestTagPriority: m.interest_tag_priority || null,
+                    interestOtherText: m.interest_other_text || null,
+                    lastInteractionAt: m.last_interaction_at || m.interested_at || null,
+                    inPilotCohort: Boolean(m.in_pilot_cohort),
+                    pilotEnrolledAt: m.pilot_enrolled_at || null,
+                    accessStatus: m.access_status || 'NONE',
+                    accessNote: m.access_note || null,
+                    founderNote: m.founder_note || null,
+                    accessChatId: chatMap.get(String(m.id)) || null,
+                    accessMessage: m.access_status === 'ACCEPTED' ? (m.access_message || null) : null,
+                    accessLink: m.access_status === 'ACCEPTED' ? (m.access_link || null) : null,
+                    accessRequestedAt: m.access_requested_at || null,
+                    accessDecidedAt: m.access_decided_at || null,
+                };
+            });
 
             const goldCount = buyers.filter(b => b.validationTier === 'GOLD').length;
             const silverCount = buyers.filter(b => b.validationTier === 'SILVER').length;
@@ -636,6 +637,7 @@ export class AudienceController {
             if (project.owner_id === authUser.id) {
                 return res.status(400).json({ error: 'Project owner already has full access' });
             }
+            await SafetyEnforcementService.assertNotBlocked(authUser.id, project.owner_id, 'request access to this Spotlight');
 
             const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 500) : null;
             const resolvedEmail = authUser.email || `user-${authUser.id}@neesh.local`;
@@ -1280,7 +1282,7 @@ export class AudienceController {
                     link: `/project/${projectId}`,
                     dedupKey: `spotlight_q_${saved.id}`,
                 });
-            } catch {}
+            } catch { }
 
             return res.status(201).json({ success: true, question: saved });
         } catch (error: any) {

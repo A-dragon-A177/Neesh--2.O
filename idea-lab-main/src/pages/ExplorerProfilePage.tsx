@@ -4,6 +4,7 @@ import { Loader2, ArrowLeft, Star, Award, Share2, CheckCheck } from "lucide-reac
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import apiClient from "@/lib/api";
+import { ReportButton } from "@/components/safety/ReportButton";
 
 const GRADE_COLORS: Record<string, string> = {
   SCOUT: "bg-gray-100 text-gray-700",
@@ -93,13 +94,16 @@ const ExplorerProfilePage = () => {
           <Button variant="ghost" size="sm" onClick={() => navigate(-1)}>
             <ArrowLeft className="w-4 h-4 mr-2" /> Back
           </Button>
-          <Button variant="outline" size="sm" onClick={handleShare}>
+          <div className="flex items-center gap-2">
+            <ReportButton targetType="PROFILE" targetId={profile.id} compact={false} />
+            <Button variant="outline" size="sm" onClick={handleShare}>
             {copied ? (
               <><CheckCheck className="w-4 h-4 mr-2 text-green-600" /> Copied!</>
             ) : (
               <><Share2 className="w-4 h-4 mr-2" /> Share Profile</>
             )}
-          </Button>
+            </Button>
+          </div>
         </div>
 
         <div className="space-y-6">

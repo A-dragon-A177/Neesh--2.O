@@ -837,7 +837,12 @@ const ProfileSettings = () => {
                     </div>
                 )}
 
-                {/* Data Export & Account Deletion (Item 37) */}
+                {/* Data Export, Cases Link, Blocked Users & Account Deletion (J1, J2, J6) */}
+                <div className="mt-4 flex justify-end">
+                    <Link to="/cases" className="text-xs font-semibold text-[#0E7C86] hover:underline">
+                        View my safety cases &amp; appeals →
+                    </Link>
+                </div>
                 <AccountDataSection />
 
                 {/* Danger Zone — Sign Out */}

@@ -509,7 +509,7 @@ app.get('/api/public/pitches', publicRateLimiter, async (req, res) => {
                         }
                         viewerDomainName = String((explorerDomRes.data as any)?.domains?.name || '').trim().toLowerCase() || null;
                     }
-                } catch {}
+                } catch { }
             }
         }
 
@@ -906,6 +906,7 @@ app.post('/api/cases/:id/appeal', (req, res) => AbuseCaseController.fileAppeal(r
 app.post('/api/reports', (req, res) => SafetyController.submitReport(req, res));
 app.get('/api/admin/reports', requireAdminAuth, requireRole('ADMIN'), (req, res) => SafetyController.listReportsAdmin(req, res));
 app.post('/api/admin/reports/:id/decide', requireAdminAuth, requireRole('ADMIN'), (req, res) => SafetyController.decideReportAdmin(req, res));
+app.post('/api/admin/reports/:id/restore', requireAdminAuth, requireRole('ADMIN'), (req, res) => SafetyController.restoreReportAdmin(req, res));
 app.get('/api/admin/safety-queues', requireAdminAuth, requireRole('ADMIN'), (req, res) => SafetyController.getAdminSafetyQueues(req, res));
 app.get('/api/blocks', (req, res) => SafetyController.listMyBlocks(req, res));
 app.post('/api/blocks', (req, res) => SafetyController.blockUser(req, res));

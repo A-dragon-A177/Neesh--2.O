@@ -1,28 +1,82 @@
 import { Request, Response } from 'express';
 import { supabase } from '../config/supabase';
 import { InAppNotificationService } from '../services/InAppNotificationService';
+import { ModerationTargetType, SafetyEnforcementService } from '../services/SafetyEnforcementService';
 
-const VALID_REPORT_TARGETS = new Set(['SPARK', 'COMMENT', 'REEL', 'SPOTLIGHT', 'PROFILE', 'CHAT']);
+const VALID_REPORT_TARGETS = new Set<ModerationTargetType>([
+  'SPARK',
+  'COMMENT',
+  'REEL',
+  'SPOTLIGHT',
+  'PROFILE',
+  'CHAT',
+]);
 
-async function writeAdminAudit(adminId: string, eventType: string, targetId: string, metadata: Record<string, any>) {
-  try {
-    await supabase.from('security_audit_log').insert({
-      event_type: eventType,
-      reason: String(metadata.reason || eventType).slice(0, 250),
-      metadata: {
-        actorId: adminId,
-        targetId,
-        ...metadata,
-        recordedAt: new Date().toISOString(),
-      },
-    });
-  } catch (err: any) {
-    console.warn('[SafetyController] audit log warning:', err?.message);
+const OPEN_HUDDLE_STATES = [
+  'PAYMENT_PENDING',
+  'AGREED',
+  'SCHEDULED',
+  'OPEN',
+  'CLOSED_AWAITING_NOTE',
+  'NOTE_SUBMITTED',
+  'DISPUTED',
+];
+
+// J3: Per-user report rate limit (max 10 reports per hour)
+const reportWindowMap = new Map<string, number[]>();
+const REPORT_WINDOW_MS = 60 * 60 * 1000;
+const REPORT_MAX_PER_WINDOW = 10;
+
+function checkReportRateLimit(userId: string): boolean {
+  const now = Date.now();
+  const timestamps = (reportWindowMap.get(userId) || []).filter((ts) => now - ts < REPORT_WINDOW_MS);
+  if (timestamps.length >= REPORT_MAX_PER_WINDOW) {
+    reportWindowMap.set(userId, timestamps);
+    return false;
+  }
+  timestamps.push(now);
+  reportWindowMap.set(userId, timestamps);
+  return true;
+}
+
+/**
+ * J5: Never swallow audit log failures. If the audit record fails to save, throw so the API returns 500.
+ */
+async function writeAdminAudit(
+  adminId: string,
+  eventType: string,
+  targetId: string,
+  metadata: Record<string, any>
+): Promise<void> {
+  const { error } = await supabase.from('security_audit_log').insert({
+    event_type: eventType,
+    reason: String(metadata.reason || eventType).slice(0, 250),
+    metadata: {
+      actorId: adminId,
+      targetId,
+      ...metadata,
+      recordedAt: new Date().toISOString(),
+    },
+  });
+  if (error) {
+    throw new Error(`Audit log write failed: ${error.message}`);
   }
 }
 
+async function enrichReportsWithChatContext(reports: any[]): Promise<any[]> {
+  return Promise.all(
+    (reports || []).map(async (r) => {
+      if (r?.target_type === 'CHAT' && r?.target_id) {
+        const chatContext = await SafetyEnforcementService.getChatReportContext(String(r.target_id));
+        return { ...r, chatContext };
+      }
+      return r;
+    })
+  );
+}
+
 export class SafetyController {
-  // ── Item 36: Report Content ────────────────────────────────────────────────
+  // ── J3: Report Content (one open report per user per item + rate limit) ────
   public static async submitReport(req: Request, res: Response): Promise<void> {
     try {
       const userId = (req as any).user?.id;
@@ -31,7 +85,7 @@ export class SafetyController {
         return;
       }
 
-      const targetType = String(req.body?.targetType || req.body?.target_type || '').toUpperCase().trim();
+      const targetType = String(req.body?.targetType || req.body?.target_type || '').toUpperCase().trim() as ModerationTargetType;
       const targetId = String(req.body?.targetId || req.body?.target_id || '').trim();
       const reason = String(req.body?.reason || '').trim();
       const details = req.body?.details ? String(req.body.details).trim().slice(0, 1000) : null;
@@ -49,6 +103,25 @@ export class SafetyController {
         return;
       }
 
+      if (!checkReportRateLimit(userId)) {
+        res.status(429).json({ error: 'Too many reports submitted recently. Please wait before submitting another.' });
+        return;
+      }
+
+      const { data: existingOpen } = await supabase
+        .from('content_reports')
+        .select('id')
+        .eq('reporter_user_id', userId)
+        .eq('target_type', targetType)
+        .eq('target_id', targetId)
+        .eq('status', 'OPEN')
+        .maybeSingle();
+
+      if (existingOpen?.id) {
+        res.status(409).json({ error: 'You already have an open report for this item.' });
+        return;
+      }
+
       const { data, error } = await supabase
         .from('content_reports')
         .insert({
@@ -62,7 +135,11 @@ export class SafetyController {
         .select('*')
         .single();
 
-      if (error || !data) {
+      if (error) {
+        if (error.code === '23505') {
+          res.status(409).json({ error: 'You already have an open report for this item.' });
+          return;
+        }
         res.status(500).json({ error: 'Failed to submit report' });
         return;
       }
@@ -74,7 +151,7 @@ export class SafetyController {
     }
   }
 
-  public static async listReportsAdmin(req: Request, res: Response): Promise<void> {
+  public static async listReportsAdmin(_req: Request, res: Response): Promise<void> {
     try {
       const { data, error } = await supabase
         .from('content_reports')
@@ -85,12 +162,14 @@ export class SafetyController {
         res.status(500).json({ error: 'Failed to load reports' });
         return;
       }
-      res.json({ reports: data || [] });
+      const enriched = await enrichReportsWithChatContext(data || []);
+      res.json({ reports: enriched });
     } catch (err) {
       res.status(500).json({ error: 'Failed to load reports' });
     }
   }
 
+  // ── J4: Upholding hides content everywhere & notifies owner; dismiss changes nothing ──
   public static async decideReportAdmin(req: Request, res: Response): Promise<void> {
     try {
       const adminId = (req as any).user?.id || (req as any).adminUser?.adminId || 'admin';
@@ -124,28 +203,159 @@ export class SafetyController {
         return;
       }
 
-      await writeAdminAudit(adminId, 'ADMIN_REPORT_DECIDED', id, { status, reason, targetType: updated.target_type, targetId: updated.target_id });
+      if (status === 'RESOLVED') {
+        const { ownerUserId } = await SafetyEnforcementService.hideContentForReport({
+          targetType: updated.target_type as ModerationTargetType,
+          targetId: String(updated.target_id),
+          adminId,
+          reason,
+          reportId: updated.id,
+        });
+
+        if (ownerUserId) {
+          await InAppNotificationService.notify({
+            userId: ownerUserId,
+            kind: 'CONTENT_HIDDEN',
+            title: `Your ${String(updated.target_type).toLowerCase()} was hidden after moderation`,
+            body: `Reason: ${reason}`,
+            link: '/cases',
+            dedupKey: `report_hidden_${updated.id}`,
+          });
+        }
+      }
+
+      try {
+        await writeAdminAudit(adminId, 'ADMIN_REPORT_DECIDED', id, {
+          status,
+          reason,
+          targetType: updated.target_type,
+          targetId: updated.target_id,
+        });
+      } catch (auditErr: any) {
+        res.status(500).json({ error: auditErr?.message || 'Decision saved but audit log failed.' });
+        return;
+      }
+
       res.json({ success: true, report: updated });
-    } catch (err) {
-      res.status(500).json({ error: 'Failed to update report' });
+    } catch (err: any) {
+      res.status(500).json({ error: err?.message || 'Failed to update report' });
     }
   }
 
-  // ── Item 36: User Blocks ───────────────────────────────────────────────────
+  public static async restoreReportAdmin(req: Request, res: Response): Promise<void> {
+    try {
+      const adminId = (req as any).user?.id || (req as any).adminUser?.adminId || 'admin';
+      const { id } = req.params;
+      const reason = String(req.body?.reason || req.body?.note || '').trim();
+      if (reason.length < 5) {
+        res.status(400).json({ error: 'A reason (at least 5 characters) is required to restore content.' });
+        return;
+      }
+
+      const { data: report, error: findErr } = await supabase
+        .from('content_reports')
+        .select('*')
+        .eq('id', id)
+        .maybeSingle();
+
+      if (findErr || !report) {
+        res.status(404).json({ error: 'Report not found' });
+        return;
+      }
+
+      const { ownerUserId } = await SafetyEnforcementService.restoreContent({
+        targetType: report.target_type as ModerationTargetType,
+        targetId: String(report.target_id),
+        adminId,
+        reason,
+      });
+
+      const nowIso = new Date().toISOString();
+      const { data: updated, error: updErr } = await supabase
+        .from('content_reports')
+        .update({
+          restored_at: nowIso,
+          restored_by: adminId,
+          admin_note: reason,
+        })
+        .eq('id', id)
+        .select('*')
+        .single();
+
+      if (updErr || !updated) {
+        res.status(500).json({ error: 'Failed to update report restore timestamp' });
+        return;
+      }
+
+      if (ownerUserId) {
+        await InAppNotificationService.notify({
+          userId: ownerUserId,
+          kind: 'CONTENT_RESTORED',
+          title: `Your ${String(report.target_type).toLowerCase()} was restored`,
+          body: `Moderation team restored your content: ${reason}`,
+          dedupKey: `report_restored_${report.id}_${nowIso}`,
+        });
+      }
+
+      try {
+        await writeAdminAudit(adminId, 'ADMIN_REPORT_RESTORED', id, {
+          reason,
+          targetType: report.target_type,
+          targetId: report.target_id,
+        });
+      } catch (auditErr: any) {
+        res.status(500).json({ error: auditErr?.message || 'Content restored but audit log failed.' });
+        return;
+      }
+
+      res.json({ success: true, report: updated });
+    } catch (err: any) {
+      res.status(500).json({ error: err?.message || 'Failed to restore content' });
+    }
+  }
+
+  // ── J2: User Blocks ────────────────────────────────────────────────────────
   public static async listMyBlocks(req: Request, res: Response): Promise<void> {
     const userId = (req as any).user?.id;
     if (!userId) {
       res.status(401).json({ error: 'Authentication required' });
       return;
     }
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('user_blocks')
       .select('blocked_user_id, created_at')
       .eq('blocker_user_id', userId)
       .order('created_at', { ascending: false });
+
+    if (error) {
+      res.status(500).json({ error: 'Failed to load blocked users' });
+      return;
+    }
+
+    const ids = (data || []).map((r: any) => String(r.blocked_user_id));
+    const userMap = new Map<string, string>();
+    if (ids.length > 0) {
+      const [{ data: users }, { data: exps }] = await Promise.all([
+        supabase.from('users').select('id, name').in('id', ids),
+        supabase.from('explorer_profiles').select('user_id, display_name, username').in('user_id', ids),
+      ]);
+      for (const u of users || []) {
+        if (u.id && u.name) userMap.set(String(u.id), String(u.name));
+      }
+      for (const ep of exps || []) {
+        if (ep.user_id && (ep.display_name || ep.username)) {
+          userMap.set(String(ep.user_id), String(ep.display_name || ep.username));
+        }
+      }
+    }
+
     res.json({
-      blockedUserIds: (data || []).map((r: any) => r.blocked_user_id),
-      blocks: data || [],
+      blockedUserIds: ids,
+      blocks: (data || []).map((r: any) => ({
+        blocked_user_id: r.blocked_user_id,
+        created_at: r.created_at,
+        displayName: userMap.get(String(r.blocked_user_id)) || 'Neesh Member',
+      })),
     });
   }
 
@@ -162,7 +372,10 @@ export class SafetyController {
     }
     const { error } = await supabase
       .from('user_blocks')
-      .upsert({ blocker_user_id: userId, blocked_user_id: blockedUserId }, { onConflict: 'blocker_user_id,blocked_user_id' });
+      .upsert(
+        { blocker_user_id: userId, blocked_user_id: blockedUserId },
+        { onConflict: 'blocker_user_id,blocked_user_id' }
+      );
     if (error) {
       res.status(500).json({ error: 'Failed to block user' });
       return;
@@ -177,27 +390,42 @@ export class SafetyController {
       return;
     }
     const { blockedUserId } = req.params;
-    await supabase
+    const { error } = await supabase
       .from('user_blocks')
       .delete()
       .eq('blocker_user_id', userId)
       .eq('blocked_user_id', blockedUserId);
+    if (error) {
+      res.status(500).json({ error: 'Failed to unblock user' });
+      return;
+    }
     res.json({ success: true });
   }
 
-  // ── Item 35: Unified Admin Safety Queues (all 9 queues consolidated) ───────
-  public static async getAdminSafetyQueues(req: Request, res: Response): Promise<void> {
+  // ── J5: Unified Admin Safety Queues ────────────────────────────────────────
+  public static async getAdminSafetyQueues(_req: Request, res: Response): Promise<void> {
     try {
       const [abuseCasesRes, appealsRes, complaintsRes, payoutRes, identityRes, refundsRes, reportsRes] =
         await Promise.all([
           supabase.from('abuse_cases').select('*').order('created_at', { ascending: false }).limit(100),
           supabase.from('abuse_cases').select('*').eq('status', 'APPEALED').order('updated_at', { ascending: false }).limit(100),
           supabase.from('founder_complaints').select('*').order('created_at', { ascending: false }).limit(100),
-          supabase.from('explorer_private').select('explorer_id, payout_name_review_status, updated_at').eq('payout_name_review_status', 'PENDING').limit(100),
+          supabase
+            .from('explorer_private')
+            .select('explorer_id, payout_name_review_status, updated_at')
+            .eq('payout_name_review_status', 'PENDING')
+            .limit(100),
           supabase.from('identity_match_alerts').select('*').order('created_at', { ascending: false }).limit(100),
-          supabase.from('direct_requests').select('id, state, refund_error, updated_at').not('refund_error', 'is', null).limit(100),
+          supabase
+            .from('pending_refunds')
+            .select('id, huddle_id, status, last_error, updated_at')
+            .in('status', ['PENDING', 'FAILED'])
+            .order('updated_at', { ascending: false })
+            .limit(100),
           supabase.from('content_reports').select('*').order('created_at', { ascending: false }).limit(100),
         ]);
+
+      const enrichedReports = await enrichReportsWithChatContext(reportsRes.data || []);
 
       res.json({
         abuseCases: abuseCasesRes.data || [],
@@ -206,7 +434,7 @@ export class SafetyController {
         payoutReviews: payoutRes.data || [],
         identityMatches: identityRes.data || [],
         refundFailures: refundsRes.data || [],
-        reports: reportsRes.data || [],
+        reports: enrichedReports,
       });
     } catch (err) {
       console.error('[SafetyController] getAdminSafetyQueues error:', err);
@@ -214,7 +442,7 @@ export class SafetyController {
     }
   }
 
-  // ── Item 37: Export My Data (JSON) ─────────────────────────────────────────
+  // ── J6: Export My Data (includes leads, messages, responses, huddles, payments) ──
   public static async exportMyData(req: Request, res: Response): Promise<void> {
     try {
       const userId = (req as any).user?.id;
@@ -223,17 +451,90 @@ export class SafetyController {
         return;
       }
 
-      const [userRes, explorerRes, sparksRes, commentsRes, projectsRes, followsRes, bookmarksRes, notifRes, casesRes] =
+      const [
+        userRes,
+        explorerRes,
+        sparksRes,
+        commentsRes,
+        projectsRes,
+        followsRes,
+        bookmarksRes,
+        notifRes,
+        casesRes,
+      ] = await Promise.all([
+        supabase.from('users').select('id, email, name, bio, profile_image_url, created_at').eq('id', userId).maybeSingle(),
+        supabase
+          .from('explorer_profiles')
+          .select('id, username, display_name, pioneer_grade, assists_count, huddles_count, avg_founder_rating, created_at')
+          .eq('user_id', userId)
+          .maybeSingle(),
+        supabase
+          .from('sparks')
+          .select('id, startup_name, one_sentence_pitch, problem_solving, spark_type, state, created_at')
+          .eq('founder_id', userId),
+        supabase.from('spark_comments').select('id, spark_id, body, created_at').eq('author_id', userId),
+        supabase
+          .from('projects')
+          .select('id, title, slug, one_line_summary, industry, status, created_at')
+          .eq('owner_id', userId),
+        supabase.from('startup_follows').select('project_id, created_at').eq('user_id', userId),
+        supabase.from('user_bookmarks').select('target_type, target_id, created_at').eq('user_id', userId),
+        supabase
+          .from('in_app_notifications')
+          .select('id, kind, title, body, created_at')
+          .eq('user_id', userId)
+          .limit(200),
+        supabase.from('abuse_cases').select('id, type, step, status, created_at').eq('user_id', userId),
+      ]);
+
+      const explorerId = explorerRes.data?.id || null;
+      const ownedProjectIds = (projectsRes.data || []).map((p: any) => p.id);
+
+      const [leadsRes, ownLeadsRes, accessMsgsRes, huddleMsgsRes, responsesRes, huddlesRes, paymentsRes] =
         await Promise.all([
-          supabase.from('users').select('id, email, name, bio, profile_image_url, created_at').eq('id', userId).maybeSingle(),
-          supabase.from('explorer_profiles').select('id, username, display_name, pioneer_grade, assists_count, huddles_count, avg_founder_rating, created_at').eq('user_id', userId).maybeSingle(),
-          supabase.from('sparks').select('id, startup_name, one_sentence_pitch, problem_solving, spark_type, state, created_at').eq('founder_id', userId),
-          supabase.from('spark_comments').select('id, spark_id, body, created_at').eq('author_id', userId),
-          supabase.from('projects').select('id, title, slug, one_line_summary, industry, status, created_at').eq('owner_id', userId),
-          supabase.from('startup_follows').select('project_id, created_at').eq('user_id', userId),
-          supabase.from('user_bookmarks').select('target_type, target_id, created_at').eq('user_id', userId),
-          supabase.from('in_app_notifications').select('id, kind, title, body, created_at').eq('user_id', userId).limit(200),
-          supabase.from('abuse_cases').select('id, type, step, status, created_at').eq('user_id', userId),
+          ownedProjectIds.length > 0
+            ? supabase
+                .from('audience_members')
+                .select('id, project_id, name, email, access_status, feedback_text, created_at')
+                .in('project_id', ownedProjectIds)
+            : Promise.resolve({ data: [] as any[] }),
+          supabase
+            .from('audience_members')
+            .select('id, project_id, name, email, access_status, feedback_text, created_at')
+            .eq('requester_user_id', userId),
+          supabase
+            .from('access_chat_messages')
+            .select('id, chat_id, body, created_at')
+            .eq('sender_id', userId)
+            .limit(500),
+          supabase
+            .from('huddle_messages')
+            .select('id, huddle_id, body, created_at')
+            .eq('sender_user_id', userId)
+            .limit(500),
+          explorerId
+            ? supabase
+                .from('interactions')
+                .select('id, spark_id, interaction_type, response_text, rating, created_at')
+                .eq('explorer_id', explorerId)
+            : supabase
+                .from('interactions')
+                .select('id, spark_id, interaction_type, response_text, rating, created_at')
+                .eq('founder_id', userId),
+          explorerId
+            ? supabase
+                .from('direct_requests')
+                .select('id, state, kind, fee_paise, founder_total_paise, explorer_net_paise, paid_at, created_at')
+                .or(`founder_id.eq.${userId},explorer_id.eq.${explorerId}`)
+            : supabase
+                .from('direct_requests')
+                .select('id, state, kind, fee_paise, founder_total_paise, explorer_net_paise, paid_at, created_at')
+                .eq('founder_id', userId),
+          supabase
+            .from('ledger_entries')
+            .select('id, entry_type, amount_paise, currency, created_at')
+            .eq('user_id', userId)
+            .limit(500),
         ]);
 
       res.json({
@@ -247,6 +548,11 @@ export class SafetyController {
         bookmarks: bookmarksRes.data || [],
         notifications: notifRes.data || [],
         cases: casesRes.data || [],
+        leads: [...(leadsRes.data || []), ...(ownLeadsRes.data || [])],
+        messages: [...(accessMsgsRes.data || []), ...(huddleMsgsRes.data || [])],
+        responses: responsesRes.data || [],
+        huddles: huddlesRes.data || [],
+        payments: paymentsRes.data || [],
       });
     } catch (err) {
       console.error('[SafetyController] exportMyData error:', err);
@@ -254,7 +560,7 @@ export class SafetyController {
     }
   }
 
-  // ── Item 37: Delete My Account (immediate hide, retain only required ban/payment records) ──
+  // ── J6: Safe, Retryable Account Deletion ───────────────────────────────────
   public static async deleteMyAccount(req: Request, res: Response): Promise<void> {
     try {
       const userId = (req as any).user?.id;
@@ -268,21 +574,89 @@ export class SafetyController {
         return;
       }
 
-      const now = new Date().toISOString();
+      // Check for open Huddles, payouts, refunds, or disputes
+      const { data: epRow } = await supabase
+        .from('explorer_profiles')
+        .select('id')
+        .eq('user_id', userId)
+        .maybeSingle();
 
-      // Hide profile, Sparks, Spotlights, and comments immediately
-      await Promise.all([
-        supabase
-          .from('users')
-          .update({
-            name: 'Deleted User',
-            bio: null,
-            profile_image_url: null,
-            status: 'DISABLED',
-            deleted_at: now,
-          })
-          .eq('id', userId),
-        supabase
+      const huddleFilter = epRow?.id
+        ? `founder_id.eq.${userId},explorer_id.eq.${epRow.id}`
+        : `founder_id.eq.${userId}`;
+
+      const { data: openHuddles, error: huddleCheckErr } = await supabase
+        .from('direct_requests')
+        .select('id, state, split_status')
+        .or(huddleFilter)
+        .limit(50);
+
+      if (huddleCheckErr) {
+        res.status(500).json({ error: `Could not verify open Huddles or payments: ${huddleCheckErr.message}` });
+        return;
+      }
+
+      const huddleIds = (openHuddles || []).map((h: any) => h.id);
+      let pendingRefundsCount = 0;
+      if (huddleIds.length > 0) {
+        const { data: pref } = await supabase
+          .from('pending_refunds')
+          .select('id')
+          .in('huddle_id', huddleIds)
+          .in('status', ['PENDING', 'FAILED'])
+          .limit(10);
+        pendingRefundsCount = (pref || []).length;
+      }
+
+      const blocking = (openHuddles || []).filter(
+        (h: any) =>
+          OPEN_HUDDLE_STATES.includes(String(h.state || '')) ||
+          ['PENDING', 'HOLD', 'FRAUD_HOLD'].includes(String(h.split_status || ''))
+      );
+
+      if (blocking.length > 0 || pendingRefundsCount > 0) {
+        res.status(409).json({
+          error:
+            'You cannot delete your account while a Huddle, payout, refund, or dispute is still open. Please complete or resolve it first.',
+          blockingCount: blocking.length + pendingRefundsCount,
+        });
+        return;
+      }
+
+      const now = new Date().toISOString();
+      const anonEmail = `deleted-${userId}@deleted.neesh.invalid`;
+      const errors: string[] = [];
+
+      // 1. Disable auth login and revoke all sessions
+      try {
+        const { error: authErr } = await supabase.auth.admin.updateUserById(userId, {
+          ban_duration: '876000h',
+          email: anonEmail,
+          user_metadata: { full_name: 'Deleted User', name: 'Deleted User' },
+        });
+        if (authErr) errors.push(`auth_disable: ${authErr.message}`);
+      } catch (e: any) {
+        errors.push(`auth_disable: ${e?.message || e}`);
+      }
+
+      // 2. Anonymize user row and revoke sessions for pre-deletion JWTs
+      const { error: userErr } = await supabase
+        .from('users')
+        .update({
+          email: anonEmail,
+          name: 'Deleted User',
+          bio: null,
+          profile_image_url: null,
+          status: 'DISABLED',
+          deleted_at: now,
+          sessions_revoked_at: now,
+        })
+        .eq('id', userId);
+      if (userErr) errors.push(`users: ${userErr.message}`);
+
+      // 3. Anonymize explorer profile (if any)
+      if (epRow?.id) {
+        const { error: expErr } = await supabase
           .from('explorer_profiles')
           .update({
             display_name: 'Deleted Explorer',
@@ -291,35 +665,94 @@ export class SafetyController {
             free_huddles_enabled: false,
             updated_at: now,
           })
-          .eq('user_id', userId),
-        supabase
+          .eq('user_id', userId);
+        if (expErr) errors.push(`explorer_profiles: ${expErr.message}`);
+      }
+
+      // 4. Hide/remove projects, documents, embeddings, and storage files
+      const { data: userProjects, error: projFetchErr } = await supabase
+        .from('projects')
+        .select('id')
+        .eq('owner_id', userId);
+      if (projFetchErr) errors.push(`projects_fetch: ${projFetchErr.message}`);
+
+      const projectIds = (userProjects || []).map((p: any) => p.id);
+      if (projectIds.length > 0) {
+        const { error: embErr } = await supabase
+          .from('project_embeddings')
+          .delete()
+          .in('project_id', projectIds);
+        if (embErr) errors.push(`project_embeddings: ${embErr.message}`);
+
+        const { error: docErr } = await supabase
+          .from('documents')
+          .delete()
+          .in('project_id', projectIds);
+        if (docErr) errors.push(`documents: ${docErr.message}`);
+
+        const { error: spotErr } = await supabase
+          .from('spotlights')
+          .update({ elevator_pitch_video_url: null })
+          .eq('founder_id', userId);
+        if (spotErr) errors.push(`spotlights_update: ${spotErr.message}`);
+
+        // Best-effort storage folder cleanup for user's uploaded files
+        try {
+          const { data: files } = await supabase.storage.from('blog-media').list(userId);
+          if (files && files.length > 0) {
+            const paths = files.map((f) => `${userId}/${f.name}`);
+            await supabase.storage.from('blog-media').remove(paths);
+          }
+        } catch {}
+
+        const { error: projErr } = await supabase
           .from('projects')
           .update({ status: 'draft', deleted: true, updated_at: now })
-          .eq('owner_id', userId),
-        supabase
-          .from('sparks')
-          .update({ state: 'CLOSED' })
-          .eq('founder_id', userId),
-        supabase
-          .from('spark_comments')
-          .delete()
-          .eq('author_id', userId),
-      ]);
+          .eq('owner_id', userId);
+        if (projErr) errors.push(`projects_update: ${projErr.message}`);
+      }
 
-      await InAppNotificationService.notify({
-        userId,
-        kind: 'ACCOUNT_DELETED',
-        title: 'Account deleted',
-        body: 'Your profile, Sparks, and Spotlights have been hidden. Required payment and safety records are retained.',
-        dedupKey: `account_deleted_${userId}`,
-      });
+      // 5. Close Sparks & delete comments
+      const { error: spErr } = await supabase
+        .from('sparks')
+        .update({ state: 'CLOSED' })
+        .eq('founder_id', userId);
+      if (spErr) errors.push(`sparks: ${spErr.message}`);
+
+      const { error: cErr } = await supabase
+        .from('spark_comments')
+        .delete()
+        .eq('author_id', userId);
+      if (cErr) errors.push(`spark_comments: ${cErr.message}`);
+
+      // 6. Anonymize leads, visitor questions, and private chat messages
+      const { error: leadErr } = await supabase
+        .from('audience_members')
+        .update({ name: 'Deleted User', email: anonEmail })
+        .eq('requester_user_id', userId);
+      if (leadErr) errors.push(`audience_members: ${leadErr.message}`);
+
+      const { error: msgErr } = await supabase
+        .from('access_chat_messages')
+        .update({ body: '[Message removed — account deleted]' })
+        .eq('sender_id', userId);
+      if (msgErr) errors.push(`access_chat_messages: ${msgErr.message}`);
+
+      if (errors.length > 0) {
+        console.error('[SafetyController] deleteMyAccount partial failures:', errors);
+        res.status(500).json({
+          error: 'Account deletion encountered errors and can be safely retried.',
+          details: errors,
+        });
+        return;
+      }
 
       res.json({
         success: true,
         deletedAt: now,
         retainedRecords: ['Payment/ledger history (tax & compliance)', 'Active safety/ban records'],
       });
-    } catch (err) {
+    } catch (err: any) {
       console.error('[SafetyController] deleteMyAccount error:', err);
       res.status(500).json({ error: 'Failed to delete account' });
     }

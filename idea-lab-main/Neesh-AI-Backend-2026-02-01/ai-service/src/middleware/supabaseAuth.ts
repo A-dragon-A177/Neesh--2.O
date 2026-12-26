@@ -73,6 +73,7 @@ export const supabaseAuth = async (req: Request, res: Response, next: NextFuncti
         let appMetadata: Record<string, any> | undefined;
         let userMetadata: Record<string, any> | undefined;
         let topLevelRole: string | undefined;
+        let tokenIatSec: number | undefined;
 
         if (jwtSecret) {
             try {
@@ -82,6 +83,7 @@ export const supabaseAuth = async (req: Request, res: Response, next: NextFuncti
                 appMetadata = decoded.app_metadata;
                 userMetadata = decoded.user_metadata;
                 topLevelRole = decoded.role;
+                tokenIatSec = typeof decoded.iat === 'number' ? decoded.iat : undefined;
             } catch (jwtErr) {
                 // If local HS256 verify fails (e.g. project upgraded to ES256 / JWKS), fallback to Supabase getUser API
                 const { data: { user }, error } = await supabase.auth.getUser(token);
@@ -92,6 +94,10 @@ export const supabaseAuth = async (req: Request, res: Response, next: NextFuncti
                 userEmail = user.email || '';
                 appMetadata = user.app_metadata;
                 userMetadata = user.user_metadata;
+                try {
+                    const decodedPayload = jwt.decode(token) as any;
+                    tokenIatSec = typeof decodedPayload?.iat === 'number' ? decodedPayload.iat : undefined;
+                } catch {}
             }
         } else {
             // Verify token via Supabase Auth API
@@ -103,10 +109,33 @@ export const supabaseAuth = async (req: Request, res: Response, next: NextFuncti
             userEmail = user.email || '';
             appMetadata = user.app_metadata;
             userMetadata = user.user_metadata;
+            try {
+                const decodedPayload = jwt.decode(token) as any;
+                tokenIatSec = typeof decodedPayload?.iat === 'number' ? decodedPayload.iat : undefined;
+            } catch {}
         }
 
         if (!userId) {
             return res.status(401).json({ error: 'Invalid token payload' });
+        }
+
+        // J6: Reject disabled/deleted accounts or tokens issued before sessions_revoked_at
+        const { data: userStatusRow } = await supabase
+            .from('users')
+            .select('status, deleted_at, sessions_revoked_at')
+            .eq('id', userId)
+            .maybeSingle();
+
+        if (userStatusRow) {
+            if (userStatusRow.deleted_at || String(userStatusRow.status || '').toUpperCase() === 'DISABLED') {
+                return res.status(401).json({ error: 'This account has been deleted or disabled.' });
+            }
+            if (userStatusRow.sessions_revoked_at) {
+                const revokedMs = new Date(userStatusRow.sessions_revoked_at).getTime();
+                if (tokenIatSec && tokenIatSec * 1000 < revokedMs) {
+                    return res.status(401).json({ error: 'Session has been revoked. Please sign in again.' });
+                }
+            }
         }
 
         req.user = {

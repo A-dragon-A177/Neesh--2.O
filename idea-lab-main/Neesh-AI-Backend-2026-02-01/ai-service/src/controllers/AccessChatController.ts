@@ -4,6 +4,7 @@ import { AbuseCaseService } from '../services/AbuseCaseService';
 import { InAppNotificationService } from '../services/InAppNotificationService';
 import { NotificationService } from '../services/NotificationService';
 import { HuddleError } from '../services/HuddleService';
+import { SafetyEnforcementService } from '../services/SafetyEnforcementService';
 
 export class AccessChatController {
   /**
@@ -221,6 +222,8 @@ export class AccessChatController {
         res.status(409).json({ error: `This chat is ${chat.status.toLowerCase()} and no longer accepts messages.` });
         return;
       }
+      const otherParticipantId = chat.founder_id === userId ? chat.explorer_user_id : chat.founder_id;
+      await SafetyEnforcementService.assertNotBlocked(userId, otherParticipantId, 'send messages to this user');
 
       const { data: msg, error: insErr } = await supabase
         .from('access_chat_messages')

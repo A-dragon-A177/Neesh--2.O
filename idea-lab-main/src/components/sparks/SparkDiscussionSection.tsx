@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import apiClient from '@/lib/api';
 import { MessageSquare, Reply, Pencil, Trash2, Send, AlertCircle, Check, X } from 'lucide-react';
 import { PioneerGradeBadge, type PioneerGrade } from '@/components/pioneer/PioneerGradeBadge';
+import { ReportButton } from '@/components/safety/ReportButton';
 
 export interface SparkCommentItem {
   id: string;
@@ -184,30 +185,35 @@ export const SparkDiscussionSection: React.FC<SparkDiscussionSectionProps> = ({
               <div key={comment.id} className="p-4 rounded-sm border border-slate-200 bg-slate-50/60 space-y-2.5">
                 <div className="flex items-start justify-between gap-2">
                   {renderAuthor(comment)}
-                  {isAuthor && editingId !== comment.id && (
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingId(comment.id);
-                          setEditBody(comment.body);
-                        }}
-                        className="text-slate-500 hover:text-[#0E7C86] p-1"
-                        aria-label="Edit comment"
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busyId === comment.id}
-                        onClick={() => handleDelete(comment.id)}
-                        className="text-slate-500 hover:text-red-600 p-1 disabled:opacity-50"
-                        aria-label="Delete comment"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  )}
+                  <div className="flex items-center gap-2 shrink-0">
+                    {!isAuthor && (
+                      <ReportButton targetType="COMMENT" targetId={comment.id} blockUserId={comment.authorId} />
+                    )}
+                    {isAuthor && editingId !== comment.id && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingId(comment.id);
+                            setEditBody(comment.body);
+                          }}
+                          className="text-slate-500 hover:text-[#0E7C86] p-1"
+                          aria-label="Edit comment"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyId === comment.id}
+                          onClick={() => handleDelete(comment.id)}
+                          className="text-slate-500 hover:text-red-600 p-1 disabled:opacity-50"
+                          aria-label="Delete comment"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </div>
 
                 {editingId === comment.id ? (

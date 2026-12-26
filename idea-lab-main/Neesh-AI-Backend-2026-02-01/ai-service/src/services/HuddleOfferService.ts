@@ -751,6 +751,8 @@ export class HuddleOfferService {
     }
     if (this.store === defaultSupabaseStore) {
       await AbuseCaseService.assertNotBanned(explorer.user_id);
+      const { SafetyEnforcementService } = await import('./SafetyEnforcementService');
+      await SafetyEnforcementService.assertNotBlocked(founderUserId, explorer.user_id, 'invite this Explorer to a Huddle');
     }
     if (
       explorer.linkedin_verified === false ||

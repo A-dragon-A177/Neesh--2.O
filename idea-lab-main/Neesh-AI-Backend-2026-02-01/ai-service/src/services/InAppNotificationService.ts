@@ -65,6 +65,7 @@ const TYPE_TO_CATEGORY: Record<string, EmailPrefCategory> = {
 
 export interface NotifyInput {
   userId: string;
+  senderUserId?: string | null;
   kind: string;
   title: string;
   body: string;
@@ -75,10 +76,17 @@ export interface NotifyInput {
 export class InAppNotificationService {
   /**
    * Inserts an in-app notification non-blockingly, deduplicating on (user_id, dedup_key).
+   * J2: Skips notification when sender and recipient have blocked each other.
    */
   public static async notify(input: NotifyInput): Promise<void> {
     try {
       if (!input.userId || !input.title || !input.body) return;
+      if (input.senderUserId && input.senderUserId !== input.userId) {
+        const { SafetyEnforcementService } = await import('./SafetyEnforcementService');
+        if (await SafetyEnforcementService.isBlockedBetween(input.senderUserId, input.userId)) {
+          return;
+        }
+      }
 
       const { error } = await supabase.from('in_app_notifications').insert({
         user_id: input.userId,
