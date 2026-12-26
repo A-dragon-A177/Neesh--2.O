@@ -455,15 +455,15 @@ export default function PitchShowcaseSection() {
                     {/* Validation Metrics Bar */}
                     <div className="grid grid-cols-3 gap-3 mb-6">
                       <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/80 text-center">
-                        <div className="text-xl font-black text-slate-950">{pitch.intentScore}%</div>
-                        <div className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Validation Score</div>
+                        <div className="text-sm font-black text-slate-950">Sample</div>
+                        <div className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Preview Layout</div>
                       </div>
                       <div className="p-3 bg-amber-500/5 rounded-xl border border-amber-500/20 text-center">
-                        <div className="text-xl font-black text-amber-600">🔥 100k+</div>
+                        <div className="text-sm font-black text-amber-600">Live Counts</div>
                         <div className="text-[10px] text-amber-700 font-bold uppercase tracking-wider">Interested Signals</div>
                       </div>
                       <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/80 text-center">
-                        <div className="text-xl font-black text-[#008494]">{pitch.views}</div>
+                        <div className="text-sm font-black text-[#008494]">Real Views</div>
                         <div className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Spotlight Views</div>
                       </div>
                     </div>

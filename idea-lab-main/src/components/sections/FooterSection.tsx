@@ -11,7 +11,13 @@ const NAV_LINKS = {
   ],
   Resources: [
     { label: "FAQ", to: "/explorer-faq" },
+    { label: "Search", to: "/search" },
     { label: "Blog", to: "/blog-info" },
+  ],
+  Legal: [
+    { label: "Privacy Policy", to: "/privacy" },
+    { label: "Terms of Service", to: "/terms" },
+    { label: "Contact", to: "/contact" },
   ],
 };
 

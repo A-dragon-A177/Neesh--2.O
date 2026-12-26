@@ -8,6 +8,14 @@ export function isHuddlesEnabled(): boolean {
   return process.env.HUDDLES_ENABLED === 'true';
 }
 
+/**
+ * Item 41: Separate switch for Paid Huddles, defaulting strictly to OFF.
+ * Free Huddles continue to work when PAID_HUDDLES_ENABLED is false/unset.
+ */
+export function isPaidHuddlesEnabled(): boolean {
+  return process.env.PAID_HUDDLES_ENABLED === 'true';
+}
+
 export function isLocalStoreEnabled(): boolean {
   const nodeEnv = (process.env.NODE_ENV || '').toLowerCase();
   return (nodeEnv === 'test' || nodeEnv === 'development') && process.env.ALLOW_LOCAL_STORE === 'true';

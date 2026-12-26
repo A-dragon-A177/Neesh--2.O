@@ -1,5 +1,5 @@
 import { supabase } from '../config/supabase';
-import { isHuddlesEnabled, isLocalStoreEnabled } from '../config/featureFlags';
+import { isHuddlesEnabled, isLocalStoreEnabled, isPaidHuddlesEnabled } from '../config/featureFlags';
 import {
   HUDDLE_DURATIONS,
   MAX_OFFER_ROUNDS,
@@ -676,6 +676,9 @@ export class HuddleOfferService {
         throw new HuddleError(422, 'FREE_NOT_OFFERED', 'This Explorer does not offer Free Huddles');
       }
     } else {
+      if (!isPaidHuddlesEnabled()) {
+        throw new HuddleError(403, 'PAID_HUDDLES_DISABLED', 'Paid Huddles are currently disabled. Free Huddles are still available.');
+      }
       if (!explorer.paid_huddles_enabled) {
         throw new HuddleError(422, 'PAID_NOT_OFFERED', 'This Explorer does not offer Paid Huddles');
       }

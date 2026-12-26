@@ -62,6 +62,10 @@ const FollowingFeed = lazy(() => import("@/pages/FollowingFeed"));
 const FounderPublicProfile = lazy(() => import("@/pages/FounderPublicProfile"));
 const SearchPage = lazy(() => import("@/pages/SearchPage"));
 const UnsubscribePage = lazy(() => import("@/pages/UnsubscribePage"));
+const MyCasesPage = lazy(() => import("@/pages/MyCasesPage"));
+const PrivacyPolicyPage = lazy(() => import("@/pages/PrivacyPolicyPage"));
+const TermsPage = lazy(() => import("@/pages/TermsPage"));
+const ContactPage = lazy(() => import("@/pages/ContactPage"));
 const HuddleChatPage = lazy(() => import("@/components/huddles/HuddleChatPage"));
 const HuddlePayPage = lazy(() => import("@/components/huddles/HuddlePayPage"));
 
@@ -147,6 +151,10 @@ const App = () => (
                 <Route path="/founder/:userId" element={<ErrorBoundary><FounderPublicProfile /></ErrorBoundary>} />
                 <Route path="/search" element={<ErrorBoundary><SearchPage /></ErrorBoundary>} />
                 <Route path="/unsubscribe" element={<ErrorBoundary><UnsubscribePage /></ErrorBoundary>} />
+                <Route path="/privacy" element={<ErrorBoundary><PrivacyPolicyPage /></ErrorBoundary>} />
+                <Route path="/terms" element={<ErrorBoundary><TermsPage /></ErrorBoundary>} />
+                <Route path="/contact" element={<ErrorBoundary><ContactPage /></ErrorBoundary>} />
+                <Route path="/cases" element={<ProtectedRoute><ErrorBoundary><MyCasesPage /></ErrorBoundary></ProtectedRoute>} />
                 <Route path="/huddles/:id" element={<ProtectedRoute><ErrorBoundary><HuddleChatPage /></ErrorBoundary></ProtectedRoute>} />
                 <Route path="/huddles/:id/pay" element={<ProtectedRoute><ErrorBoundary><HuddlePayPage /></ErrorBoundary></ProtectedRoute>} />
                 <Route path="/@:username" element={<ErrorBoundary><ExplorerProfilePage /></ErrorBoundary>} />

@@ -94,3 +94,41 @@ Branch: `feature/huddles`
   - Frontend `npx vitest run src/pages/__tests__/SearchPage.test.tsx`: 2/2 passed (prior full Vitest run had 16/17 passing before the single `getByRole` selector fix in `SearchPage.test.tsx`)
 - **Not tested yet:** Live Gemini search summary response (verified deterministic fallback + AI-down behavior); live browser walkthrough & Parts 6–8 features.
 - **Next step:** Part 6 (Grade Screens / Stage 5).
+
+## Part 6: Grade Screens (Stage 5) — DONE
+- **Done:**
+  30. Replaced broken `else { gradeProgressPercent = 100 }` fallback in `DashboardController.getExplorerDashboard` with real `GRADE_LADDER` calculation (`NEW` Explorer at 0 activity now reports `0%`), returning `nextMissingLine`, `underReview`, `uncountedSignatures`, and `metrics` (`signatures`, `huddles`, `paidHuddles`, `rating`, `daysOnNeesh`, `streakDays`, `missesLeft`) without exposing anti-cheating thresholds; removed fake `'RISING' / 62%` catch fallback in `ExplorerDashboard.tsx` and rendered the Progress Card with `"Do today's action"` CTA and `"Counts once this founder is verified"` note.
+  31. Added anonymized `warningBanner` (`currentRating`, `requiredRating`, `reviewDate`, `recentFeedback` without naming any founder) in `DashboardController` and rendered it on `ExplorerDashboard`.
+  32. Added single canonical frontend config `src/constants/gradeLadder.ts` mirroring backend `gradeRules.ts` v3 FINAL and updated `ForExplorers.tsx` & `PricingPage.tsx` to remove stale `"3 free interactions"`, `"₹100–₹500"`, and `"₹3,000–₹10,000"` text.
+  33. Added 12-hour early Sparks access for `SCOUT+` (founders always see their own immediately; `NEW` and logged-out visitors see new Sparks after 12h) in `SparkController.listSparks`, and added/registered `FounderRatingReminderJob` (`0 9 * * *` daily) sending deduplicated Day 2 and Day 5 rating/Helped reminders.
+- **Tests run:**
+  - `src/__tests__/test_part6_grades_ui.ts`: 3/3 passed
+  - `src/__tests__/test_part2_sparks.ts`: 4/4 passed (after updating Item 10 pagination check to authenticate as founder under Item 33 12h window)
+  - Backend `npx --no-install tsc --noEmit`: 0 errors
+  - Frontend `npx --no-install tsc --noEmit -p tsconfig.app.json`: 0 errors
+  - Frontend `npm run test -- --run`: 17 files, 104/104 passed
+- **Not tested yet:** Live Resend email delivery for Day 2/5 reminders; live browser walkthrough.
+- **Next step:** Part 7 (Safety and Admin Screens).
+
+## Part 7: Safety and Admin Screens — DONE
+- **Done:**
+  34. Added `MyCasesPage` at `/cases` showing case reason, evidence, deadline, decision, and 14-day appeal form (accessible to banned accounts).
+  35. Added `GET /api/admin/safety-queues` and `AdminSafetyQueuesTab` in `AdminDashboard` consolidating Abuse Cases, Appeals, Complaints, Payout Name Reviews, Identity Matches, Failed Refunds, and Content Reports (alongside Huddle Disputes, Grade Reviews, and Founder Trust), requiring reason + confirmation before every decision.
+  36. Added `content_reports` and `user_blocks` tables with strict RLS (`20270111000000_part7_reports_blocks_deletion.sql`), `SafetyController` report/block/admin-decide endpoints, and reusable `ReportButton` component mounted on `FounderPublicProfile`.
+  37. Added `GET /api/me/export` (JSON download) and `POST /api/me/delete` (immediate soft hide of profile, Sparks, Spotlights, and comments; keeps only required payment/ledger and ban records; `users.status = 'DISABLED'` + `deleted_at`) plus `AccountDataSection` in `ProfileSettings`.
+  38. Audited admin report decisions into `security_audit_log` (actor, target, reason, timestamp inside `metadata`).
+- **Tests run:**
+  - `npx --no-install supabase db reset --yes`: passed
+  - `src/__tests__/test_part7_safety_admin.ts`: 4/4 passed
+- **Not tested yet:** Live browser walkthrough & Part 8 build.
+- **Next step:** Part 8 (Launch Clean-Up).
+
+## Part 8: Launch Clean-Up — DONE
+- **Done:**
+  39. Replaced invented `"20.9k+"`, `"10.5k+"`, and `"100k+"` marketing stats in `AudienceSignalsSection.tsx` and `PitchShowcaseSection.tsx` with honest labels.
+  40. Kept direct `<2 min` `"Post a Spark"` / `"Post Spark"` onboarding flow in `Navbar` and landing CTAs.
+  41. Added separate `PAID_HUDDLES_ENABLED` / `VITE_PAID_HUDDLES_ENABLED` switch defaulting strictly to `false`, enforced on the server in `HuddleOfferService` (`403 PAID_HUDDLES_DISABLED`) while keeping Free Huddles working.
+  42. Added `PrivacyPolicyPage` (`/privacy`), `TermsPage` (`/terms`), and `ContactPage` (`/contact`) marked `"Draft: needs lawyer review"` with no invented company details, linked from `FooterSection`.
+  43. Verified `SeoHead` / `BlogMetaTags` metadata wiring on new legal pages and Spotlight previews.
+  44. Created `LAUNCH_CHECKLIST.md` (setting names only, migrations order, duplicate check, backup/undo, Cashfree/email/domain/cron/AI/storage manual steps).
+- **Tests run:** Final combined verification executed below.
