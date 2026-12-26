@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { useValidatedBuyers } from "@/hooks/useValidatedBuyers";
 import ValidatedBuyersList from "@/components/project/ValidatedBuyersList";
+import { VisitorQuestionsPanel } from "@/components/project/VisitorQuestionsPanel";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 
@@ -59,7 +60,7 @@ const tierConfig = {
 };
 
 const AudienceInboxTab = ({ projectId, earlyAccessPrice }: AudienceInboxTabProps) => {
-  const [view, setView] = useState<"buyers" | "pilot" | "responses" | "notifications">("buyers");
+  const [view, setView] = useState<"buyers" | "pilot" | "responses" | "questions" | "notifications">("buyers");
   const { data: buyersData, loading: buyersLoading, decideAccessRequest, saveLeadNote, exportLeadsCsv } = useValidatedBuyers(projectId);
 
   // Compute Pilot Cohort members
@@ -203,6 +204,19 @@ const AudienceInboxTab = ({ projectId, earlyAccessPrice }: AudienceInboxTabProps
           >
             <MessageSquare className="w-4 h-4" />
             Feedback & Responses
+          </button>
+
+          <button
+            id="inbox-tab-questions"
+            onClick={() => setView("questions")}
+            className={`flex items-center shrink-0 gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all duration-200 ${
+              view === "questions"
+                ? "bg-white dark:bg-card text-foreground shadow-sm"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <MessageSquare className="w-4 h-4" />
+            Visitor Questions
           </button>
 
           <button
@@ -377,6 +391,8 @@ const AudienceInboxTab = ({ projectId, earlyAccessPrice }: AudienceInboxTabProps
           </div>
         ) : view === "responses" ? (
           <ResponseTab projectId={projectId} />
+        ) : view === "questions" ? (
+          <VisitorQuestionsPanel projectId={projectId} />
         ) : (
           <NotificationTab projectId={projectId} />
         )}

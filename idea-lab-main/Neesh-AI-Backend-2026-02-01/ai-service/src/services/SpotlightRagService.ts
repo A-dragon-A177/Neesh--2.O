@@ -284,6 +284,7 @@ export class SpotlightRagService {
           .eq('document_group_id', doc.document_group_id);
       }
 
+      const modelName = SpotlightRagService.getActiveEmbeddingModelName() || 'local-offline';
       const groupId = doc.document_group_id || randomUUID();
       const rows = chunks.map((chunk, idx) => ({
         project_id: doc.project_id,
@@ -293,6 +294,7 @@ export class SpotlightRagService {
         chunk_index: idx,
         chunk_text: chunk,
         embedding: embeddings[idx],
+        embedding_model: modelName,
         is_active: true,
         source_type: 'DOCUMENT',
         source_title: doc.original_filename || 'Knowledge Document',
@@ -311,7 +313,13 @@ export class SpotlightRagService {
 
       await supabase
         .from('documents')
-        .update({ index_status: 'READY', index_error: null, updated_at: new Date().toISOString() })
+        .update({
+          index_status: 'READY',
+          index_error: null,
+          embedding_model: modelName,
+          embedding_status: 'READY',
+          updated_at: new Date().toISOString(),
+        })
         .eq('id', documentId);
 
       return { status: 'READY', chunkCount: rows.length };
@@ -319,7 +327,12 @@ export class SpotlightRagService {
       const msg = String(err?.message || 'Indexing failed').slice(0, 500);
       await supabase
         .from('documents')
-        .update({ index_status: 'FAILED', index_error: msg, updated_at: new Date().toISOString() })
+        .update({
+          index_status: 'FAILED',
+          index_error: msg,
+          embedding_status: 'FAILED',
+          updated_at: new Date().toISOString(),
+        })
         .eq('id', documentId);
       return { status: 'FAILED', chunkCount: 0, error: msg };
     }
@@ -397,6 +410,7 @@ export class SpotlightRagService {
     for (const block of sectionBlocks) {
       const chunks = await this.chunkingService.chunkText(block.body);
       if (chunks.length === 0) continue;
+      const modelName = SpotlightRagService.getActiveEmbeddingModelName() || 'local-offline';
       const embeddings = await this.embedTexts(chunks);
       chunks.forEach((chunk, idx) => {
         rowsToInsert.push({
@@ -406,6 +420,7 @@ export class SpotlightRagService {
           chunk_index: globalIdx++,
           chunk_text: chunk,
           embedding: embeddings[idx],
+          embedding_model: modelName,
           is_active: true,
           source_type: 'SPOTLIGHT_PAGE',
           source_title: block.title,
@@ -482,14 +497,16 @@ export class SpotlightRagService {
     }
 
     const [queryEmbedding] = await this.embedTexts([query]);
+    const activeModel = SpotlightRagService.getActiveEmbeddingModelName() || 'local-offline';
     const keywords = SpotlightRagService.extractKeywords(query);
 
-    // 1. Vector retrieval strictly via match_project_embeddings (filter_project_id = projectId)
+    // 1. Vector retrieval strictly via match_project_embeddings (same embedding_model only)
     const { data: vecRows, error: rpcErr } = await supabase.rpc('match_project_embeddings', {
       query_embedding: queryEmbedding,
       match_threshold: 0.05,
       match_count: 8,
-      filter_project_id: projectId,
+      p_project_id: projectId,
+      query_model: activeModel,
     });
     if (rpcErr) {
       console.warn('[SpotlightRagService] match_project_embeddings warning:', rpcErr.message);

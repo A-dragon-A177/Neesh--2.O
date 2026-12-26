@@ -293,19 +293,59 @@ export class SearchService {
       }
     }
 
-    // 1. Published Spotlights (DB-filtered, not full table load into memory)
+    // 1. Published Spotlights — load semantic-matched IDs + keyword-matched IDs + opted-in KB matches (K5, K7)
     if (typeFilter === 'all' || typeFilter === 'spotlights') {
-      let projQuery = supabase
-        .from('projects')
-        .select('id, owner_id, title, slug, one_line_summary, introduction, description, industry, status, deleted, kb_searchable_in_search')
-        .eq('deleted', false)
-        .eq('status', 'published')
-        .limit(40);
+      const semanticSpotlightIds = Array.from(semanticMap.keys())
+        .filter((k) => k.startsWith('SPOTLIGHT:'))
+        .map((k) => k.slice('SPOTLIGHT:'.length));
 
-      if (domainFilter) {
-        projQuery = projQuery.ilike('industry', `%${domainFilter}%`);
+      // K7: Search opted-in Knowledge Base documents in keyword mode too
+      const kbMatchProjectIds = new Set<string>();
+      const kbSnippetMap = new Map<string, string>();
+      if (orPattern.length > 0) {
+        const docClauses = orPattern.map((kw) => `content.ilike.%${kw}%`).join(',');
+        const { data: matchedDocs } = await supabase
+          .from('documents')
+          .select('project_id, content, projects!inner(id, status, deleted, kb_searchable_in_search)')
+          .eq('is_active', true)
+          .eq('projects.deleted', false)
+          .eq('projects.status', 'published')
+          .eq('projects.kb_searchable_in_search', true)
+          .or(docClauses)
+          .limit(30);
+        for (const md of matchedDocs || []) {
+          if (md.project_id) {
+            kbMatchProjectIds.add(String(md.project_id));
+            if (!kbSnippetMap.has(String(md.project_id))) {
+              kbSnippetMap.set(String(md.project_id), buildSnippet(String(md.content || ''), searchKeywords));
+            }
+          }
+        }
       }
-      if (orPattern.length > 0 && semanticMap.size === 0) {
+
+      const explicitIds = Array.from(new Set([...semanticSpotlightIds, ...Array.from(kbMatchProjectIds)]));
+      const projectRowsMap = new Map<string, any>();
+
+      if (explicitIds.length > 0) {
+        const { data: matchedByIds } = await supabase
+          .from('projects')
+          .select('id, owner_id, title, slug, one_line_summary, introduction, description, industry, status, deleted, kb_searchable_in_search')
+          .in('id', explicitIds)
+          .eq('deleted', false)
+          .eq('status', 'published');
+        for (const p of matchedByIds || []) projectRowsMap.set(String(p.id), p);
+      }
+
+      if (orPattern.length > 0) {
+        let kwProjQuery = supabase
+          .from('projects')
+          .select('id, owner_id, title, slug, one_line_summary, introduction, description, industry, status, deleted, kb_searchable_in_search')
+          .eq('deleted', false)
+          .eq('status', 'published')
+          .limit(40);
+        if (domainFilter) {
+          kwProjQuery = kwProjQuery.ilike('industry', `%${domainFilter}%`);
+        }
         const clauses = orPattern
           .flatMap((kw) => [
             `title.ilike.%${kw}%`,
@@ -314,11 +354,12 @@ export class SearchService {
             `description.ilike.%${kw}%`,
           ])
           .join(',');
-        projQuery = projQuery.or(clauses);
+        kwProjQuery = kwProjQuery.or(clauses);
+        const { data: kwProjects } = await kwProjQuery;
+        for (const p of kwProjects || []) projectRowsMap.set(String(p.id), p);
       }
 
-      const { data: projects } = await projQuery;
-      for (const p of projects || []) {
+      for (const p of projectRowsMap.values()) {
         if (
           !PublicVisibilityService.isProjectStatusPublished(p) ||
           bannedIds.has(String(p.owner_id || '')) ||
@@ -326,16 +367,20 @@ export class SearchService {
         ) {
           continue;
         }
+        if (domainFilter && !String(p.industry || '').toLowerCase().includes(domainFilter.toLowerCase())) {
+          continue;
+        }
+        const kbHit = kbMatchProjectIds.has(String(p.id));
         const corpus = `${p.title || ''} ${p.one_line_summary || ''} ${p.introduction || ''} ${p.description || ''} ${p.industry || ''}`;
         const lower = corpus.toLowerCase();
-        const kwHits = rawKeywords.filter((kw) => lower.includes(kw)).length;
-        const specHits = specificKeywords.filter((kw) => lower.includes(kw)).length;
+        const kwHits = rawKeywords.filter((kw) => lower.includes(kw)).length + (kbHit ? 1 : 0);
+        const specHits = specificKeywords.filter((kw) => lower.includes(kw)).length + (kbHit ? 1 : 0);
         const semScore = semanticMap.get(`SPOTLIGHT:${p.id}`) || 0;
-        const kwRatio = rawKeywords.length > 0 ? kwHits / rawKeywords.length : 0;
+        const kwRatio = rawKeywords.length > 0 ? Math.min(1, kwHits / rawKeywords.length) : 0;
         const score = Math.max(semScore, kwRatio * 0.8 + (specHits > 0 ? 0.2 : 0));
 
         const slugPath = p.slug ? `/p/${p.slug}-${p.id}` : `/p/${p.id}`;
-        const excerpt = buildSnippet(p.one_line_summary || p.introduction || p.title || '', searchKeywords);
+        const excerpt = kbSnippetMap.get(String(p.id)) || buildSnippet(p.one_line_summary || p.introduction || p.title || '', searchKeywords);
 
         candidates.push({
           specificHits: specHits,
@@ -347,7 +392,7 @@ export class SearchService {
             title: sanitizeRichTextInput(p.title),
             domain: p.industry || 'Spotlight',
             summary: sanitizeRichTextInput(p.one_line_summary || p.introduction || excerpt).slice(0, 220),
-            whyMatched: `Matched in Spotlight: "${excerpt}"`,
+            whyMatched: kbHit ? `Matched in Knowledge Base: "${excerpt}"` : `Matched in Spotlight: "${excerpt}"`,
             url: slugPath,
             score: Math.round(score * 1000) / 1000,
             kbOptIn: Boolean(p.kb_searchable_in_search),
@@ -357,15 +402,23 @@ export class SearchService {
       }
     }
 
-    // 2. Open Sparks (DB-filtered)
+    // 2. Open Sparks — load semantic-matched IDs + keyword-matched Sparks (K5)
     if (typeFilter === 'all' || typeFilter === 'sparks') {
-      let spQuery = supabase
-        .from('sparks')
-        .select('id, founder_id, startup_name, one_sentence_pitch, problem_solving, current_traction, biggest_unknown, state, created_at, domains(name, slug)')
-        .in('state', [...SPARK_FEED_STATES])
-        .limit(40);
+      const semanticSparkIds = Array.from(semanticMap.keys())
+        .filter((k) => k.startsWith('SPARK:'))
+        .map((k) => k.slice('SPARK:'.length));
+      const sparkRowsMap = new Map<string, any>();
 
-      if (orPattern.length > 0 && semanticMap.size === 0) {
+      if (semanticSparkIds.length > 0) {
+        const { data: semSparks } = await supabase
+          .from('sparks')
+          .select('id, founder_id, startup_name, one_sentence_pitch, problem_solving, current_traction, biggest_unknown, state, created_at, domains(name, slug)')
+          .in('id', semanticSparkIds)
+          .in('state', [...SPARK_FEED_STATES]);
+        for (const s of semSparks || []) sparkRowsMap.set(String(s.id), s);
+      }
+
+      if (orPattern.length > 0) {
         const clauses = orPattern
           .flatMap((kw) => [
             `startup_name.ilike.%${kw}%`,
@@ -373,12 +426,17 @@ export class SearchService {
             `problem_solving.ilike.%${kw}%`,
           ])
           .join(',');
-        spQuery = spQuery.or(clauses);
+        const { data: kwSparks } = await supabase
+          .from('sparks')
+          .select('id, founder_id, startup_name, one_sentence_pitch, problem_solving, current_traction, biggest_unknown, state, created_at, domains(name, slug)')
+          .in('state', [...SPARK_FEED_STATES])
+          .or(clauses)
+          .limit(40);
+        for (const s of kwSparks || []) sparkRowsMap.set(String(s.id), s);
       }
 
-      const { data: sparks } = await spQuery;
       const cutoffMs = Date.now() - 12 * 60 * 60 * 1000;
-      for (const s of sparks || []) {
+      for (const s of sparkRowsMap.values()) {
         if (bannedIds.has(String(s.founder_id || '')) || hiddenSparks.has(String(s.id))) continue;
         if (
           earlyGateActive &&
