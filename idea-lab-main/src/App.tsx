@@ -47,6 +47,7 @@ const SparkPage = lazy(() => import("@/pages/SparkPage"));
 const SparksFeed = lazy(() => import("@/pages/SparksFeed"));
 const ProfileSettings = lazy(() => import("@/pages/ProfileSettings"));
 const AdminDashboard = lazy(() => import("@/pages/AdminDashboard"));
+const AdminLoginPage = lazy(() => import("@/pages/AdminLoginPage"));
 
 const PricingPage = lazy(() => import("@/pages/PricingPage"));
 
@@ -124,6 +125,7 @@ const App = () => (
                 <Route path="/sparks" element={<ErrorBoundary><SparksFeed /></ErrorBoundary>} />
                 <Route path="/feed/sparks" element={<ErrorBoundary><SparksFeed /></ErrorBoundary>} />
                 <Route path="/profile" element={<ProtectedRoute><ErrorBoundary><ProfileSettings /></ErrorBoundary></ProtectedRoute>} />
+                <Route path="/admin/login" element={<ErrorBoundary><AdminLoginPage /></ErrorBoundary>} />
                 <Route path="/admin" element={<ProtectedAdminRoute><ErrorBoundary><AdminDashboard /></ErrorBoundary></ProtectedAdminRoute>} />
                 <Route path="/sprint/:spotlightId/checkout" element={<ProtectedRoute><ErrorBoundary><SprintCheckout /></ErrorBoundary></ProtectedRoute>} />
                 <Route path="/sprint/:id" element={<ProtectedRoute><ErrorBoundary><SprintDashboard /></ErrorBoundary></ProtectedRoute>} />

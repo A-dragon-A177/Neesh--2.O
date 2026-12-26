@@ -188,20 +188,6 @@ const Login = () => {
 
     setIsSubmitting(true);
 
-    // K12: Never trust email suffixes. Attempt server-side admin login first;
-    // the server decides whether credentials belong to an ADMIN account.
-    try {
-      const adminResult = await adminLogin(email, password);
-      if (adminResult && adminResult.token) {
-        setAdminSession(adminResult.token, adminResult.displayName);
-        toast.success("Admin login successful!");
-        navigate("/admin");
-        return;
-      }
-    } catch {
-      // Not an admin login — continue to standard Supabase user sign-in.
-    }
-
     const { error } = await signIn(email, password);
 
     if (error) {
