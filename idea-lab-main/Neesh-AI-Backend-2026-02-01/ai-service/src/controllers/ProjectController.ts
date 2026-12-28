@@ -1,7 +1,6 @@
 import { Request, Response } from 'express';
 import { supabase } from '../config/supabase';
 import { randomUUID } from 'crypto';
-import { ValidationEngine } from '../services/ValidationEngine';
 import { buildCustomFieldsFromAnswers, mergeCustomFieldsWithAnswers } from './BlogController';
 import { PublicVisibilityService } from '../services/PublicVisibilityService';
 import { AbuseCaseService } from '../services/AbuseCaseService';
@@ -159,6 +158,7 @@ export class ProjectController {
                 description: description || null,
                 industry: industry || null,
                 startup_stage: startupStage || null,
+                onboarding_completed: Boolean(body.onboardingCompleted ?? body.onboarding_completed ?? false),
                 validation_answers: validationAnswers ? (typeof validationAnswers === 'string' ? validationAnswers : JSON.stringify(validationAnswers)) : null,
                 validation_report: validationReport ? (typeof validationReport === 'string' ? validationReport : JSON.stringify(validationReport)) : null,
                 status: 'draft',
@@ -259,14 +259,6 @@ export class ProjectController {
             if (body.onboardingCompleted !== undefined || body.onboarding_completed !== undefined) {
                 updateData.onboarding_completed = body.onboardingCompleted ?? body.onboarding_completed;
             }
-
-            // Only generate a validation report if onboarding is actually completed and answers exist
-            if (updateData.onboarding_completed === true && !updateData.validation_report) {
-                const answersToUse = updateData.validation_answers;
-                if (answersToUse) {
-                    updateData.validation_report = ValidationEngine.generateReport(answersToUse);
-                }
-            }
             if (body.chatbotName !== undefined || body.chatbot_name !== undefined) {
                 updateData.chatbot_name = body.chatbotName || body.chatbot_name;
             }
@@ -293,31 +285,31 @@ export class ProjectController {
                     if (!vidCheck.valid) {
                         return res.status(400).json({ error: vidCheck.error });
                     }
-                    // H4: Setting a non-empty pitch URL requires explicit positive duration <= 30s
+                    // Setting a non-empty pitch URL requires explicit positive duration <= 300s (30–60s recommended)
                     if (!hasDurationField || rawDuration === null || rawDuration === '') {
-                        return res.status(400).json({ error: 'Pitch video duration is required and must be 30 seconds or less' });
+                        return res.status(400).json({ error: 'Pitch video duration is required and must be 300 seconds or less' });
                     }
                     const numDur = Number(rawDuration);
-                    if (!Number.isFinite(numDur) || numDur <= 0 || numDur > 30) {
-                        return res.status(400).json({ error: 'Pitch video must be 30 seconds or less' });
+                    if (!Number.isFinite(numDur) || numDur <= 0 || numDur > 300) {
+                        return res.status(400).json({ error: 'Pitch video must be 300 seconds or less' });
                     }
                     const probe = await PublicVisibilityService.probeVideoDurationSeconds(vidCheck.normalizedUrl);
                     if (probe.rejected) {
                         return res.status(400).json({ error: probe.reason });
                     }
-                    if (probe.probed && probe.durationSeconds > 30.5) {
-                        return res.status(400).json({ error: 'Pitch video must be 30 seconds or less (measured server-side)' });
+                    if (probe.probed && probe.durationSeconds > 300.5) {
+                        return res.status(400).json({ error: 'Pitch video must be 300 seconds or less (measured server-side)' });
                     }
                     updateData.elevator_pitch_url = vidCheck.normalizedUrl;
                     updateData.elevator_pitch_duration = probe.probed
-                        ? Math.max(1, Math.min(30, Math.round(probe.durationSeconds)))
+                        ? Math.max(1, Math.min(300, Math.round(probe.durationSeconds)))
                         : Math.round(numDur);
                 }
             } else if (hasDurationField) {
                 if (rawDuration !== null && rawDuration !== '' && Number(rawDuration) !== 0) {
                     const numDur = Number(rawDuration);
-                    if (!Number.isFinite(numDur) || numDur <= 0 || numDur > 30) {
-                        return res.status(400).json({ error: 'Pitch video must be 30 seconds or less' });
+                    if (!Number.isFinite(numDur) || numDur <= 0 || numDur > 300) {
+                        return res.status(400).json({ error: 'Pitch video must be 300 seconds or less' });
                     }
                     updateData.elevator_pitch_duration = Math.round(numDur);
                 } else {
@@ -584,8 +576,8 @@ export class ProjectController {
             if (!project) return res.status(404).json({ error: 'Project not found' });
             return res.json({
                 earlyAccessPrice: project.early_access_price ? Number(project.early_access_price) : null,
-            kbSearchableInSearch: Boolean(project.kb_searchable_in_search),
-            kb_searchable_in_search: Boolean(project.kb_searchable_in_search),
+                kbSearchableInSearch: Boolean(project.kb_searchable_in_search),
+                kb_searchable_in_search: Boolean(project.kb_searchable_in_search),
                 projectTitle: project.title
             });
         } catch (error) {

@@ -74,12 +74,30 @@ export class InteractionController {
         return;
       }
       const content = String(body.content || '').trim();
+      const rawMediaUrl = body.mediaUrl ?? body.media_url ?? null;
+      const mediaUrl = rawMediaUrl ? String(rawMediaUrl).trim() : null;
+      const rawMediaType = body.mediaType ?? body.media_type ?? null;
+      const mediaType: 'image' | 'gif' | null =
+        rawMediaType === 'gif' || rawMediaType === 'image' ? rawMediaType : null;
       const interactionType = body.interactionType || 'ORGANIC';
       const ratingVal = body.rating !== undefined && body.rating !== null ? Number(body.rating) : null;
 
-      if (content.length < 50 || content.length > 2000) {
-        res.status(400).json({ error: 'Feedback must be between 50 and 2000 characters.' });
+      if (!content && !mediaUrl) {
+        res.status(400).json({ error: 'Please write feedback or attach an image or GIF.' });
         return;
+      }
+
+      if (mediaUrl) {
+        try {
+          const parsed = new URL(mediaUrl);
+          if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+            res.status(400).json({ error: 'Media URL must use http or https.' });
+            return;
+          }
+        } catch {
+          res.status(400).json({ error: 'Invalid media URL.' });
+          return;
+        }
       }
 
       if (founderId === userId) {
@@ -96,6 +114,8 @@ export class InteractionController {
           spotlightId,
           sparkId,
           content,
+          mediaUrl,
+          mediaType,
           interactionType,
         });
       } catch (svcErr: any) {

@@ -75,3 +75,19 @@ paperclip/
 *.csv
 neesh-claude-skills-*.json
 Neesh_Claude_Code_Skills_*
+skills-lock.json
+**/skills-lock.json
+
+# Local runtime store (dev/test only)
+.v19-local-store.json
+**/.v19-local-store.json
+
+# Supabase local state
+supabase/.branches/
+**/supabase/.branches/
+supabase/.temp/
+**/supabase/.temp/
+
+# Local agent metadata / symlinks
+.claude/
+**/.claude/

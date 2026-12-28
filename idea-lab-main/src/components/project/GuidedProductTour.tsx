@@ -5,7 +5,7 @@ import { X, ChevronRight, ChevronLeft, Check, Compass, MoveUpLeft } from "lucide
 
 export interface TourStep {
   id: string;
-  tab: "overview" | "blog" | "knowledge" | "inbox" | "elevator-pitch" | "chatbot" | "audience";
+  tab: "overview" | "blog" | "knowledge" | "audience" | "elevator-pitch" | "chatbot";
   title: string;
   subtitle: string;
   description: string;
@@ -42,30 +42,21 @@ export const TOUR_STEPS: TourStep[] = [
     targetLabel: "Knowledge Base Tab",
   },
   {
-    id: "stage3_inbox",
-    tab: "inbox",
-    title: "Buyer Inbox & Engagement",
-    subtitle: "Stage 3 — Audience Signals",
-    description: "View visitor questions, respond directly, and qualify potential buyers expressing high interest.",
-    badgeText: "Step 4",
-    targetLabel: "Buyer Inbox Tab",
-  },
-  {
-    id: "stage3_pilot",
+    id: "stage3_audience",
     tab: "audience",
-    title: "Pilot Cohort & Validated Buyers",
-    subtitle: "Stage 3 — Path to 40 Buyers",
-    description: "Manage your pilot cohort, track engagement scores (Gold, Silver, Bronze), and convert interest into buyers.",
-    badgeText: "Step 5",
-    targetLabel: "Pilot Cohort Tab",
+    title: "Audience Hub & Explorer Profiles",
+    subtitle: "Stage 3 — Audience Signals",
+    description: "View every Explorer who opened or interacted with your Spotlight, filter by tags, build your shortlist, and respond to feedback & chatbot questions.",
+    badgeText: "Step 4",
+    targetLabel: "Audience Tab",
   },
   {
     id: "stage3_insights",
     tab: "audience",
     title: "AI Insights & Confusion Points",
     subtitle: "Stage 3 — Data-Driven Iteration",
-    description: "Analyze buyer personas, top confusion points, and AI-suggested pitch improvements based on real feedback.",
-    badgeText: "Step 6",
+    description: "Analyze audience personas, top confusion points, and AI-suggested pitch improvements based on real feedback.",
+    badgeText: "Step 5",
     targetLabel: "Audience Insights Tab",
   },
 ];
@@ -74,7 +65,7 @@ interface GuidedProductTourProps {
   isOpen: boolean;
   onClose: () => void;
   currentTab?: string;
-  onSelectTab: (tab: "overview" | "blog" | "knowledge" | "inbox" | "elevator-pitch" | "chatbot" | "audience") => void;
+  onSelectTab: (tab: "overview" | "blog" | "knowledge" | "audience" | "elevator-pitch" | "chatbot") => void;
   onOpenStage3?: () => void;
 }
 

@@ -18,11 +18,18 @@ interface ProtectedRouteProps {
     redirectTo?: string;
 }
 
+// Temporary preview toggle: set back to `false` when re-applying route authentication.
+export const BYPASS_AUTH_FOR_PREVIEW = true;
+
 export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ 
     children, 
     redirectTo = '/login' 
 }) => {
     const { user, loading } = useAuthContext();
+
+    if (BYPASS_AUTH_FOR_PREVIEW) {
+        return <>{children}</>;
+    }
 
     if (loading) {
         return (

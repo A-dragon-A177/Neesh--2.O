@@ -163,10 +163,10 @@ export const FollowingFeed: React.FC = () => {
               <h3 className="text-base font-bold text-slate-900">You aren&apos;t following any startups yet</h3>
               <p className="text-xs text-slate-600">Browse Spotlight Reels or Sparks and tap Follow to see updates here.</p>
               <Link
-                to="/spotlight"
+                to="/pitch"
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-sm bg-[#85CED1] text-slate-950 text-xs font-extrabold"
               >
-                Explore Spotlight Reels <ArrowRight className="w-3.5 h-3.5" />
+                Explore Pitch Reels <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             </div>
           ) : (

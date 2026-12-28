@@ -9,19 +9,17 @@ import {
   Sparkles,
   FileEdit,
   Clapperboard,
-  Inbox,
+  Users,
   Bot,
-  BarChart3,
 } from "lucide-react";
 
 const sidebarItems = [
   { id: "overview", label: "Overview", icon: Sparkles },
   { id: "blog", label: "Spotlight Editor", icon: FileEdit },
   { id: "elevator-pitch", label: "Elevator Pitch", icon: Clapperboard },
-  { id: "inbox", label: "Audience Inbox", icon: Inbox },
+  { id: "audience", label: "Audience", icon: Users },
   { id: "chatbot", label: "Chatbot", icon: Bot },
   { id: "knowledge", label: "Train your ChatBot", icon: Database },
-  { id: "audience", label: "Audience Insights", icon: BarChart3 },
 ];
 
 interface ProjectSidebarProps {
@@ -96,7 +94,7 @@ export default function ProjectSidebar({
             {!sidebarCollapsed && (
               <>
                 <span className="text-sm font-medium">{item.label}</span>
-                {item.id === "inbox" && badgeCount > 0 && (
+                {item.id === "audience" && badgeCount > 0 && (
                   <span
                     className={`ml-auto text-xs font-semibold px-2.5 py-1 ${
                       activeTab === item.id

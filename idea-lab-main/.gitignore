@@ -59,6 +59,13 @@ test-*.mjs
 .v19-local-store.json
 **/.v19-local-store.json
 
-# Supabase local branch state
+# Supabase local branch & temp state
 supabase/.branches/
 **/supabase/.branches/
+supabase/.temp/
+**/supabase/.temp/
+
+# Local lockfiles & agent metadata
+skills-lock.json
+.claude/
+**/.claude/

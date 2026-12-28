@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Home, Layers, Eye, CreditCard, LogIn, ArrowRight, Sparkles, PlusCircle, LayoutDashboard, Flame, Heart, Search } from "lucide-react";
+import { Home, Layers, Eye, CreditCard, LogIn, ArrowRight, Sparkles, PlusCircle, LayoutDashboard, Flame, Heart, Search, Clapperboard } from "lucide-react";
 import { BetaBadgeLight } from "./BetaBadge";
 import { NeeshLogo } from "./NeeshLogo";
 import { useAuth } from "@/hooks/useAuth";
@@ -10,9 +10,11 @@ import { NotificationBell } from "./NotificationBell";
 const NAV_ITEMS = [
   { label: "Home", to: "/", icon: Home },
   { label: "Sparks", to: "/sparks", icon: Flame },
+  { label: "Spotlight", to: "/spotlight", icon: Eye },
+  { label: "Pitch", to: "/pitch", icon: Clapperboard },
+  { label: "Explorers", to: "/explorers", icon: Layers },
   { label: "For Founders", to: "/for-founders", icon: Sparkles },
   { label: "For Explorers", to: "/for-explorers", icon: Layers },
-  { label: "Spotlight", to: "/spotlight", icon: Eye },
   { label: "Pricing", to: "/pricing", icon: CreditCard },
 ];
 
@@ -65,7 +67,7 @@ export default function Navbar() {
           : "bg-white border-b border-slate-200/80 shadow-sm"
       }`}
     >
-      <div className="max-w-[1440px] mx-auto px-4 md:px-6 h-14 md:h-16 flex items-center justify-between overflow-hidden">
+      <div className="max-w-[1440px] mx-auto px-4 md:px-6 h-14 md:h-16 flex items-center justify-between overflow-visible">
         <div className="flex items-center gap-2 h-full overflow-hidden">
           <Link to="/" className="flex items-center shrink-0 max-h-full">
             <NeeshLogo size="sm" showText={false} />
@@ -73,7 +75,7 @@ export default function Navbar() {
           <BetaBadgeLight variant="glow" type="beta" />
         </div>
 
-        <div className="hidden md:flex items-center gap-4 xl:gap-6 h-full min-w-0">
+        <div className="hidden md:flex items-center gap-3 xl:gap-5 h-full min-w-0">
           {NAV_ITEMS.map((item) => {
             const isActive = location.pathname === item.to;
             return (

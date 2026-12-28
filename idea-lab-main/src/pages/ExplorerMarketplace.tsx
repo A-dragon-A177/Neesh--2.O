@@ -51,7 +51,7 @@ interface MarketplaceProfile {
   from_price_paise?: number | null;
 }
 
-const GRADE_OPTIONS: PioneerGrade[] = ['SEED', 'RISING', 'PRO', 'MASTER', 'ELITE'];
+const GRADE_OPTIONS: PioneerGrade[] = ['NEW', 'SCOUT', 'SEED', 'RISING', 'PRO'];
 
 function formatFeeRange(minPaise: number, maxPaise: number): string {
   if (!minPaise && !maxPaise) return 'Free';
@@ -82,9 +82,9 @@ export const ExplorerMarketplace: React.FC = () => {
       if (selectedGrade) params.set('grade', selectedGrade);
       if (isHuddlesEnabled() && freeOnly) params.set('freeOnly', 'true');
 
-      const BASE_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:8082';
-      const res = await fetch(`${BASE_URL}/api/explorer/marketplace?${params}`);
-      if (!res.ok) throw new Error('Failed to fetch Pioneers');
+      const BASE_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:5000';
+      const res = await fetch(`${BASE_URL}/api/public/explorers?${params}`);
+      if (!res.ok) throw new Error('Failed to fetch Explorers');
       const data = await res.json();
       setProfiles(data.profiles || []);
     } catch (err: any) {

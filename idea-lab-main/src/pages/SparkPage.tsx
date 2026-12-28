@@ -1,10 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import Navbar from '@/components/Navbar';
 import FooterSection from '@/components/sections/FooterSection';
 import { PioneerGradeBadge, PioneerGrade } from '@/components/pioneer/PioneerGradeBadge';
 import { useAuth } from '@/hooks/useAuth';
 import apiClient from '@/lib/api';
+import { supabase } from '@/integrations/supabase/client';
+import { RichFeedbackText, isValidHttpUrl } from '@/lib/richText';
 import { SPARK_STATES, type SparkState } from '@/constants/sparkStates';
 import { isHuddlesEnabled } from '@/lib/featureFlags';
 import { ExplorerProofChip } from '@/components/huddles/ExplorerProofChip';
@@ -12,6 +14,7 @@ import { HelpedButton } from '@/components/huddles/HelpedButton';
 import { HuddleInviteModal } from '@/components/huddles/HuddleInviteModal';
 import { HUDDLE_COPY } from '@/components/huddles/copy';
 import { SparkDiscussionSection, type SparkCommentItem } from '@/components/sparks/SparkDiscussionSection';
+import { SparkInvitePanel } from '@/components/sparks/SparkInvitePanel';
 import { ReportButton } from '@/components/safety/ReportButton';
 import {
   Sparkles,
@@ -26,6 +29,9 @@ import {
   Plus,
   X,
   Bookmark,
+  Image as ImageIcon,
+  Link2,
+  Loader2,
 } from 'lucide-react';
 
 interface SparkData {
@@ -81,6 +87,8 @@ interface SparkData {
     founder_rating?: number | null;
     founder_response?: string | null;
     content: string;
+    media_url?: string | null;
+    media_type?: 'image' | 'gif' | null;
     created_at: string;
     explorerUsername: string;
     explorerGrade: PioneerGrade;
@@ -113,6 +121,13 @@ export const SparkPage: React.FC = () => {
   const [submittingFeedback, setSubmittingFeedback] = useState(false);
   const [feedbackSuccess, setFeedbackSuccess] = useState(false);
   const [explorerGrade, setExplorerGrade] = useState<PioneerGrade>('SEED');
+  const [feedbackMediaUrl, setFeedbackMediaUrl] = useState<string | null>(null);
+  const [feedbackMediaType, setFeedbackMediaType] = useState<'image' | 'gif' | null>(null);
+  const [uploadingMedia, setUploadingMedia] = useState(false);
+  const [showMediaUrlInput, setShowMediaUrlInput] = useState(false);
+  const [mediaUrlDraft, setMediaUrlDraft] = useState('');
+  const [mediaError, setMediaError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Founder tag customization & reply state
   const [editableTags, setEditableTags] = useState<string[]>(FEEDBACK_TAGS);
@@ -191,10 +206,73 @@ export const SparkPage: React.FC = () => {
     fetchExplorerInfo();
   }, [user]);
 
+  const clearFeedbackMedia = () => {
+    setFeedbackMediaUrl(null);
+    setFeedbackMediaType(null);
+    setMediaError(null);
+    setMediaUrlDraft('');
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const handleMediaFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !user) return;
+    setMediaError(null);
+
+    const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+    if (!allowed.includes(file.type)) {
+      setMediaError('Please select a JPG, PNG, WebP, or GIF file.');
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+
+    if (file.size > 10 * 1024 * 1024) {
+      setMediaError('Image or GIF must be 10 MB or smaller.');
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+
+    setUploadingMedia(true);
+    try {
+      const ext = file.name.split('.').pop()?.toLowerCase() || (file.type === 'image/gif' ? 'gif' : 'png');
+      const path = `${user.id}/interactions/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+      const { error } = await supabase.storage.from('blog-media').upload(path, file, {
+        cacheControl: '31536000',
+        upsert: false,
+      });
+      if (error) throw new Error(error.message);
+
+      const { data } = supabase.storage.from('blog-media').getPublicUrl(path);
+      setFeedbackMediaUrl(data.publicUrl);
+      setFeedbackMediaType(file.type === 'image/gif' ? 'gif' : 'image');
+      setShowMediaUrlInput(false);
+    } catch (err: any) {
+      setMediaError(err?.message || 'Failed to upload image or GIF. Please try again.');
+    } finally {
+      setUploadingMedia(false);
+    }
+  };
+
+  const handleAttachMediaUrl = () => {
+    const trimmed = mediaUrlDraft.trim();
+    if (!trimmed) return;
+    if (!isValidHttpUrl(trimmed)) {
+      setMediaError('Please paste a valid http:// or https:// image or GIF link.');
+      return;
+    }
+    const normalized = trimmed.startsWith('www.') ? `https://${trimmed}` : trimmed;
+    setMediaError(null);
+    setFeedbackMediaUrl(normalized);
+    setFeedbackMediaType(/\.gif(\?|$)/i.test(normalized) ? 'gif' : 'image');
+    setShowMediaUrlInput(false);
+    setMediaUrlDraft('');
+  };
+
   const handleFeedbackSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!feedbackContent.trim() || feedbackContent.trim().length < 50) {
-      setErrorMsg('Feedback must be at least 50 characters to ensure thoughtful, actionable depth for the founder.');
+    const trimmedText = feedbackContent.trim();
+    if (!trimmedText && !feedbackMediaUrl) {
+      setErrorMsg('Please write feedback or attach an image or GIF.');
       return;
     }
 
@@ -202,7 +280,7 @@ export const SparkPage: React.FC = () => {
     setErrorMsg(null);
 
     const activeTag = (selectedTag || 'General').trim();
-    const formattedContent = `[${activeTag}] ${feedbackContent.trim()}`;
+    const formattedContent = trimmedText ? `[${activeTag}] ${trimmedText}` : '';
 
     try {
       await apiClient.post('/api/interactions', {
@@ -211,11 +289,15 @@ export const SparkPage: React.FC = () => {
         founderId: spark?.founder_id,
         founder_id: spark?.founder_id,
         content: formattedContent,
+        mediaUrl: feedbackMediaUrl,
+        mediaType: feedbackMediaType,
         rating: feedbackRating,
       });
 
       setFeedbackSuccess(true);
       setFeedbackContent('');
+      clearFeedbackMedia();
+      setShowMediaUrlInput(false);
       setCustomReviewerTag('');
       setShowCustomTagInput(false);
       await loadSpark();
@@ -297,7 +379,7 @@ export const SparkPage: React.FC = () => {
       const res = await apiClient.post<{ projectId: string }>(`/api/sparks/${spark.id}/spotlight`, {});
       if (res?.projectId) {
         await loadSpark();
-        navigate(`/project/${res.projectId}`);
+        navigate(`/project/${res.projectId}?fromSpark=true`);
       } else {
         throw new Error('Missing Spotlight workspace ID from server.');
       }
@@ -574,56 +656,7 @@ export const SparkPage: React.FC = () => {
               </div>
             )}
 
-            <div className="bg-white border border-[#85CED1]/70 rounded-sm p-6 shadow-sm">
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="text-lg font-extrabold text-slate-950 flex items-center gap-2">
-                  <Rocket className="w-5 h-5 text-[#0E7C86]" /> Sprint Acceleration Status
-                </h2>
-                {spark.activeSprint && (
-                  <span className="px-2.5 py-1 rounded-sm text-[10px] font-bold uppercase tracking-wider bg-emerald-50 border border-emerald-200 text-emerald-700">
-                    Active Sprint
-                  </span>
-                )}
-              </div>
-
-              {spark.activeSprint ? (
-                <div className="p-5 rounded-sm bg-slate-50 border border-slate-200">
-                  <div className="flex items-center justify-between text-xs mb-2">
-                    <span className="text-slate-700 font-semibold">Pioneer Guarantee Progress:</span>
-                    <span className="font-bold text-slate-950">
-                      {spark.activeSprint.pioneerCount} / {spark.activeSprint.targetPioneers} Interactions
-                    </span>
-                  </div>
-                  <div className="w-full bg-slate-200 rounded-full h-2.5 overflow-hidden">
-                    <div
-                      className="bg-[#85CED1] h-2.5 rounded-full transition-all duration-500"
-                      style={{
-                        width: `${Math.min(100, Math.round((spark.activeSprint.pioneerCount / spark.activeSprint.targetPioneers) * 100))}%`,
-                      }}
-                    />
-                  </div>
-                  <p className="text-[11px] text-slate-600 mt-2">
-                    Guaranteed 1 interaction per sprint day or 100% money-back window opens.
-                  </p>
-                </div>
-              ) : (
-                <div className="p-6 rounded-sm bg-[#85CED1]/15 border border-[#85CED1] text-center">
-                  <span className="text-xs font-bold uppercase tracking-widest text-[#0E7C86] block mb-1">
-                    Founder Upgrade
-                  </span>
-                  <h3 className="text-lg font-extrabold text-slate-950 mb-2">Accelerate with a 7-Day Sprint</h3>
-                  <p className="text-xs text-slate-700 max-w-lg mx-auto mb-5 leading-relaxed">
-                    Convert this Spark into a full Spotlight sprint at $1/day ($7 total). Put your hypothesis in front of verified Pro and Master Pioneers with guaranteed feedback or 100% refund.
-                  </p>
-                  <Link
-                    to={spark.spotlightId ? `/sprint/${spark.spotlightId}/checkout` : `/sprint/${spark.id}/checkout`}
-                    className="inline-flex items-center gap-2 px-6 py-3 rounded-sm bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 font-extrabold text-sm transition-all shadow-sm active:scale-95"
-                  >
-                    Launch a Sprint ($7) →
-                  </Link>
-                </div>
-              )}
-            </div>
+            <SparkInvitePanel sparkId={spark.id} />
 
             {/* Founder Customizable Review Focus Areas */}
             <div className="bg-white border border-[#85CED1]/70 rounded-sm p-6 shadow-sm space-y-4">
@@ -859,25 +892,128 @@ export const SparkPage: React.FC = () => {
                     <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
                       Your Domain Feedback / Question for Founder
                     </label>
-                    <textarea
-                      rows={4}
-                      value={feedbackContent}
-                      onChange={(e) => setFeedbackContent(e.target.value)}
-                      placeholder="Provide actionable, domain-specific insight on market dynamics, pricing risks, or competitor pitfalls (min 50 chars)..."
-                      className="w-full bg-slate-50 border border-slate-200 rounded-sm p-4 text-sm text-slate-950 placeholder-slate-400 focus:outline-none focus:border-[#0E7C86] transition-colors leading-relaxed"
-                    />
-                    <div className="flex items-center justify-between text-xs text-slate-500 mt-2">
-                      <span className={feedbackContent.trim().length >= 50 ? 'text-emerald-700 font-bold' : ''}>
-                        {feedbackContent.trim().length} / 2000 chars (min 50)
-                      </span>
-                      <span>Actionable depth compounds your Pioneer Points</span>
+                    <div className="rounded-sm border border-slate-200 bg-slate-50 focus-within:border-[#0E7C86] transition-colors overflow-hidden">
+                      <textarea
+                        rows={3}
+                        value={feedbackContent}
+                        onChange={(e) => setFeedbackContent(e.target.value)}
+                        placeholder="Share your thoughts, drop a helpful link, or attach an image/GIF..."
+                        className="w-full bg-transparent p-4 text-sm text-slate-950 placeholder-slate-400 focus:outline-none leading-relaxed resize-y"
+                      />
+
+                      {feedbackMediaUrl && (
+                        <div className="px-4 pb-3">
+                          <div className="relative inline-block rounded-lg overflow-hidden border border-slate-200 bg-white max-w-xs sm:max-w-sm">
+                            <img
+                              src={feedbackMediaUrl}
+                              alt="Attached feedback media"
+                              className="max-h-60 w-auto object-contain bg-slate-100 block"
+                            />
+                            {feedbackMediaType === 'gif' && (
+                              <span className="absolute bottom-2 left-2 px-1.5 py-0.5 rounded bg-black/70 text-white text-[10px] font-extrabold tracking-wider">
+                                GIF
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={clearFeedbackMedia}
+                              aria-label="Remove attachment"
+                              className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/70 hover:bg-black text-white flex items-center justify-center transition-colors"
+                            >
+                              <X className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {showMediaUrlInput && (
+                        <div className="px-4 pb-3 flex items-center gap-2">
+                          <input
+                            type="url"
+                            value={mediaUrlDraft}
+                            onChange={(e) => setMediaUrlDraft(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                handleAttachMediaUrl();
+                              }
+                            }}
+                            placeholder="Paste direct image or GIF URL (https://...)"
+                            className="flex-1 bg-white border border-slate-200 rounded-sm px-3 py-1.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#0E7C86]"
+                          />
+                          <button
+                            type="button"
+                            onClick={handleAttachMediaUrl}
+                            className="px-3 py-1.5 rounded-sm bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 text-xs font-extrabold"
+                          >
+                            Attach
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowMediaUrlInput(false);
+                              setMediaUrlDraft('');
+                              setMediaError(null);
+                            }}
+                            className="p-1.5 text-slate-400 hover:text-slate-700"
+                            aria-label="Cancel media URL"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+                      )}
+
+                      <div className="px-3 py-2 border-t border-slate-200 bg-white flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            ref={fileInputRef}
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp,image/gif"
+                            onChange={handleMediaFileSelect}
+                            className="hidden"
+                          />
+                          <button
+                            type="button"
+                            disabled={uploadingMedia}
+                            onClick={() => fileInputRef.current?.click()}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-sm text-xs font-bold text-slate-700 hover:bg-[#85CED1]/20 hover:text-[#0E7C86] disabled:opacity-50 transition-colors"
+                          >
+                            {uploadingMedia ? (
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                            ) : (
+                              <ImageIcon className="w-4 h-4" />
+                            )}
+                            {uploadingMedia ? 'Uploading...' : 'Photo / GIF'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowMediaUrlInput((prev) => !prev);
+                              setMediaError(null);
+                            }}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-sm text-xs font-bold text-slate-700 hover:bg-[#85CED1]/20 hover:text-[#0E7C86] transition-colors"
+                          >
+                            <Link2 className="w-4 h-4" />
+                            GIF / Image URL
+                          </button>
+                        </div>
+                        <span className="text-[11px] text-slate-500">
+                          {feedbackContent.trim().length} chars · Links auto-open in a new tab
+                        </span>
+                      </div>
                     </div>
+
+                    {mediaError && (
+                      <p role="alert" className="mt-2 text-xs text-red-600 font-semibold">
+                        {mediaError}
+                      </p>
+                    )}
                   </div>
 
                   <div className="flex justify-end pt-2">
                     <button
                       type="submit"
-                      disabled={submittingFeedback || feedbackContent.trim().length < 50}
+                      disabled={submittingFeedback || uploadingMedia || (!feedbackContent.trim() && !feedbackMediaUrl)}
                       className="inline-flex items-center gap-2 px-6 py-3 rounded-sm bg-[#85CED1] hover:bg-[#6EC0C4] disabled:opacity-50 text-slate-950 font-extrabold text-sm transition-all shadow-sm active:scale-95 cursor-pointer"
                     >
                       {submittingFeedback ? 'Delivering...' : 'Submit Signal to Founder'} <Send className="w-4 h-4" />
@@ -1009,12 +1145,38 @@ export const SparkPage: React.FC = () => {
                     </div>
                   )}
 
-                  <p className="text-sm text-slate-700 leading-relaxed">{it.content}</p>
+                  {it.content && (
+                    <RichFeedbackText
+                      text={it.content}
+                      className="text-sm text-slate-700 leading-relaxed"
+                    />
+                  )}
+
+                  {it.media_url && (
+                    <a
+                      href={it.media_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="relative inline-block mt-3 rounded-lg overflow-hidden border border-slate-200 bg-slate-100 hover:border-[#85CED1] transition-colors max-w-full sm:max-w-md"
+                    >
+                      <img
+                        src={it.media_url}
+                        alt={it.media_type === 'gif' ? 'GIF attachment' : 'Image attachment'}
+                        className="max-h-80 w-auto object-contain block"
+                        loading="lazy"
+                      />
+                      {it.media_type === 'gif' && (
+                        <span className="absolute bottom-2 left-2 px-1.5 py-0.5 rounded bg-black/70 text-white text-[10px] font-extrabold tracking-wider">
+                          GIF
+                        </span>
+                      )}
+                    </a>
+                  )}
 
                   {it.founder_response && (
                     <div className="mt-3 p-3.5 rounded-r-sm bg-white border-l-4 border-[#85CED1] text-xs text-slate-800">
                       <span className="font-bold text-[#0E7C86] block mb-0.5">Founder Reply:</span>
-                      {it.founder_response}
+                      <RichFeedbackText text={it.founder_response} className="text-xs text-slate-800" />
                     </div>
                   )}
 

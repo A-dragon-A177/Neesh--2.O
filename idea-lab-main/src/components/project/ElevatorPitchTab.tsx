@@ -14,8 +14,9 @@ interface ElevatorPitchTabProps {
   onUpdate: (id: string, input: UpdateProjectInput) => Promise<Project | null>;
 }
 
-const MAX_FILE_SIZE_MB = 50;
-const MAX_PITCH_DURATION_SECONDS = 30;
+const MAX_FILE_SIZE_MB = 150;
+const MAX_PITCH_DURATION_SECONDS = 300;
+const RECOMMENDED_PITCH_MAX_SECONDS = 60;
 
 const ElevatorPitchTab = ({ project, projectId, onUpdate }: ElevatorPitchTabProps) => {
   const { user } = useAuth();
@@ -61,7 +62,7 @@ const ElevatorPitchTab = ({ project, projectId, onUpdate }: ElevatorPitchTabProp
       const dur = Math.round(tempVideo.duration);
       if (Number.isFinite(dur) && dur > MAX_PITCH_DURATION_SECONDS) {
         toast.error(`Pitch videos must be ${MAX_PITCH_DURATION_SECONDS} seconds or less (your video is ${dur}s). Please trim it and try again.`);
-        try { URL.revokeObjectURL(localUrl); } catch {}
+        try { URL.revokeObjectURL(localUrl); } catch { }
         setPreviewUrl(project.elevator_pitch_url || null);
         setDuration(project.elevator_pitch_duration ?? null);
         setPendingFile(null);
@@ -201,7 +202,7 @@ const ElevatorPitchTab = ({ project, projectId, onUpdate }: ElevatorPitchTabProp
       : `${Math.floor(duration / 60)}m ${duration % 60}s`
     : null;
 
-  const durationWarning = duration != null && duration > MAX_PITCH_DURATION_SECONDS;
+  const durationWarning = duration != null && duration > RECOMMENDED_PITCH_MAX_SECONDS;
 
   return (
     <div className="max-w-3xl mx-auto space-y-6">
@@ -223,7 +224,7 @@ const ElevatorPitchTab = ({ project, projectId, onUpdate }: ElevatorPitchTabProp
         <Info className="w-5 h-5 text-cyan-400 flex-shrink-0 mt-0.5" />
         <div className="text-sm">
           <p className="font-medium text-cyan-300 mb-0.5 font-display">Tips for a great elevator pitch</p>
-          <p className="text-muted-foreground">Maximum length is <strong className="text-foreground">30 seconds</strong>. Maximum file size: <strong className="text-foreground">50MB</strong>. Once saved, publish your Spotlight from the workspace header to show it in reels.</p>
+          <p className="text-muted-foreground"><strong className="text-foreground">30–60 seconds recommended.</strong> Once saved, publish your Spotlight from the workspace header to show it in reels.</p>
         </div>
       </div>
 
@@ -247,12 +248,12 @@ const ElevatorPitchTab = ({ project, projectId, onUpdate }: ElevatorPitchTabProp
                 <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium backdrop-blur-sm border ${durationWarning ? "bg-amber-500/20 border-amber-500/40 text-amber-300" : "bg-emerald-500/20 border-emerald-500/40 text-emerald-300"}`}>
                   <Clock className="w-3 h-3" />
                   {durationLabel}
-                  {durationWarning && " (longer than suggested)"}
+                  {durationWarning && " (30–60s recommended)"}
                 </div>
               </div>
             )}
           </div>
-          
+
           {/* Action Buttons */}
           <div className="flex flex-col sm:flex-row justify-end gap-2.5 w-full sm:w-auto">
             {isDirty && (
@@ -336,15 +337,13 @@ const ElevatorPitchTab = ({ project, projectId, onUpdate }: ElevatorPitchTabProp
                     <span className="text-cyan-400 font-medium">Browse to upload</span>
                   </p>
                   <p className="hidden sm:block text-sm text-muted-foreground mt-1">
-                    Accepts MP4, WebM, MOV up to 50MB
+                    Accepts MP4, WebM, MOV
                   </p>
                 </div>
                 <div className="flex flex-wrap justify-center items-center gap-2 sm:gap-4 text-[11px] sm:text-xs text-muted-foreground">
                   <span className="flex items-center gap-1"><Play className="w-3 h-3 text-cyan-400" /> MP4, WebM, MOV</span>
                   <span className="hidden sm:inline">•</span>
-                  <span>Max 50MB</span>
-                  <span className="hidden sm:inline">•</span>
-                  <span className="hidden sm:inline">Up to 30 seconds</span>
+                  <span className="hidden sm:inline">30–60 seconds recommended</span>
                 </div>
               </>
             )}
@@ -388,18 +387,17 @@ const ElevatorPitchTab = ({ project, projectId, onUpdate }: ElevatorPitchTabProp
             {previewUrl && !isDirty
               ? "✅ Pitch is live and saved"
               : previewUrl && isDirty
-              ? "⚠️ Unsaved changes — click Save Pitch"
-              : "No pitch uploaded yet"}
+                ? "⚠️ Unsaved changes — click Save Pitch"
+                : "No pitch uploaded yet"}
           </p>
         </div>
 
         {/* Cross Promotional Engine Status */}
         {previewUrl ? (
-          <div className={`border rounded-xl p-4 transition-all duration-300 flex flex-col justify-between gap-3 ${
-            isPromoted
-              ? "bg-gradient-to-br from-emerald-500/10 via-cyan-500/10 to-blue-500/10 border-cyan-500/40 shadow-sm"
-              : "bg-muted/30 border-border/50"
-          }`}>
+          <div className={`border rounded-xl p-4 transition-all duration-300 flex flex-col justify-between gap-3 ${isPromoted
+            ? "bg-gradient-to-br from-emerald-500/10 via-cyan-500/10 to-blue-500/10 border-cyan-500/40 shadow-sm"
+            : "bg-muted/30 border-border/50"
+            }`}>
             <div>
               <div className="flex items-center justify-between mb-1.5">
                 <div className="flex items-center gap-2">

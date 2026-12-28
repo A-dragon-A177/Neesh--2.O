@@ -7,7 +7,6 @@ import {
 } from '../constants/sparkStates';
 import { NotificationService } from './NotificationService';
 import { InAppNotificationService } from './InAppNotificationService';
-import { ValidationEngine } from './ValidationEngine';
 import { mergeCustomFieldsWithAnswers } from '../controllers/BlogController';
 
 export interface CreateSpotlightResult {
@@ -260,14 +259,13 @@ export class SparkSpotlightService {
 
     const validationAnswersObj = {
       startupName: title,
-      problem: spark.problem_solving || spark.one_sentence_pitch,
-      solution: spark.one_sentence_pitch,
+      problem_story: spark.problem_solving || spark.one_sentence_pitch,
+      our_solution: spark.one_sentence_pitch,
       targetAudience: `${domainName} customers`,
       traction: spark.current_traction || '',
       biggestUnknown: spark.biggest_unknown || '',
     };
     const validationAnswersJson = JSON.stringify(validationAnswersObj);
-    const validationReport = ValidationEngine.generateReport(validationAnswersJson);
 
     const projectId = randomUUID();
     const nowIso = new Date().toISOString();
@@ -287,10 +285,9 @@ export class SparkSpotlightService {
           .filter(Boolean)
           .join('\n\n'),
         industry: domainName,
-        startup_stage: 'Validation',
+        startup_stage: 'IDEA',
         validation_answers: validationAnswersJson,
-        validation_report: validationReport,
-        onboarding_completed: true,
+        onboarding_completed: false,
         status: 'draft',
         slug,
         deleted: false,

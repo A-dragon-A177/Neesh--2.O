@@ -12,14 +12,16 @@ import {
   Loader2,
   Bot,
   Clapperboard,
-  Inbox,
   Compass,
   Share2,
+  Lock,
+  Zap,
 } from "lucide-react";
 import { toast } from "sonner";
+import apiClient from "@/lib/api";
 
-import AudienceInboxTab from "@/components/project/AudienceInboxTab";
-import AudienceInsights from "@/components/project/AudienceInsights";
+import AudienceHub from "@/components/project/AudienceHub";
+import type { ChatbotCreditsStatus } from "@/components/project/ChatbotCreditsGate";
 import ElevatorPitchTab from "@/components/project/ElevatorPitchTab";
 import { useNotifications } from "@/hooks/useNotifications";
 import ProjectOverview from "@/components/project/ProjectOverview";
@@ -37,7 +39,6 @@ import { useAuth } from "@/hooks/useAuth";
 import { useProfile } from "@/hooks/useProfile";
 import { uploadFileToStorage, migrateBase64ToStorage, isBase64 } from "@/lib/storage";
 import GuidedProductTour from "@/components/project/GuidedProductTour";
-import { useValidatedBuyers } from "@/hooks/useValidatedBuyers";
 
 const Project = () => {
   const { id } = useParams();
@@ -47,7 +48,8 @@ const Project = () => {
   const { profile } = useProfile();
   const { getProject, updateProject, deleteProject, publishProject, unpublishProject } = useProjects();
   const { getBlog, upsertBlog } = useBlogs();
-  const { data: buyersData } = useValidatedBuyers(id);
+  const [chatbotCredits, setChatbotCredits] = useState<ChatbotCreditsStatus | null>(null);
+  const [chatbotCreditsLoading, setChatbotCreditsLoading] = useState(false);
 
   const [project, setProject] = useState<ProjectType | null>(null);
   const [projectLoading, setProjectLoading] = useState(true);
@@ -71,9 +73,10 @@ const Project = () => {
     }
   };
 
-  const [activeTab, setActiveTab] = useState<"overview" | "blog" | "knowledge" | "inbox" | "elevator-pitch" | "chatbot" | "audience">(() => {
+  const [activeTab, setActiveTab] = useState<"overview" | "blog" | "knowledge" | "elevator-pitch" | "chatbot" | "audience">(() => {
     const tab = searchParams.get('tab');
-    if (tab && ['overview', 'blog', 'knowledge', 'inbox', 'elevator-pitch', 'chatbot', 'audience'].includes(tab)) {
+    if (tab === 'inbox' || tab === 'audience') return 'audience';
+    if (tab && ['overview', 'blog', 'knowledge', 'elevator-pitch', 'chatbot', 'audience'].includes(tab)) {
       return tab as any;
     }
     return 'overview';
@@ -81,12 +84,16 @@ const Project = () => {
 
   useEffect(() => {
     const tab = searchParams.get('tab');
-    if (tab && ['overview', 'blog', 'knowledge', 'inbox', 'elevator-pitch', 'chatbot', 'audience'].includes(tab)) {
+    if (tab === 'inbox') {
+      setActiveTab('audience');
+      return;
+    }
+    if (tab && ['overview', 'blog', 'knowledge', 'elevator-pitch', 'chatbot', 'audience'].includes(tab)) {
       setActiveTab(tab as any);
     }
   }, [searchParams]);
 
-  const handleTabChange = (tab: "overview" | "blog" | "knowledge" | "inbox" | "elevator-pitch" | "chatbot" | "audience") => {
+  const handleTabChange = (tab: "overview" | "blog" | "knowledge" | "elevator-pitch" | "chatbot" | "audience") => {
     setActiveTab(tab);
     const newParams = new URLSearchParams(searchParams);
     if (tab === "overview") {
@@ -96,7 +103,17 @@ const Project = () => {
     }
     navigate({ search: newParams.toString() ? `?${newParams.toString()}` : "" }, { replace: true });
   };
-  
+
+  useEffect(() => {
+    if (!id || activeTab !== 'chatbot') return;
+    setChatbotCreditsLoading(true);
+    apiClient
+      .get<ChatbotCreditsStatus>(`/api/projects/${id}/chatbot-credits`)
+      .then((res) => setChatbotCredits(res))
+      .catch(() => setChatbotCredits(null))
+      .finally(() => setChatbotCreditsLoading(false));
+  }, [id, activeTab]);
+
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const { coverImage, uploading, uploadCoverImage, removeCoverImage } = useCoverImage(id);
@@ -136,9 +153,9 @@ const Project = () => {
     }
   };
 
-  // Auto-open wizard if shareable resume link was used (?resume=true)
+  // Auto-open wizard if shareable resume link or Spark conversion redirected here
   useEffect(() => {
-    if (searchParams.get('resume') === 'true') {
+    if (searchParams.get('resume') === 'true' || searchParams.get('fromSpark') === 'true') {
       setIsWizardOpen(true);
     }
   }, [searchParams]);
@@ -494,11 +511,10 @@ const Project = () => {
 
           <div className="flex items-center gap-1.5 flex-shrink-0">
             <span
-              className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider border ${
-                isPublished
-                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                  : "bg-amber-50 text-amber-800 border-amber-200"
-              }`}
+              className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider border ${isPublished
+                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                : "bg-amber-50 text-amber-800 border-amber-200"
+                }`}
             >
               {isPublished ? "Published" : "Draft"}
             </span>
@@ -557,11 +573,10 @@ const Project = () => {
           <div className="flex items-center gap-3">
             <span
               id="spotlight-publish-status"
-              className={`px-3 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider border ${
-                isPublished
-                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                  : "bg-amber-50 text-amber-800 border-amber-200"
-              }`}
+              className={`px-3 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider border ${isPublished
+                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                : "bg-amber-50 text-amber-800 border-amber-200"
+                }`}
             >
               {isPublished ? "Published" : "Draft"}
             </span>
@@ -571,11 +586,10 @@ const Project = () => {
               variant={isPublished ? "outline" : "default"}
               disabled={isTogglingPublish}
               onClick={handleTogglePublish}
-              className={`rounded-xl font-bold ${
-                isPublished
-                  ? "border-slate-300 text-slate-800 hover:bg-slate-100"
-                  : "bg-[#0E7C86] hover:bg-[#0B666E] text-white"
-              }`}
+              className={`rounded-xl font-bold ${isPublished
+                ? "border-slate-300 text-slate-800 hover:bg-slate-100"
+                : "bg-[#0E7C86] hover:bg-[#0B666E] text-white"
+                }`}
             >
               {isTogglingPublish ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />
@@ -684,8 +698,6 @@ const Project = () => {
                   createdAt: project.created_at,
                 }}
                 validationAnswers={project.validation_answers || null}
-                validationReport={project.validation_report || null}
-                onResumeOnboarding={() => setIsWizardOpen(true)}
                 questionsData={clusters.slice(0, 5).map((q) => ({
                   question: q.canonicalQuestion,
                   count: q.totalAskCount,
@@ -698,17 +710,22 @@ const Project = () => {
                   if (updated) setProject(updated);
                   return updated;
                 }}
+                onOpenAudienceTab={() => handleTabChange("audience")}
               />
               {isWizardOpen && (
                 <CreateProjectWizard
                   project={project}
+                  fromSpark={searchParams.get('fromSpark') === 'true'}
                   onClose={() => setIsWizardOpen(false)}
                   createProject={async () => null}
                   updateProject={updateProject}
                   upsertBlog={upsertBlog}
-                  onProjectCreated={(updatedProject) => {
+                  onProjectCreated={(updatedProject, opts) => {
                     setProject(updatedProject);
                     setIsWizardOpen(false);
+                    if (opts?.openEditor) {
+                      handleTabChange("blog");
+                    }
                   }}
                   canCreateProject={true}
                 />
@@ -790,11 +807,10 @@ const Project = () => {
             />
           )}
 
-          {activeTab === "inbox" && project && (
-            <AudienceInboxTab
-              projectId={id!}
-              earlyAccessPrice={project.early_access_price}
-            />
+          {activeTab === "audience" && project && (
+            <div className="max-w-6xl mx-auto">
+              <AudienceHub projectId={id!} />
+            </div>
           )}
 
           {activeTab === "elevator-pitch" && project && (
@@ -827,27 +843,72 @@ const Project = () => {
 
           {activeTab === "chatbot" && (
             <div className="max-w-4xl mx-auto">
-              <div className="bg-card rounded-2xl border border-border/30 p-8 shadow-card text-center">
-                <div className="w-32 h-32 flex items-center justify-center mx-auto mb-6">
-                  <img src={defaultChatbotAvatar} alt="Chatbot" className="w-full h-full object-contain drop-shadow-md" />
+              {chatbotCreditsLoading ? (
+                <div className="bg-card rounded-2xl border border-border/30 p-10 shadow-card flex items-center justify-center gap-2 text-sm text-muted-foreground">
+                  <Loader2 className="w-5 h-5 animate-spin text-[#0E7C86]" />
+                  Checking Chatbot Credits...
                 </div>
-                <h2 className="font-display font-semibold text-2xl mb-3">Test Your Chatbot</h2>
-                <p className="text-muted-foreground mb-6 max-w-md mx-auto">
-                  Open the full chatbot testing interface to test responses, manage FAQs, and customize settings.
-                </p>
-                <Link to="/spotlight-info">
-                  <Button size="lg" className="rounded-xl gap-2">
-                    <ExternalLink className="w-5 h-5" />
-                    Spotlight Preview
-                  </Button>
-                </Link>
-              </div>
-            </div>
-          )}
-
-          {activeTab === "audience" && (
-            <div className="max-w-6xl mx-auto">
-              <AudienceInsights projectId={id || "1"} />
+              ) : !chatbotCredits?.unlocked ? (
+                <div className="bg-gradient-to-br from-white via-[#F6FBFC] to-[#85CED1]/15 rounded-2xl border-2 border-[#0E7C86] p-8 shadow-card text-center space-y-4">
+                  <div className="w-16 h-16 rounded-2xl bg-[#85CED1]/25 border border-[#85CED1] flex items-center justify-center mx-auto text-[#0E7C86]">
+                    <Lock className="w-8 h-8" />
+                  </div>
+                  <div>
+                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-sm bg-amber-100 text-amber-800 text-[10px] font-extrabold uppercase tracking-wider mb-2">
+                      Subscription Locked
+                    </span>
+                    <h2 className="font-display font-bold text-2xl text-slate-950">
+                      RAG Chatbot Requires Credits
+                    </h2>
+                    <p className="text-sm text-slate-600 mt-2 max-w-md mx-auto leading-relaxed">
+                      Because your AI chatbot runs real RAG embeddings and LLM inference, you need <strong>Chatbot Credits</strong> to unlock it. <strong>1 credit = 1 Explorer Q&amp;A</strong>.
+                    </p>
+                  </div>
+                  <div className="inline-flex items-center gap-2 px-4 py-2 rounded-sm bg-white border border-slate-200 text-xs font-bold text-slate-700">
+                    Credits Remaining: <span className="text-slate-950 font-black">0</span>
+                  </div>
+                  <div>
+                    <Button
+                      size="lg"
+                      onClick={() => handleTabChange("knowledge")}
+                      className="rounded-xl gap-2 bg-[#0E7C86] hover:bg-[#0B666E] text-white font-bold"
+                    >
+                      <Zap className="w-4 h-4" />
+                      Unlock Chatbot (Go to Train Your Bot)
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="bg-card rounded-2xl border border-border/30 p-8 shadow-card text-center space-y-5">
+                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold">
+                    <Zap className="w-3.5 h-3.5" />
+                    {chatbotCredits.creditsRemaining.toLocaleString()} Credits Remaining (~{chatbotCredits.questionsRemaining.toLocaleString()} Q&amp;As)
+                  </div>
+                  <div className="w-32 h-32 flex items-center justify-center mx-auto">
+                    <img src={defaultChatbotAvatar} alt="Chatbot" className="w-full h-full object-contain drop-shadow-md" />
+                  </div>
+                  <h2 className="font-display font-semibold text-2xl">Test Your Chatbot</h2>
+                  <p className="text-muted-foreground max-w-md mx-auto">
+                    Open your live Spotlight page to test responses powered by your uploaded knowledge base.
+                  </p>
+                  <div className="flex flex-wrap items-center justify-center gap-3">
+                    <Link to={`/p/${publicSlug}-${project?.id || id}`}>
+                      <Button size="lg" className="rounded-xl gap-2">
+                        <ExternalLink className="w-5 h-5" />
+                        Open Spotlight Chatbot
+                      </Button>
+                    </Link>
+                    <Button
+                      variant="outline"
+                      size="lg"
+                      onClick={() => handleTabChange("knowledge")}
+                      className="rounded-xl"
+                    >
+                      Manage Credits &amp; KB
+                    </Button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </main>

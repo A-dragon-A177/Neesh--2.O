@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import apiClient from "@/lib/api";
 import { ReportButton } from "@/components/safety/ReportButton";
-import { isPaidHuddlesEnabled } from "@/lib/featureFlags";
+import { GRADE_LADDER_CONFIG } from "@/constants/gradeLadder";
 
 const GRADE_COLORS: Record<string, string> = {
   SCOUT: "bg-gray-100 text-gray-700",
@@ -130,9 +130,12 @@ const ExplorerProfilePage = () => {
             </span>
           </div>
 
-          {profile.bio && (
-            <p className="text-sm text-muted-foreground leading-relaxed">{profile.bio}</p>
-          )}
+          <div className="rounded-lg border p-4 bg-muted/20 space-y-1.5">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">About</h2>
+            <p className="text-sm text-foreground leading-relaxed">
+              {profile.bio && profile.bio.trim() ? profile.bio : "No bio added yet."}
+            </p>
+          </div>
 
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
             <div className="rounded-lg border p-4 text-center">
@@ -158,16 +161,14 @@ const ExplorerProfilePage = () => {
                 <p className="text-2xl font-bold">{Number(profile.avg_rating).toFixed(2)}</p>
               </div>
             )}
-            {isPaidHuddlesEnabled() && (
-              <div className="rounded-lg border p-4 text-center col-span-2 sm:col-span-1">
-                <div className="flex items-center justify-center gap-1 text-muted-foreground mb-1">
-                  <span className="text-xs">Fee Range</span>
-                </div>
-                <p className="text-sm font-semibold text-emerald-600">
-                  {formatFeeRange(profile.fee_min_paise, profile.fee_max_paise)}
-                </p>
+            <div className="rounded-lg border p-4 text-center col-span-2 sm:col-span-1">
+              <div className="flex items-center justify-center gap-1 text-muted-foreground mb-1">
+                <span className="text-xs">Max Huddle Price</span>
               </div>
-            )}
+              <p className="text-sm font-semibold text-emerald-600">
+                {GRADE_LADDER_CONFIG[profile.pioneer_grade as keyof typeof GRADE_LADDER_CONFIG]?.priceLabel || formatFeeRange(profile.fee_min_paise, profile.fee_max_paise)}
+              </p>
+            </div>
           </div>
         </div>
       </div>

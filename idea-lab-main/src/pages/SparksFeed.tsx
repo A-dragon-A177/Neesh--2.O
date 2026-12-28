@@ -497,7 +497,7 @@ export const SparksFeed: React.FC = () => {
               How a Spark Converts to a Spotlight
             </h2>
             <p className="text-sm text-slate-600 mt-2 font-medium">
-              Neesh protects founders and pioneers through a two-stage validation loop. Here is the exact logic:
+              Neesh turns early ideas into validated Spotlights in three clear steps:
             </p>
           </div>
 
@@ -507,13 +507,13 @@ export const SparksFeed: React.FC = () => {
                 <div className="w-10 h-10 rounded-sm bg-[#85CED1]/25 border border-[#85CED1] flex items-center justify-center text-[#0E7C86] font-extrabold mb-4">
                   1
                 </div>
-                <h3 className="text-base font-bold text-slate-950 mb-2">Stage 1: The Spark</h3>
+                <h3 className="text-base font-bold text-slate-950 mb-2">Stage 1: The Spark (48h Open Window)</h3>
                 <p className="text-xs text-slate-600 leading-relaxed">
-                  Founders post a concise 3-sentence hypothesis (50–300 characters) into their domain pool for free. No credit card required.
+                  Founders post their startup idea (at least 50 characters, no upper limit) into their domain pool for free. It stays open for <strong>48 hours (2 days)</strong> for organic Explorer feedback — personal invites stay locked during this window.
                 </p>
               </div>
               <div className="mt-4 pt-3 border-t border-slate-100 text-[11px] text-emerald-700 font-bold">
-                ✓ Free entry tier
+                ✓ Free 48-hour open window
               </div>
             </div>
 
@@ -522,13 +522,13 @@ export const SparksFeed: React.FC = () => {
                 <div className="w-10 h-10 rounded-sm bg-[#85CED1]/25 border border-[#85CED1] flex items-center justify-center text-[#0E7C86] font-extrabold mb-4">
                   2
                 </div>
-                <h3 className="text-base font-bold text-slate-950 mb-2">Stage 2: Pioneer Feedback</h3>
+                <h3 className="text-base font-bold text-slate-950 mb-2">Stage 2: Feedback & Invite Passes</h3>
                 <p className="text-xs text-slate-600 leading-relaxed">
-                  Verified Pioneers (Scout, Seed, Rising, Pro, Master, Elite) engage with the concept, providing high-signal feedback and stress-testing assumptions.
+                  Explorers share feedback of any length with <strong>clickable links, images, and GIFs</strong>. If the Spark has fewer than 5 responses after 48 hours, <strong>Invite Passes</strong> unlock (<strong>$1 = 24 hrs & 10 invites</strong>, <strong>$2 = 48 hrs & 20 invites</strong>, scaling per dollar).
                 </p>
               </div>
               <div className="mt-4 pt-3 border-t border-slate-100 text-[11px] text-[#0E7C86] font-bold">
-                ✓ Earns organic signals
+                ✓ Organic feedback + optional Invite Pass
               </div>
             </div>
 
@@ -539,11 +539,11 @@ export const SparksFeed: React.FC = () => {
                 </div>
                 <h3 className="text-base font-bold text-slate-950 mb-2">Stage 3: Spotlight Conversion</h3>
                 <p className="text-xs text-slate-600 leading-relaxed">
-                  Once a Spark hits <strong>5 verified interactions</strong> (or when the founder purchases a 7-day Sprint for $7), it converts to an active <strong>Spotlight</strong> with full video pitches, deck showcases, and guarantee tracking.
+                  Once <strong>5 different Explorers</strong> respond, the founder can convert the Spark into a <strong>Spotlight</strong> with a public startup page, knowledge base, AI chatbot, and an <strong>elevator pitch reel</strong> (30–60s recommended).
                 </p>
               </div>
               <div className="mt-4 pt-3 border-t border-slate-100 text-[11px] text-amber-700 font-bold">
-                ✓ Intensive validation + Guarantee
+                ✓ Unlocks Spotlight, Chatbot & Reels
               </div>
             </div>
           </div>

@@ -28,6 +28,8 @@ export interface SubmitInteractionInput {
   spotlightId?: string;
   sparkId?: string;
   content: string;
+  mediaUrl?: string | null;
+  mediaType?: 'image' | 'gif' | null;
   interactionType?: 'ORGANIC' | 'DIRECT_REQUEST' | 'TEST';
   requestedFeePaise?: bigint;
 }
@@ -43,6 +45,8 @@ export class InteractionService {
       spotlightId,
       sparkId,
       content,
+      mediaUrl,
+      mediaType,
       interactionType = 'ORGANIC',
     } = input;
 
@@ -56,12 +60,32 @@ export class InteractionService {
       throw new Error('Either spotlightId or sparkId is required');
     }
 
-    // 1. Content length validation (100 to 2000 chars)
+    // 1. Content & media validation (no min/max char limit; require text or media)
     const trimmedContent = (content || '').trim();
-    if (trimmedContent.length < 50 || trimmedContent.length > 2000) {
-      throw new Error(
-        `Interaction content must be between 50 and 2000 characters (current length: ${trimmedContent.length})`
-      );
+    let safeMediaUrl: string | null = null;
+    let safeMediaType: 'image' | 'gif' | null = null;
+
+    if (mediaUrl && String(mediaUrl).trim()) {
+      const candidate = String(mediaUrl).trim();
+      let parsed: URL;
+      try {
+        parsed = new URL(candidate);
+      } catch {
+        throw new Error('Invalid media URL.');
+      }
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+        throw new Error('Media URL must use http or https.');
+      }
+      safeMediaUrl = parsed.toString();
+      if (mediaType === 'gif' || mediaType === 'image') {
+        safeMediaType = mediaType;
+      } else {
+        safeMediaType = /\.gif(\?|$)/i.test(safeMediaUrl) ? 'gif' : 'image';
+      }
+    }
+
+    if (!trimmedContent && !safeMediaUrl) {
+      throw new Error('Please write feedback or attach an image or GIF.');
     }
 
     // 2. Fetch explorer profile & prevent self-interaction
@@ -148,6 +172,8 @@ export class InteractionService {
         founder_id: founderId,
         explorer_id: explorerId,
         content: trimmedContent,
+        media_url: safeMediaUrl,
+        media_type: safeMediaType,
         interaction_type: interactionType,
         state: 'PENDING',
       })

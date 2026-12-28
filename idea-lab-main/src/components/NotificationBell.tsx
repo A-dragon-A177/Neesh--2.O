@@ -94,7 +94,13 @@ export const NotificationBell: React.FC = () => {
       </button>
 
       {open && (
-        <div className="fixed sm:absolute right-3 sm:right-0 left-3 sm:left-auto top-16 sm:top-11 sm:w-80 bg-white border border-slate-200 rounded-sm shadow-xl z-[70] overflow-hidden">
+        <>
+          <div
+            className="fixed inset-0 z-[80]"
+            onClick={() => setOpen(false)}
+            aria-hidden="true"
+          />
+          <div className="fixed sm:absolute right-3 sm:right-0 left-3 sm:left-auto top-16 sm:top-11 sm:w-80 bg-white border border-slate-200 rounded-sm shadow-2xl z-[90] overflow-hidden">
           <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2 bg-slate-50">
             <span className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
               Notifications
@@ -156,6 +162,7 @@ export const NotificationBell: React.FC = () => {
             )}
           </div>
         </div>
+        </>
       )}
     </div>
   );

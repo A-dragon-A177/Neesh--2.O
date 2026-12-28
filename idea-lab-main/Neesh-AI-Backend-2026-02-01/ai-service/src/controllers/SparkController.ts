@@ -70,11 +70,6 @@ export class SparkController {
         return;
       }
 
-      if (sparkContent.length > 300) {
-        res.status(400).json({ error: 'Spark content must not exceed 300 characters.' });
-        return;
-      }
-
       // 2. Validate Domain existence & resolve aliases
       let targetDomainId = domain_id;
       const canonical = findCanonicalDomain(domain || targetDomainId || '');
@@ -419,11 +414,11 @@ export class SparkController {
         .select(
           huddlesFlag
             ? `
-          id, explorer_id, interaction_type, state, founder_rating, founder_response, content, created_at,
+          id, explorer_id, interaction_type, state, founder_rating, founder_response, content, media_url, media_type, created_at,
           explorer_profiles (username, display_name, pioneer_grade, role_title, role_company, role_status, assists_count, huddles_count, paid_huddles_enabled, free_huddles_enabled, fixed_price_only)
         `
             : `
-          id, explorer_id, state, founder_rating, founder_response, content, created_at,
+          id, explorer_id, state, founder_rating, founder_response, content, media_url, media_type, created_at,
           explorer_profiles (username, pioneer_grade)
         `
         )
@@ -456,6 +451,8 @@ export class SparkController {
           founder_rating: canSeeRatings ? it.founder_rating : null,
           founder_response: it.founder_response || null,
           content: it.content,
+          media_url: it.media_url || null,
+          media_type: it.media_type || null,
           created_at: it.created_at,
           explorerUsername: ep?.username || 'Verified Pioneer',
           explorerGrade: ep?.pioneer_grade || 'SEED',

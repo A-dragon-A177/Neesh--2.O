@@ -77,8 +77,8 @@ export const FounderOnboarding: React.FC = () => {
   };
 
   const sentenceCount = countSentences(sparkBody);
-  const isContentLengthValid = sparkBody.trim().length >= 50 && sparkBody.trim().length <= 300;
-  const isSentenceCountValid = sentenceCount >= 2 && sentenceCount <= 4;
+  const isContentLengthValid = sparkBody.trim().length >= 50;
+  const isSentenceCountValid = sentenceCount <= 4;
 
   const handlePostSpark = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -97,16 +97,6 @@ export const FounderOnboarding: React.FC = () => {
 
     if (sparkBody.trim().length < 50) {
       setErrorMsg(`Spark content must be at least 50 characters (currently ${sparkBody.trim().length} characters). Add a bit more detail about your customer problem and proposed solution.`);
-      return;
-    }
-
-    if (sparkBody.trim().length > 300) {
-      setErrorMsg(`Spark content must not exceed 300 characters (currently ${sparkBody.trim().length} characters). Please shorten it slightly.`);
-      return;
-    }
-
-    if (sentenceCount < 2) {
-      setErrorMsg('Please provide your idea in at least 2 complete sentences (ending in a period ., question mark ?, or exclamation point !).');
       return;
     }
 
@@ -409,11 +399,10 @@ export const FounderOnboarding: React.FC = () => {
                   <label className="block text-xs font-bold uppercase tracking-wider text-slate-700">
                     Startup Title / Project Name
                   </label>
-                  <span className="text-xs text-slate-500">({sparkTitle.length}/80)</span>
+                  <span className="text-xs text-slate-500">({sparkTitle.length} chars)</span>
                 </div>
                 <input
                   type="text"
-                  maxLength={80}
                   value={sparkTitle}
                   onChange={(e) => setSparkTitle(e.target.value)}
                   placeholder="e.g., NexaFlow — Real-time Churn Automation"
@@ -430,12 +419,12 @@ export const FounderOnboarding: React.FC = () => {
                     <span className={`text-xs px-2 py-0.5 rounded-sm font-semibold ${
                       isContentLengthValid ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-600'
                     }`}>
-                      {sparkBody.trim().length} / 300 chars (min 50)
+                      {sparkBody.trim().length} chars (min 50)
                     </span>
                     <span className={`text-xs px-2 py-0.5 rounded-sm font-semibold ${
                       isSentenceCountValid ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-600'
                     }`}>
-                      {sentenceCount} sentences (2–4)
+                      {sentenceCount} sentences (max 4)
                     </span>
                   </div>
                 </div>
@@ -454,11 +443,11 @@ export const FounderOnboarding: React.FC = () => {
                   </div>
                   <div className={`flex items-center gap-1.5 ${isContentLengthValid ? 'text-emerald-700 font-semibold' : 'text-slate-500'}`}>
                     <CheckCircle2 className={`w-3.5 h-3.5 ${isContentLengthValid ? 'text-emerald-600' : 'text-slate-400'}`} />
-                    <span>50–300 characters</span>
+                    <span>At least 50 characters</span>
                   </div>
                   <div className={`flex items-center gap-1.5 ${isSentenceCountValid ? 'text-emerald-700 font-semibold' : 'text-slate-500'}`}>
                     <CheckCircle2 className={`w-3.5 h-3.5 ${isSentenceCountValid ? 'text-emerald-600' : 'text-slate-400'}`} />
-                    <span>2–4 complete sentences (. ? !)</span>
+                    <span>Up to 4 sentences</span>
                   </div>
                 </div>
               </div>
@@ -541,6 +530,26 @@ export const FounderOnboarding: React.FC = () => {
                 )}
               </div>
 
+              {errorMsg && (
+                <div
+                  role="alert"
+                  className="p-3.5 rounded-sm bg-red-50 border border-red-200 text-red-700 text-xs sm:text-sm flex items-center justify-between gap-3 flex-wrap"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <AlertCircle className="w-4 h-4 text-red-500 flex-shrink-0" />
+                    <span>{errorMsg}</span>
+                  </div>
+                  {!user && (
+                    <Link
+                      to="/login?returnTo=/onboarding/founder"
+                      className="px-3 py-1.5 rounded-sm bg-red-600 hover:bg-red-700 text-white text-xs font-bold shrink-0"
+                    >
+                      Sign in to Continue →
+                    </Link>
+                  )}
+                </div>
+              )}
+
               <div className="flex items-center justify-between pt-4 border-t border-slate-200">
                 <button
                   type="button"
@@ -587,17 +596,20 @@ export const FounderOnboarding: React.FC = () => {
             <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-4 border-t border-slate-200">
               <Link
                 to={createdSparkId ? `/spark/${createdSparkId}` : `/dashboard/founder`}
-                className="w-full sm:w-auto px-6 py-3 rounded-sm border border-[#85CED1] bg-white hover:bg-[#85CED1]/15 text-slate-900 font-bold text-sm transition-all"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-sm bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 font-extrabold text-sm transition-all"
               >
-                View Your Spark
+                View Your Spark <ArrowRight className="w-4 h-4" />
               </Link>
               <Link
-                to={createdSparkId ? `/sprint/${createdSparkId}/checkout` : `/pricing`}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-sm bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 font-extrabold text-sm transition-all animate-pulse-glow"
+                to="/dashboard/founder"
+                className="w-full sm:w-auto px-6 py-3 rounded-sm border border-[#85CED1] bg-white hover:bg-[#85CED1]/15 text-slate-900 font-bold text-sm transition-all"
               >
-                Upgrade to 7-Day Sprint ($7) <Rocket className="w-4 h-4" />
+                Go to Dashboard
               </Link>
             </div>
+            <p className="text-[11px] text-slate-500 mt-4">
+              Your Spark is open for 48 hours (2 days) for free Explorer feedback. If it does not reach 5 Explorer interactions by then, Invite Passes ($1 = 24 hrs & 10 invites) unlock on your Spark page.
+            </p>
           </div>
         )}
       </main>

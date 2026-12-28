@@ -1,5 +1,6 @@
 import Navbar from "../components/Navbar";
 import HeroSection from "../components/sections/HeroSection";
+import LandingWorkspace from "../components/workspace/LandingWorkspace";
 import HowItWorksV19Section from "../components/sections/HowItWorksV19Section";
 import PioneerGradeSection from "../components/sections/PioneerGradeSection";
 import SprintPricingSection from "../components/sections/SprintPricingSection";
@@ -13,6 +14,7 @@ function Index() {
       <Navbar />
       <main>
         <HeroSection />
+        <LandingWorkspace />
         <HowItWorksV19Section />
         <PioneerGradeSection />
         <SprintPricingSection />

@@ -57,7 +57,7 @@ export const ExplorerFAQ: React.FC = () => {
                     <th className="py-2.5 px-3 font-bold">Trusted Founders</th>
                     <th className="py-2.5 px-3 font-bold">Huddles / Paid</th>
                     <th className="py-2.5 px-3 font-bold">Rating / Days / Streak</th>
-                    {isPaidHuddlesEnabled() && <th className="py-2.5 px-3 font-bold">Max Huddle Price</th>}
+                    <th className="py-2.5 px-3 font-bold">Max Huddle Price</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 text-slate-700">
@@ -67,9 +67,7 @@ export const ExplorerFAQ: React.FC = () => {
                       <td className="py-2.5 px-3">{row.founders}</td>
                       <td className="py-2.5 px-3">{row.huddles} / {row.paidHuddles}</td>
                       <td className="py-2.5 px-3">{row.minRating !== null ? `${row.minRating.toFixed(2)}+` : '—'} / {row.days}d / {row.streak}d</td>
-                      {isPaidHuddlesEnabled() && (
-                        <td className="py-2.5 px-3 text-[#0E7C86] font-bold">{row.priceLabel}</td>
-                      )}
+                      <td className="py-2.5 px-3 text-[#0E7C86] font-bold">{row.priceLabel}</td>
                     </tr>
                   ))}
                 </tbody>

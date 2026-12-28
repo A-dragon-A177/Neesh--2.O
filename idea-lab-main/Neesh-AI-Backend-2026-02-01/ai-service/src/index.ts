@@ -193,6 +193,7 @@ import { InteractionBlogController } from './controllers/InteractionBlogControll
 import { DomainSsrController } from './controllers/DomainSsrController';
 import { SparkController } from './controllers/SparkController';
 import { SparkCommentController } from './controllers/SparkCommentController';
+import { SparkInvitePassController } from './controllers/SparkInvitePassController';
 import { ConnectionsController } from './controllers/ConnectionsController';
 import { AccessChatController } from './controllers/AccessChatController';
 import { HuddleService } from './services/HuddleService';
@@ -252,6 +253,79 @@ app.get('/api/explorer/preview-feed', publicRateLimiter, (req, res) => ExplorerC
 app.get('/api/explorer/profile/:username', publicRateLimiter, (req, res) => ExplorerController.getPublicProfile(req, res));
 // Public paginated profile list for sitemap generation — no auth, rate-limited
 app.get('/api/public/explorer-profiles', publicRateLimiter, (req, res) => ExplorerController.listPublicProfiles(req, res));
+
+app.get('/api/public/explorers', publicRateLimiter, async (req, res) => {
+  try {
+    const limit = Math.min(Math.max(parseInt(req.query.limit as string, 10) || 50, 1), 100);
+    const offset = Math.max(parseInt(req.query.offset as string, 10) || 0, 0);
+    const domainSlug = typeof req.query.domain === 'string' ? req.query.domain.trim().toLowerCase() : '';
+    const grade = typeof req.query.grade === 'string' ? req.query.grade.trim().toUpperCase() : '';
+
+    let query = supabase
+      .from('explorer_profiles')
+      .select(`
+        id, user_id, username, display_name, pioneer_grade, pioneer_points,
+        verified_interaction_count, avg_founder_rating, bio,
+        linkedin_domain_tenure_years, fee_min_paise, fee_max_paise,
+        is_founding_explorer, role_title, role_company, role_status,
+        assists_count, huddles_count, paid_huddles_enabled, free_huddles_enabled, fixed_price_only,
+        domains (name, slug)
+      `)
+      .eq('is_banned', false)
+      .not('pioneer_grade', 'in', '("SUSPENDED","DELETED")')
+      .order('pioneer_points', { ascending: false });
+
+    if (grade && ['NEW', 'SCOUT', 'SEED', 'RISING', 'PRO'].includes(grade)) {
+      query = query.eq('pioneer_grade', grade);
+    }
+
+    if (domainSlug) {
+      const { data: dom } = await supabase
+        .from('domains')
+        .select('id')
+        .eq('slug', domainSlug)
+        .maybeSingle();
+      if (dom?.id) {
+        query = query.eq('domain_id', dom.id);
+      }
+    }
+
+    const { data: rows, error } = await query.range(offset, offset + limit - 1);
+    if (error) {
+      return res.status(500).json({ error: error.message || 'Failed to load Explorers' });
+    }
+
+    const profiles = (rows || []).map((ep: any) => ({
+      id: ep.id,
+      user_id: ep.user_id,
+      username: ep.username,
+      display_name: ep.display_name || ep.username || 'Explorer',
+      pioneer_grade: ep.pioneer_grade || 'NEW',
+      pioneer_points: Number(ep.pioneer_points || 0),
+      interaction_count: Number(ep.verified_interaction_count || 0),
+      avg_rating: ep.avg_founder_rating !== null && ep.avg_founder_rating !== undefined ? Number(ep.avg_founder_rating) : null,
+      bio: ep.bio || null,
+      tenure_years: Number(ep.linkedin_domain_tenure_years || 0),
+      fee_min_paise: Number(ep.fee_min_paise || 0),
+      fee_max_paise: Number(ep.fee_max_paise || 0),
+      is_founding_explorer: Boolean(ep.is_founding_explorer),
+      role_title: ep.role_title || null,
+      role_company: ep.role_company || null,
+      role_status: ep.role_status || 'NONE',
+      assists_count: Number(ep.assists_count || 0),
+      huddles_count: Number(ep.huddles_count || 0),
+      paid_huddles_enabled: Boolean(ep.paid_huddles_enabled),
+      free_huddles_enabled: Boolean(ep.free_huddles_enabled),
+      fixed_price_only: Boolean(ep.fixed_price_only),
+      from_price_paise: null,
+      domain: ep.domains ? { name: ep.domains.name, slug: ep.domains.slug } : null,
+    }));
+
+    return res.status(200).json({ profiles, total: profiles.length, offset, limit });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || 'Failed to load Explorers' });
+  }
+});
 app.get('/api/explorer/marketplace', publicRateLimiter, (req, res) => ExplorerController.getMarketplace(req, res));
 app.post('/api/explorer/senior-fast-track/choice', requireRole('EXPLORER', 'ADMIN'), (req, res) => ExplorerController.chooseFastTrack(req, res));
 
@@ -322,6 +396,10 @@ app.get('/api/sparks/:id/comments', publicRateLimiter, (req, res) => SparkCommen
 app.post('/api/sparks/:id/comments', (req, res) => SparkCommentController.createComment(req, res));
 app.patch('/api/sparks/:id/comments/:commentId', (req, res) => SparkCommentController.updateComment(req, res));
 app.delete('/api/sparks/:id/comments/:commentId', (req, res) => SparkCommentController.deleteComment(req, res));
+app.get('/api/sparks/:id/invite-status', (req, res) => SparkInvitePassController.getStatus(req, res));
+app.get('/api/sparks/:id/invitable-explorers', (req, res) => SparkInvitePassController.listExplorers(req, res));
+app.post('/api/sparks/:id/invite-pass', (req, res) => SparkInvitePassController.purchasePass(req, res));
+app.post('/api/sparks/:id/invites', (req, res) => SparkInvitePassController.sendInvite(req, res));
 // Public unauthenticated preview — rate-limited; accessible under both paths
 app.get('/api/sparks/preview', publicRateLimiter, (req, res) => SparkController.getPreviewSparks(req, res));
 app.get('/api/public/sparks/preview', publicRateLimiter, (req, res) => SparkController.getPreviewSparks(req, res));
@@ -476,6 +554,193 @@ import { isLocalStoreEnabled } from './config/featureFlags';
 
 import { SPARK_FEED_STATES } from './constants/sparkStates';
 
+app.get('/api/public/spotlights', publicRateLimiter, async (req, res) => {
+    try {
+        const limit = Math.min(Math.max(parseInt(req.query.limit as string, 10) || 24, 1), 60);
+        const offset = Math.max(parseInt(req.query.offset as string, 10) || 0, 0);
+        const domainFilter = typeof req.query.domain === 'string' ? req.query.domain.trim().toLowerCase() : '';
+        const queryFilter = typeof req.query.q === 'string' ? req.query.q.trim().toLowerCase() : '';
+        const sortBy = typeof req.query.sort === 'string' ? req.query.sort.trim().toLowerCase() : 'newest';
+
+        let viewerId: string | null = null;
+        const authHdr = String(req.headers.authorization || '');
+        if (authHdr.startsWith('Bearer ')) {
+            const token = authHdr.slice(7).trim();
+            if (token) {
+                try {
+                    const { data: viewerRes } = await supabase.auth.getUser(token);
+                    if (viewerRes?.user?.id) viewerId = viewerRes.user.id;
+                } catch { }
+            }
+        }
+
+        const { SafetyEnforcementService } = await import('./services/SafetyEnforcementService');
+        const [
+            projectsRes,
+            blogsRes,
+            spotlightsRes,
+            interactionsRes,
+            membersRes,
+            clustersRes,
+            usersRes,
+            explorerProfilesRes,
+            bannedIds,
+            hiddenSpotlights,
+            blockedUserIds,
+        ] = await Promise.all([
+            supabase
+                .from('projects')
+                .select('id, title, slug, one_line_summary, introduction, industry, status, elevator_pitch_url, elevator_pitch_thumbnail, pitch_view_count, owner_id, deleted, created_at, updated_at')
+                .order('updated_at', { ascending: false }),
+            supabase.from('blogs').select('project_id, heading, cover_image_url'),
+            supabase.from('spotlights').select('id, spark_id, project_id, state'),
+            supabase.from('interactions').select('id, spark_id, spotlight_id'),
+            supabase.from('audience_members').select('project_id, interested_at, feedback_submitted_at, total_questions'),
+            supabase.from('question_clusters').select('project_id'),
+            supabase.from('users').select('id, name, profile_image_url'),
+            supabase.from('explorer_profiles').select('user_id, display_name'),
+            PublicVisibilityService.getBannedUserIds(),
+            SafetyEnforcementService.getHiddenTargetIds('SPOTLIGHT'),
+            SafetyEnforcementService.getBlockedUserIdsFor(viewerId),
+        ]);
+
+        if (projectsRes.error) {
+            return res.status(500).json({ error: projectsRes.error.message || 'Failed to fetch Spotlights' });
+        }
+
+        const visibleProjects = (projectsRes.data || []).filter(
+            (p: any) =>
+                PublicVisibilityService.isProjectStatusPublished(p) &&
+                !bannedIds.has(String(p.owner_id || '')) &&
+                !hiddenSpotlights.has(String(p.id)) &&
+                !blockedUserIds.has(String(p.owner_id || ''))
+        );
+
+        const blogByProject = new Map<string, any>((blogsRes.data || []).map((b: any) => [b.project_id, b]));
+        const spotlightByProject = new Map<string, any>();
+        for (const sp of spotlightsRes.data || []) {
+            if (sp.project_id) spotlightByProject.set(sp.project_id, sp);
+        }
+
+        const interactionsBySpotlight = new Map<string, number>();
+        const interactionsBySpark = new Map<string, number>();
+        for (const row of (interactionsRes.data || []) as any[]) {
+            if (row.spotlight_id) {
+                interactionsBySpotlight.set(row.spotlight_id, (interactionsBySpotlight.get(row.spotlight_id) || 0) + 1);
+            }
+            if (row.spark_id) {
+                interactionsBySpark.set(row.spark_id, (interactionsBySpark.get(row.spark_id) || 0) + 1);
+            }
+        }
+
+        const membersCountMap = new Map<string, number>();
+        const memberInteractionsMap = new Map<string, number>();
+        const interestCountMap = new Map<string, number>();
+        for (const m of (membersRes.data || []) as any[]) {
+            if (!m.project_id) continue;
+            membersCountMap.set(m.project_id, (membersCountMap.get(m.project_id) || 0) + 1);
+            if (m.interested_at) {
+                interestCountMap.set(m.project_id, (interestCountMap.get(m.project_id) || 0) + 1);
+            }
+            if (m.interested_at || m.feedback_submitted_at || Number(m.total_questions || 0) > 0) {
+                memberInteractionsMap.set(m.project_id, (memberInteractionsMap.get(m.project_id) || 0) + 1);
+            }
+        }
+
+        const clustersCountMap = new Map<string, number>();
+        for (const c of (clustersRes.data || []) as any[]) {
+            if (c.project_id) {
+                clustersCountMap.set(c.project_id, (clustersCountMap.get(c.project_id) || 0) + 1);
+            }
+        }
+
+        const userNameMap = new Map<string, { name: string; avatar: string | null }>();
+        for (const u of (usersRes.data || []) as any[]) {
+            userNameMap.set(u.id, {
+                name: String(u.name || '').trim(),
+                avatar: u.profile_image_url || null,
+            });
+        }
+        const explorerNameMap = new Map<string, string>(
+            ((explorerProfilesRes.data || []) as any[])
+                .filter((ep) => ep.user_id && ep.display_name)
+                .map((ep) => [ep.user_id, String(ep.display_name).trim()])
+        );
+
+        let items = visibleProjects.map((p: any) => {
+            const blog = blogByProject.get(p.id);
+            const sp = spotlightByProject.get(p.id);
+            const pitchViews = Number(p.pitch_view_count || 0);
+            const membersCount = membersCountMap.get(p.id) || 0;
+            const clustersCount = clustersCountMap.get(p.id) || 0;
+            const views = Math.max(pitchViews, membersCount, clustersCount);
+
+            const explorerInts =
+                (sp?.id ? interactionsBySpotlight.get(sp.id) || 0 : 0) +
+                (sp?.spark_id ? interactionsBySpark.get(sp.spark_id) || 0 : 0);
+            const audienceInts = memberInteractionsMap.get(p.id) || 0;
+            const interactionCount = explorerInts + audienceInts;
+
+            const ownerUser = userNameMap.get(p.owner_id);
+            const authorName = ownerUser?.name || explorerNameMap.get(p.owner_id) || 'Founder';
+
+            return {
+                id: p.id,
+                spotlightId: sp?.id || null,
+                sparkId: sp?.spark_id || null,
+                title: blog?.heading || p.title,
+                slug: p.slug || p.id,
+                oneLineSummary: p.one_line_summary || p.introduction || null,
+                coverImageUrl: blog?.cover_image_url || p.elevator_pitch_thumbnail || null,
+                domain: p.industry || 'Spotlight',
+                status: p.status,
+                views,
+                interactionCount,
+                interestCount: interestCountMap.get(p.id) || 0,
+                hasPitchVideo: Boolean(p.elevator_pitch_url && String(p.elevator_pitch_url).trim()),
+                authorId: p.owner_id || null,
+                authorName,
+                authorProfileImageUrl: ownerUser?.avatar || null,
+                createdAt: p.created_at,
+                updatedAt: p.updated_at || p.created_at,
+            };
+        });
+
+        if (domainFilter && domainFilter !== 'all') {
+            const normalizedFilter = domainFilter.replace(/[^a-z0-9]/g, '');
+            items = items.filter((item: any) => {
+                const domNorm = String(item.domain || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+                return domNorm === normalizedFilter || String(item.domain || '').toLowerCase().includes(domainFilter);
+            });
+        }
+
+        if (queryFilter) {
+            items = items.filter((item: any) =>
+                `${item.title} ${item.oneLineSummary || ''} ${item.domain || ''} ${item.authorName || ''}`
+                    .toLowerCase()
+                    .includes(queryFilter)
+            );
+        }
+
+        if (sortBy === 'views') {
+            items.sort((a: any, b: any) => b.views - a.views || (new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()));
+        } else if (sortBy === 'interactions') {
+            items.sort((a: any, b: any) => b.interactionCount - a.interactionCount || b.views - a.views);
+        }
+
+        const page = items.slice(offset, offset + limit);
+        return res.json({
+            spotlights: page,
+            total: items.length,
+            hasMore: offset + page.length < items.length,
+            nextOffset: offset + page.length,
+        });
+    } catch (error) {
+        console.error('[SpotlightFeed] error fetching spotlights:', error);
+        return res.status(500).json({ error: 'Failed to fetch Spotlights' });
+    }
+});
+
 app.get('/api/public/pitches', publicRateLimiter, async (req, res) => {
     try {
         const limit = parseInt(req.query.limit as string) || 30;
@@ -519,7 +784,7 @@ app.get('/api/public/pitches', publicRateLimiter, async (req, res) => {
             supabase.from('blogs').select('id, heading, project_id, cover_image_url'),
             supabase.from('projects').select('id, title, slug, one_line_summary, introduction, industry, status, elevator_pitch_url, elevator_pitch_thumbnail, elevator_pitch_duration, owner_id, deleted, created_at').order('created_at', { ascending: false }),
             supabase.from('spotlights').select('id, spark_id, project_id, founder_id, domain_id, elevator_pitch_video_url, elevator_pitch_text, state'),
-            supabase.from('users').select('id, name, email, profile_image_url'),
+            supabase.from('users').select('id, name, profile_image_url'),
             supabase.from('explorer_profiles').select('user_id, display_name'),
             supabase.from('audience_members').select('project_id').not('interested_at', 'is', null),
             PublicVisibilityService.getBannedUserIds(),
@@ -996,6 +1261,158 @@ app.put('/api/audience/questions/:questionId/answer', (req, res) => audienceCont
 // Spotlight analytics endpoint (dynamic calculated from real audience interactions)
 app.get('/api/projects/:projectId/spotlight-analytics', (req, res) => audienceController.getSpotlightAnalytics(req, res));
 app.post('/api/public/projects/:projectId/record-pitch-view', (req, res) => audienceController.recordPitchView(req, res));
+
+// Unified Audience Directory (Viewers, Interacted with Tags, Shortlist) — no Gold/Silver/Bronze
+app.get('/api/projects/:projectId/audience-directory', async (req, res) => {
+    try {
+        const { projectId } = req.params;
+        const [{ data: members, error: memErr }, { data: explorerRows }] = await Promise.all([
+            supabase
+                .from('audience_members')
+                .select(`
+                    id, project_id, name, email, occupation, requester_user_id,
+                    first_interaction_at, last_interaction_at, total_questions, total_feedback,
+                    feedback_text, feedback_submitted_at, has_explicit_intent,
+                    interest_tag_id, interest_tag_label, interest_tag_priority, interest_other_text,
+                    interested_at, in_pilot_cohort, pilot_enrolled_at,
+                    access_status, access_note, access_requested_at, access_decided_at, founder_note
+                `)
+                .eq('project_id', projectId)
+                .order('last_interaction_at', { ascending: false }),
+            supabase
+                .from('explorer_profiles')
+                .select(`
+                    id, user_id, username, display_name, pioneer_grade, bio,
+                    role_title, role_company, role_status,
+                    assists_count, huddles_count, verified_interaction_count, avg_founder_rating,
+                    domains (name, slug)
+                `),
+        ]);
+
+        if (memErr) {
+            return res.status(500).json({ error: memErr.message || 'Failed to load audience directory' });
+        }
+
+        const explorerByUserId = new Map<string, any>();
+        for (const ep of (explorerRows || []) as any[]) {
+            if (ep.user_id) explorerByUserId.set(String(ep.user_id), ep);
+        }
+
+        const entries = ((members || []) as any[]).map((m) => {
+            const ep = m.requester_user_id ? explorerByUserId.get(String(m.requester_user_id)) : null;
+            const interacted = Boolean(
+                m.interested_at ||
+                m.has_explicit_intent ||
+                m.interest_tag_label ||
+                m.feedback_submitted_at ||
+                (m.access_status && m.access_status !== 'NONE')
+            );
+            return {
+                id: m.id,
+                name: ep?.display_name || m.name || 'Explorer',
+                email: m.email || null,
+                occupation: m.occupation || null,
+                userId: m.requester_user_id || ep?.user_id || null,
+                explorerId: ep?.id || null,
+                username: ep?.username || null,
+                grade: ep?.pioneer_grade || null,
+                bio: ep?.bio || null,
+                domainName: ep?.domains?.name || null,
+                roleTitle: ep?.role_title || null,
+                roleCompany: ep?.role_company || null,
+                roleStatus: ep?.role_status || 'NONE',
+                assistsCount: Number(ep?.assists_count || 0),
+                huddlesCount: Number(ep?.huddles_count || 0),
+                interactionCount: Number(ep?.verified_interaction_count || 0),
+                avgRating: ep?.avg_founder_rating !== null && ep?.avg_founder_rating !== undefined ? Number(ep.avg_founder_rating) : null,
+                hasInteracted: interacted,
+                hasExplicitIntent: Boolean(m.has_explicit_intent || m.interested_at),
+                interestTagLabel: m.interest_tag_label || null,
+                interestTagId: m.interest_tag_id || null,
+                interestOtherText: m.interest_other_text || null,
+                interestedAt: m.interested_at || null,
+                feedbackText: m.feedback_text || null,
+                feedbackSubmittedAt: m.feedback_submitted_at || null,
+                totalQuestions: Number(m.total_questions || 0),
+                totalFeedback: Number(m.total_feedback || 0),
+                shortlisted: Boolean(m.in_pilot_cohort),
+                shortlistedAt: m.pilot_enrolled_at || null,
+                accessStatus: m.access_status || 'NONE',
+                accessNote: m.access_note || null,
+                founderNote: m.founder_note || null,
+                firstSeenAt: m.first_interaction_at || null,
+                lastSeenAt: m.last_interaction_at || m.first_interaction_at || null,
+            };
+        });
+
+        const tagCounts = new Map<string, number>();
+        for (const e of entries) {
+            if (e.interestTagLabel) {
+                tagCounts.set(e.interestTagLabel, (tagCounts.get(e.interestTagLabel) || 0) + 1);
+            }
+        }
+
+        return res.json({
+            viewers: entries,
+            interacted: entries.filter((e) => e.hasInteracted),
+            shortlisted: entries.filter((e) => e.shortlisted),
+            tags: Array.from(tagCounts.entries()).map(([label, count]) => ({ label, count })),
+        });
+    } catch (err: any) {
+        return res.status(500).json({ error: err?.message || 'Failed to load audience directory' });
+    }
+});
+
+app.post('/api/projects/:projectId/audience-directory/shortlist', async (req, res) => {
+    try {
+        const { projectId } = req.params;
+        const memberId = String(req.body?.memberId || '').trim();
+        const shortlisted = Boolean(req.body?.shortlisted);
+        if (!memberId) {
+            return res.status(400).json({ error: 'memberId is required' });
+        }
+
+        const { error } = await supabase
+            .from('audience_members')
+            .update({
+                in_pilot_cohort: shortlisted,
+                pilot_enrolled_at: shortlisted ? new Date().toISOString() : null,
+            })
+            .eq('id', memberId)
+            .eq('project_id', projectId);
+
+        if (error) {
+            return res.status(500).json({ error: error.message || 'Failed to update shortlist' });
+        }
+
+        return res.json({ success: true, memberId, shortlisted });
+    } catch (err: any) {
+        return res.status(500).json({ error: err?.message || 'Failed to update shortlist' });
+    }
+});
+
+// RAG Chatbot Credits endpoints (Higgsfield-style credit packs)
+import { ChatbotCreditsService, ChatbotCreditsError } from './services/ChatbotCreditsService';
+app.get('/api/projects/:projectId/chatbot-credits', async (req, res) => {
+    try {
+        const status = await ChatbotCreditsService.getStatus(req.params.projectId);
+        return res.json(status);
+    } catch (err: any) {
+        return res.status(500).json({ error: err?.message || 'Failed to load chatbot credits' });
+    }
+});
+app.post('/api/projects/:projectId/chatbot-credits/purchase', async (req, res) => {
+    try {
+        const packId = String(req.body?.packId || '').trim();
+        const result = await ChatbotCreditsService.purchasePack(req.params.projectId, req.user?.id, packId);
+        return res.status(201).json(result);
+    } catch (err: any) {
+        if (err instanceof ChatbotCreditsError) {
+            return res.status(err.statusCode).json({ error: err.message });
+        }
+        return res.status(500).json({ error: err?.message || 'Failed to purchase chatbot credits' });
+    }
+});
 
 // Links stub routes
 app.get('/api/projects/:projectId/links', (req, res) => {

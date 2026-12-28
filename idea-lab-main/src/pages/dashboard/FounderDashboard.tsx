@@ -118,7 +118,14 @@ export const FounderDashboard: React.FC = () => {
             <h1 className="text-3xl font-extrabold text-slate-950">Startup Operations</h1>
           </div>
 
-          {/* Account Balance Widget */}
+          <div className="flex flex-wrap items-center gap-3">
+            <Link
+              to="/explorers"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-sm border border-[#85CED1] bg-white hover:bg-[#85CED1]/15 text-slate-900 font-bold text-xs transition-colors"
+            >
+              Browse All Explorers <ArrowRight className="w-3.5 h-3.5 text-[#0E7C86]" />
+            </Link>
+            {/* Account Balance Widget */}
           <div className="flex items-center gap-4 bg-white border border-[#85CED1] rounded-sm p-4 sm:px-6 shadow-[0_6px_20px_rgba(133,206,209,0.16)]">
             <div className="w-10 h-10 rounded-sm bg-[#85CED1]/20 border border-[#85CED1] flex items-center justify-center text-[#0E7C86]">
               <Wallet className="w-5 h-5" />
@@ -137,6 +144,7 @@ export const FounderDashboard: React.FC = () => {
             >
               Wallet →
             </Link>
+          </div>
           </div>
         </div>
 

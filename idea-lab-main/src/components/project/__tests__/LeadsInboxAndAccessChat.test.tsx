@@ -1,77 +1,121 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen } from '@/test/test-utils';
-import ValidatedBuyersList from '../ValidatedBuyersList';
-import type { ValidatedBuyer } from '@/hooks/useValidatedBuyers';
+import { fireEvent, render, screen, waitFor } from '@/test/test-utils';
+import AudienceHub from '../AudienceHub';
 
-describe('ValidatedBuyersList Part 3 controls', () => {
+vi.mock('@/lib/api', () => ({
+  default: {
+    get: vi.fn().mockResolvedValue({
+      viewers: [
+        {
+          id: 'v1',
+          name: 'Asha Viewer',
+          username: 'asha_exp',
+          grade: 'SCOUT',
+          domainName: 'SaaS',
+          bio: 'Product lead exploring B2B tools',
+          assistsCount: 4,
+          huddlesCount: 1,
+          avgRating: 4.5,
+          hasInteracted: false,
+          hasExplicitIntent: false,
+          shortlisted: false,
+          lastSeenAt: '2026-12-26T00:00:00Z',
+        },
+      ],
+      interacted: [
+        {
+          id: 'i1',
+          name: 'Rohan Investor',
+          username: 'rohan_inv',
+          grade: 'RISING',
+          domainName: 'FinTech',
+          hasInteracted: true,
+          hasExplicitIntent: true,
+          interestTagLabel: 'Pilot Users',
+          shortlisted: false,
+          lastSeenAt: '2026-12-26T00:00:00Z',
+        },
+        {
+          id: 'i2',
+          name: 'Neha Builder',
+          username: 'neha_dev',
+          grade: 'SEED',
+          domainName: 'SaaS',
+          hasInteracted: true,
+          hasExplicitIntent: true,
+          interestTagLabel: 'Investment',
+          shortlisted: true,
+          lastSeenAt: '2026-12-26T00:00:00Z',
+        },
+      ],
+      shortlisted: [
+        {
+          id: 'i2',
+          name: 'Neha Builder',
+          username: 'neha_dev',
+          grade: 'SEED',
+          domainName: 'SaaS',
+          hasInteracted: true,
+          hasExplicitIntent: true,
+          interestTagLabel: 'Investment',
+          shortlisted: true,
+          lastSeenAt: '2026-12-26T00:00:00Z',
+        },
+      ],
+      tags: [
+        { label: 'Pilot Users', count: 1 },
+        { label: 'Investment', count: 1 },
+      ],
+    }),
+    post: vi.fn().mockResolvedValue({ ok: true }),
+  },
+}));
+
+describe('AudienceHub unified tabs (Gold/Silver/Bronze removed)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  const buyers: ValidatedBuyer[] = [
-    {
-      id: 'm1',
-      name: 'Requested Buyer',
-      email: 'req@example.com',
-      occupation: 'CTO',
-      validationTier: 'GOLD',
-      engagementScore: 80,
-      hasExplicitIntent: true,
-      lastInteractionAt: '2026-12-26T00:00:00Z',
-      accessStatus: 'REQUESTED',
-    },
-    {
-      id: 'm2',
-      name: 'Accepted Buyer',
-      email: 'acc@example.com',
-      occupation: 'Founder',
-      validationTier: 'SILVER',
-      engagementScore: 60,
-      hasExplicitIntent: true,
-      lastInteractionAt: '2026-12-26T00:00:00Z',
-      accessStatus: 'ACCEPTED',
-      accessChatId: 'chat-123',
-    },
-    {
-      id: 'm3',
-      name: 'Declined Buyer',
-      email: 'dec@example.com',
-      occupation: 'PM',
-      validationTier: 'BRONZE',
-      engagementScore: 30,
-      hasExplicitIntent: true,
-      lastInteractionAt: '2026-12-26T00:00:00Z',
-      accessStatus: 'DECLINED',
-    },
-  ];
+  it('renders all 7 tabs, filters interacted by tag, opens quick profile modal, and omits Gold/Silver/Bronze', async () => {
+    render(<AudienceHub projectId="proj-1" />);
 
-  it('filters leads by New / Accepted / Declined and exposes CSV export & Private Chat', () => {
-    const onExportCsv = vi.fn().mockResolvedValue(undefined);
-    render(
-      <ValidatedBuyersList
-        buyers={buyers}
-        onExportCsv={onExportCsv}
-        onSaveLeadNote={vi.fn().mockResolvedValue(undefined)}
-      />
+    await waitFor(() => {
+      expect(screen.getByText('Asha Viewer')).toBeInTheDocument();
+    });
+
+    expect(screen.getByRole('button', { name: /Viewers/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Interacted/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Shortlist/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Feedback & Responses/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Chatbot Q&A/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Notifications/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Insights/i })).toBeInTheDocument();
+
+    expect(screen.queryByText(/gold|silver|bronze/i)).not.toBeInTheDocument();
+
+    // Switch to Interacted and filter by Pilot Users
+    fireEvent.click(screen.getByRole('button', { name: /Interacted/i }));
+    expect(screen.getByText('Rohan Investor')).toBeInTheDocument();
+    expect(screen.getByText('Neha Builder')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Pilot Users \(1\)/i }));
+    expect(screen.getByText('Rohan Investor')).toBeInTheDocument();
+    expect(screen.queryByText('Neha Builder')).not.toBeInTheDocument();
+
+    // Click Explorer row to open quick profile modal
+    fireEvent.click(screen.getByText('Rohan Investor'));
+    expect(screen.getByRole('link', { name: /Full Profile/i })).toHaveAttribute(
+      'href',
+      '/explorer/rohan_inv'
     );
 
-    expect(screen.getByText('Requested Buyer')).toBeInTheDocument();
-    expect(screen.getByText('Accepted Buyer')).toBeInTheDocument();
-    expect(screen.getByText('Declined Buyer')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Accepted' }));
-    expect(screen.queryByText('Requested Buyer')).not.toBeInTheDocument();
-    expect(screen.getByText('Accepted Buyer')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Open Private Chat/i })).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Declined' }));
-    expect(screen.getByText('Declined Buyer')).toBeInTheDocument();
-    expect(screen.queryByText('Accepted Buyer')).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'New' }));
-    expect(screen.getByText('Requested Buyer')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: /Export CSV/i }));
-    expect(onExportCsv).toHaveBeenCalledTimes(1);
+    // Switch to Shortlist
+    fireEvent.click(screen.getByRole('button', { name: /Close profile/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Shortlist/i }));
+    expect(screen.getByText('Neha Builder')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Interact \/ Huddle/i })).toHaveAttribute(
+      'href',
+      '/explorer/neha_dev'
+    );
   });
 });

@@ -65,6 +65,7 @@ import {
   X,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
+import { BYPASS_AUTH_FOR_PREVIEW } from "@/components/ProtectedRoute";
 import { useProjects, type Project } from "@/hooks/useProjects";
 import { useProfile } from "@/hooks/useProfile";
 import { useSubscription } from "@/contexts/SubscriptionContext";
@@ -121,7 +122,8 @@ const Dashboard = () => {
   const [sortBy, setSortBy] = useState("recent");
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const { user, loading: authLoading, signOut } = useAuth();
-  const { projects, loading: projectsLoading, createProject, updateProject } = useProjects();
+  const { projects, loading: projectsLoading, createProject, updateProject, unpublishProject } = useProjects();
+  const [unpublishingId, setUnpublishingId] = useState<string | null>(null);
   const { profile } = useProfile();
   const { subscription, isPro, isFree, canCreateProject, upgradeToPro, refetch: refetchSubscription, daysRemaining } = useSubscription();
   const { promotions, submitPromotion, removePromotion } = usePromotions();
@@ -193,15 +195,15 @@ const Dashboard = () => {
   };
 
   useEffect(() => {
-    if (!authLoading && !user) {
+    if (!BYPASS_AUTH_FOR_PREVIEW && !authLoading && !user) {
       navigate("/login");
     }
   }, [user, authLoading, navigate]);
 
-  const handleProjectCreated = (project: any) => {
+  const handleProjectCreated = (project: any, options?: { openEditor?: boolean }) => {
     setIsCreateOpen(false);
     refetchSubscription();
-    navigate(`/project/${project.id}`);
+    navigate(options?.openEditor ? `/project/${project.id}?tab=blog` : `/project/${project.id}`);
   };
 
   const handleUpgrade = async () => {
@@ -309,7 +311,7 @@ const Dashboard = () => {
                       { icon: FileEdit, title: "2. Spotlight Editor", desc: "Build your high-converting product spotlight page. Add text, images, video, interest buttons, and feedback forms. Share the public link to capture real audience intent." },
                       { icon: Megaphone, title: "3. Elevator Pitch", desc: "Create a crisp 30-second pitch reel. Record, upload, or generate your elevator pitch to hook visitors within seconds and drive engagement." },
                       { icon: Database, title: "4. Train your ChatBot", desc: "Upload product docs (PDF, DOCX, TXT) to power your AI chatbot. It learns from your knowledge base to answer visitor questions 24/7 with accurate, context-aware responses." },
-                      { icon: MessageSquare, title: "5. Audience Inbox", desc: "Your unified engagement hub — view feedback submissions, chatbot questions, validated buyer signals (Gold/Silver/Bronze), and respond directly to individual audience members. Track unanswered questions and notification clusters." },
+                      { icon: MessageSquare, title: "5. Audience", desc: "Your unified engagement hub — see Explorer profiles of viewers and interacted members, filter by Spotlight tags, build a shortlist, reply to feedback and chatbot questions, and review persona insights." },
                       { icon: Bot, title: "6. Chatbot", desc: "Preview and test your AI chatbot exactly as visitors experience it. Powered by your uploaded documents and trained knowledge base." },
                       { icon: BarChart3, title: "7. Audience Insights", desc: "AI-powered persona detection categorizes your audience (developers, marketers, investors, etc.). Discover confusion points, trending questions, and AI-suggested content improvements." },
                     ].map((step) => (
@@ -725,7 +727,7 @@ const Dashboard = () => {
                 </div>
                 <div className="flex flex-col">
                   <p className="text-sm text-muted-foreground">
-                    Promote your blogs in other users' "More Like This" sections
+                    Manage your published Spotlights, Elevator Pitches, and active promotions
                   </p>
                 </div>
               </div>
@@ -736,19 +738,152 @@ const Dashboard = () => {
             </Button>
           </div>
 
-          <div>
-            {promotions.filter(p => p.status?.toUpperCase() === 'ACTIVE').length > 0 ? (
+          {(() => {
+            const publishedProjects = projects.filter(
+              (p) => String(p.status || "").toLowerCase() === "published"
+            );
+            const publishedIds = new Set(publishedProjects.map((p) => p.id));
+            const extraPromotions = promotions.filter(
+              (p) => p.status?.toUpperCase() === "ACTIVE" && !publishedIds.has(p.projectId)
+            );
+            const hasAny = publishedProjects.length > 0 || extraPromotions.length > 0;
+
+            if (!hasAny) {
+              return (
+                <div className="text-center py-12 bg-card rounded-xl border border-dashed border-blue-500/30">
+                  <div className="w-14 h-14 rounded-2xl bg-blue-600/10 flex items-center justify-center mx-auto mb-4">
+                    <Megaphone className="w-7 h-7 text-blue-500" />
+                  </div>
+                  <h3 className="font-semibold text-foreground mb-1">No published Spotlights or promoted projects yet</h3>
+                  <p className="text-sm text-muted-foreground mb-4 max-w-sm mx-auto">
+                    Publish a Spotlight or Elevator Pitch, or promote a project here so it appears across the public feeds.
+                  </p>
+                  <Button onClick={() => setPromoteOpen(true)} className="gap-1.5 shadow-sm">
+                    <Plus className="w-4 h-4" />
+                    Promote Your First Project
+                  </Button>
+                </div>
+              );
+            }
+
+            return (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {promotions.filter(p => p.status?.toUpperCase() === 'ACTIVE').map((promo) => {
-                  const project = projects.find(p => p.id === promo.projectId);
-                  const coverImg = (project ? (getProjectCoverImage(project.id) || coverImages[project.id]) : null) || promo.coverImageUrl || project?.elevator_pitch_thumbnail;
-                  const displayTitle = (promo.blogTitle && promo.blogTitle !== "Untitled") ? promo.blogTitle : (project?.title || "Startup Project");
+                {publishedProjects.map((project) => {
+                  const coverImg =
+                    getProjectCoverImage(project.id) ||
+                    coverImages[project.id] ||
+                    project.elevator_pitch_thumbnail ||
+                    null;
+                  const hasPitch = Boolean(project.elevator_pitch_url);
+                  const linkedPromo = promotions.find(
+                    (pr) => pr.projectId === project.id && pr.status?.toUpperCase() === "ACTIVE"
+                  );
+
+                  return (
+                    <div
+                      key={`pub-${project.id}`}
+                      className="relative bg-card rounded-xl border border-emerald-500/30 overflow-hidden group hover:shadow-lg transition-all"
+                    >
+                      <div className="relative h-32 overflow-hidden bg-gradient-to-br from-[#85CED1]/20 via-slate-50 to-muted">
+                        {coverImg ? (
+                          <img src={coverImg} alt={project.title} className="w-full h-full object-cover" loading="lazy" />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center">
+                            <Megaphone className="w-8 h-8 text-muted-foreground/30" />
+                          </div>
+                        )}
+                        <div className="absolute inset-0 bg-gradient-to-t from-card/80 to-transparent" />
+                        <div className="absolute top-2.5 left-2.5 flex flex-wrap gap-1.5">
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-600 text-white shadow-sm">
+                            Published Spotlight
+                          </span>
+                          {hasPitch && (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-cyan-600 text-white shadow-sm">
+                              Elevator Pitch Live
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="p-4 space-y-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <Link
+                            to={`/project/${project.id}`}
+                            className="font-semibold text-sm line-clamp-1 hover:text-primary transition-colors"
+                          >
+                            {project.title}
+                          </Link>
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-muted-foreground shrink-0">
+                            <Eye className="w-3.5 h-3.5" />
+                            {project.audience_view_count ?? 0}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-green-500/10 text-green-600 uppercase">
+                            ● Public Live{linkedPromo ? " · Promoted" : ""}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={unpublishingId === project.id}
+                            onClick={async (e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              if (
+                                !window.confirm(
+                                  `Remove "${project.title}" from the public Spotlight and Pitch feeds? It will return to Draft.`
+                                )
+                              ) {
+                                return;
+                              }
+                              setUnpublishingId(project.id);
+                              try {
+                                const updated = await unpublishProject(project.id);
+                                if (linkedPromo) {
+                                  await removePromotion(linkedPromo.id).catch(() => null);
+                                }
+                                if (updated) {
+                                  toast.success(`"${project.title}" removed from public feeds.`);
+                                } else {
+                                  toast.error("Failed to remove from public feeds.");
+                                }
+                              } catch (err: any) {
+                                toast.error(err?.message || "Failed to remove from public feeds.");
+                              } finally {
+                                setUnpublishingId(null);
+                              }
+                            }}
+                            className="p-2 rounded-lg bg-red-50 text-red-600 hover:bg-red-600 hover:text-white transition-all shadow-sm border border-red-100 flex items-center gap-1.5 disabled:opacity-50"
+                            title="Remove from Public"
+                          >
+                            {unpublishingId === project.id ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Trash2 className="w-3.5 h-3.5" />
+                            )}
+                            <span className="text-[10px] font-bold">Remove from Public</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+
+                {extraPromotions.map((promo) => {
+                  const project = projects.find((p) => p.id === promo.projectId);
+                  const coverImg =
+                    (project ? getProjectCoverImage(project.id) || coverImages[project.id] : null) ||
+                    promo.coverImageUrl ||
+                    project?.elevator_pitch_thumbnail;
+                  const displayTitle =
+                    promo.blogTitle && promo.blogTitle !== "Untitled"
+                      ? promo.blogTitle
+                      : project?.title || "Startup Project";
                   return (
                     <div
                       key={promo.id}
                       className="relative bg-card rounded-xl border border-blue-500/20 overflow-hidden group hover:shadow-lg transition-all"
                     >
-                      {/* Cover */}
                       <div className="relative h-32 overflow-hidden bg-gradient-to-br from-[#85CED1]/20 via-slate-50 to-muted">
                         {coverImg ? (
                           <img src={coverImg} alt={displayTitle} className="w-full h-full object-cover" loading="lazy" />
@@ -760,21 +895,23 @@ const Dashboard = () => {
                         <div className="absolute inset-0 bg-gradient-to-t from-card/80 to-transparent" />
                       </div>
 
-                      {/* Content */}
                       <div className="p-4">
                         <h4 className="font-semibold text-sm mb-2 line-clamp-1">{displayTitle}</h4>
 
-                        {/* Status + Remove */}
                         <div className="flex items-center justify-between">
                           <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-green-500/10 text-green-600 uppercase">
-                            {promo.status?.toUpperCase() === 'ACTIVE' ? '● Live' : promo.status}
+                            ● Promoted
                           </span>
                           <button
                             type="button"
                             onClick={async (e) => {
                               e.preventDefault();
                               e.stopPropagation();
-                              if (!window.confirm(`Are you sure you want to remove this promotion?\nTitle: ${promo.blogTitle}`)) {
+                              if (
+                                !window.confirm(
+                                  `Are you sure you want to remove this promotion?\nTitle: ${displayTitle}`
+                                )
+                              ) {
                                 return;
                               }
                               try {
@@ -800,22 +937,8 @@ const Dashboard = () => {
                   );
                 })}
               </div>
-            ) : (
-              <div className="text-center py-12 bg-card rounded-xl border border-dashed border-blue-500/30">
-                <div className="w-14 h-14 rounded-2xl bg-blue-600/10 flex items-center justify-center mx-auto mb-4">
-                  <Megaphone className="w-7 h-7 text-blue-500" />
-                </div>
-                <h3 className="font-semibold text-foreground mb-1">No promoted projects yet</h3>
-                <p className="text-sm text-muted-foreground mb-4 max-w-sm mx-auto">
-                  Add your projects here to promote them in other users' blogs under "More Like This" sections.
-                </p>
-                <Button onClick={() => setPromoteOpen(true)} className="gap-1.5 shadow-sm">
-                  <Plus className="w-4 h-4" />
-                  Promote Your First Project
-                </Button>
-              </div>
-            )}
-          </div>
+            );
+          })()}
         </section>
       </main>
 

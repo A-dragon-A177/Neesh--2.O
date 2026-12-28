@@ -167,36 +167,13 @@ export default function SpotlightTagConfig({
       </div>
 
       {/* Priority Legend */}
-      <div className="bg-muted/30 border border-border/40 rounded-xl p-4 text-xs space-y-2">
+      <div className="bg-muted/30 border border-border/40 rounded-xl p-4 text-xs space-y-1.5">
         <div className="font-semibold text-foreground text-sm mb-1">
-          🏆 Signal Priority &amp; Validation Thresholds
+          Signal Priority Order
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-muted-foreground">
-          <div className="flex items-center gap-2">
-            <span className="w-5 h-5 rounded-full bg-amber-500 text-slate-950 font-bold flex items-center justify-center text-[10px]">
-              #1
-            </span>
-            <span>
-              <strong className="text-amber-500 font-medium">Gold Tier:</strong> Intent + feedback + 3+ questions
-            </span>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="w-5 h-5 rounded-full bg-slate-400 text-slate-950 font-bold flex items-center justify-center text-[10px]">
-              #2
-            </span>
-            <span>
-              <strong className="text-slate-400 font-medium">Silver Tier:</strong> Intent + feedback or questions
-            </span>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="w-5 h-5 rounded-full bg-amber-800 text-white font-bold flex items-center justify-center text-[10px]">
-              #3+
-            </span>
-            <span>
-              <strong className="text-amber-800 font-medium">Bronze Tier:</strong> Basic interest signal
-            </span>
-          </div>
-        </div>
+        <p className="text-muted-foreground">
+          Order your Spotlight interest tags from highest priority (#1) to lowest. Explorers select these tags when engaging with your Spotlight, and you can filter them in the Audience tab.
+        </p>
       </div>
 
       {/* Add New Tag */}
@@ -233,29 +210,24 @@ export default function SpotlightTagConfig({
           <div className="space-y-2">
             {interestTags.map((tag, idx) => {
               const priority = idx + 1;
-              const isGold = priority === 1;
-              const isSilver = priority === 2;
+              const isPrimary = priority === 1;
               const isEditingThis = editingTagId === `tag-${tag.id || idx}`;
 
               return (
                 <div
                   key={tag.id || idx}
                   className={`flex items-center justify-between p-3.5 rounded-xl border transition-all ${
-                    isGold
-                      ? "bg-amber-500/10 border-amber-500/40 shadow-[0_0_12px_rgba(245,158,11,0.15)]"
-                      : isSilver
-                      ? "bg-slate-500/10 border-slate-400/40"
+                    isPrimary
+                      ? "bg-[#85CED1]/15 border-[#85CED1]"
                       : "bg-muted/40 border-border/50"
                   }`}
                 >
                   <div className="flex items-center gap-3 flex-1 min-w-0 mr-2">
                     <span
                       className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
-                        isGold
-                          ? "bg-amber-500 text-slate-950"
-                          : isSilver
-                          ? "bg-slate-400 text-slate-950"
-                          : "bg-amber-800 text-white"
+                        isPrimary
+                          ? "bg-[#0E7C86] text-white"
+                          : "bg-slate-200 text-slate-700"
                       }`}
                     >
                       #{priority}
@@ -289,7 +261,7 @@ export default function SpotlightTagConfig({
                           {tag.label}
                         </span>
                         <span className="text-[11px] text-muted-foreground shrink-0 hidden sm:inline">
-                          ({isGold ? "Highest Priority → Gold: Intent + Feedback + 3+ Questions" : isSilver ? "Mid Priority → Silver: Intent + Feedback or Questions" : "Lower Priority → Bronze: Basic Interest"})
+                          ({isPrimary ? "Primary Priority" : `Priority #${priority}`})
                         </span>
                       </div>
                     )}

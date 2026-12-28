@@ -1,4 +1,5 @@
 import { supabase } from '@/integrations/supabase/client';
+import { BYPASS_AUTH_FOR_PREVIEW } from '@/components/ProtectedRoute';
 import type { Session } from '@supabase/supabase-js';
 
 const BASE_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:8082';
@@ -113,7 +114,9 @@ class ApiClient {
             }
 
             // Only redirect to login for authenticated requests that failed
-            window.location.href = '/login';
+            if (!BYPASS_AUTH_FOR_PREVIEW) {
+                window.location.href = '/login';
+            }
             throw new Error('Session expired. Please log in again.');
         }
 

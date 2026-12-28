@@ -54,6 +54,7 @@ const PricingPage = lazy(() => import("@/pages/PricingPage"));
 const SprintCheckout = lazy(() => import("@/pages/SprintCheckout"));
 const SprintDashboard = lazy(() => import("@/pages/SprintDashboard"));
 const SpotlightPage = lazy(() => import("@/pages/SpotlightPage"));
+const SpotlightsFeed = lazy(() => import("@/pages/SpotlightsFeed"));
 const PitchFeed = lazy(() => import("@/pages/PitchFeed"));
 const FeaturesPage = lazy(() => import("@/pages/FeaturesPage"));
 const GuaranteeClaimPage = lazy(() => import("@/pages/GuaranteeClaimPage"));
@@ -108,8 +109,8 @@ const App = () => (
                 <Route path="/explorer-faq" element={<ErrorBoundary><ExplorerFAQ /></ErrorBoundary>} />
 
                 <Route path="/features" element={<ErrorBoundary><FeaturesPage /></ErrorBoundary>} />
-                <Route path="/spotlight" element={<ErrorBoundary><PitchFeed /></ErrorBoundary>} />
-                <Route path="/spotlight-info" element={<ErrorBoundary><PitchFeed /></ErrorBoundary>} />
+                <Route path="/spotlight" element={<ErrorBoundary><SpotlightsFeed /></ErrorBoundary>} />
+                <Route path="/spotlight-info" element={<ErrorBoundary><SpotlightsFeed /></ErrorBoundary>} />
 
                 <Route path="/pricing" element={<PricingPage />} />
                 <Route path="/login" element={<Login />} />
@@ -120,6 +121,7 @@ const App = () => (
 
 
                 <Route path="/p/:slugWithId" element={<ErrorBoundary><PublicBlog /></ErrorBoundary>} />
+                <Route path="/pitch" element={<ErrorBoundary><PitchFeed /></ErrorBoundary>} />
                 <Route path="/pitches" element={<ErrorBoundary><PitchFeed /></ErrorBoundary>} />
                 <Route path="/space" element={<ErrorBoundary><SparksFeed /></ErrorBoundary>} />
                 <Route path="/sparks" element={<ErrorBoundary><SparksFeed /></ErrorBoundary>} />
@@ -148,6 +150,7 @@ const App = () => (
                 <Route path="/battle-of-innovation" element={<Navigate to="/" replace />} />
                 <Route path="/spotlight/:id" element={<ErrorBoundary><SpotlightPage /></ErrorBoundary>} />
                 <Route path="/guarantee-claim/:sprintId" element={<ProtectedRoute><ErrorBoundary><GuaranteeClaimPage /></ErrorBoundary></ProtectedRoute>} />
+                <Route path="/explorers" element={<ErrorBoundary><ExplorerMarketplace /></ErrorBoundary>} />
                 <Route path="/explorer/marketplace" element={<ErrorBoundary><ExplorerMarketplace /></ErrorBoundary>} />
                 <Route path="/following" element={<ErrorBoundary><FollowingFeed /></ErrorBoundary>} />
                 <Route path="/founder/:userId" element={<ErrorBoundary><FounderPublicProfile /></ErrorBoundary>} />

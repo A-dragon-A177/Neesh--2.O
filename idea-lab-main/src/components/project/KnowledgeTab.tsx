@@ -19,6 +19,7 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { useDocuments } from "@/hooks/useDocuments";
+import ChatbotCreditsGate, { type ChatbotCreditsStatus } from "@/components/project/ChatbotCreditsGate";
 
 interface KnowledgeTabProps {
   projectId: string;
@@ -48,6 +49,8 @@ export default function KnowledgeTab({ projectId, kbSearchableInSearch = false, 
   const [pasteTitle, setPasteTitle] = useState("");
   const [pasteText, setPasteText] = useState("");
   const [retryingId, setRetryingId] = useState<string | null>(null);
+  const [credits, setCredits] = useState<ChatbotCreditsStatus | null>(null);
+  const isLocked = !credits?.unlocked;
 
   // Simulated live progress timer when uploading is active
   useEffect(() => {
@@ -157,8 +160,15 @@ export default function KnowledgeTab({ projectId, kbSearchableInSearch = false, 
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
+      <ChatbotCreditsGate projectId={projectId} onStatusChange={setCredits} />
+
       {/* Upload Section */}
-      <div className="bg-card rounded-2xl border border-border/30 p-4 sm:p-8 shadow-card">
+      <div className={`bg-card rounded-2xl border border-border/30 p-4 sm:p-8 shadow-card transition-opacity ${isLocked ? "opacity-60 pointer-events-none select-none" : ""}`}>
+        {isLocked && (
+          <p className="text-xs font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-sm px-3 py-2 mb-4">
+            Purchase a Chatbot Credits pack above to unlock document uploads and RAG training.
+          </p>
+        )}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">

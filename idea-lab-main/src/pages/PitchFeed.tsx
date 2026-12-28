@@ -317,9 +317,9 @@ const PitchCard = ({ pitch, isActive, onBlogOpen }: PitchCardProps) => {
       {/* 1. Top Header with Frosted White & Aqua Splash accents */}
       <div className="absolute top-0 left-0 right-0 z-30 flex items-center justify-between px-4 py-3 bg-white/95 backdrop-blur-md border-b border-[#85CED1]/60 shadow-sm">
         <Link
-          to="/sparks"
+          to="/spotlight"
           className="w-9 h-9 rounded-sm bg-[#85CED1]/20 hover:bg-[#85CED1]/35 text-[#0E7C86] border border-[#85CED1] flex items-center justify-center transition-all shrink-0 active:scale-95"
-          title="Back to Sparks"
+          title="Back to Spotlights"
         >
           <ArrowLeft className="w-4 h-4" />
         </Link>
@@ -936,7 +936,7 @@ const PitchFeed = () => {
           </div>
           <Loader2 className="w-8 h-8 text-[#0E7C86] animate-spin mx-auto" />
           <p className="text-slate-600 text-sm font-semibold">
-            {isWakingServer ? "Waking up server, retrying..." : "Loading Spotlight elevator pitches..."}
+            {isWakingServer ? "Waking up server, retrying..." : "Loading elevator pitch reels..."}
           </p>
         </div>
       </div>
@@ -986,14 +986,22 @@ const PitchFeed = () => {
           </div>
           <h2 className="text-xl font-extrabold text-slate-950">No Elevator Pitches Yet</h2>
           <p className="text-slate-600 text-sm font-medium">
-            No elevator pitches are live in Spotlight yet. Be the first founder to launch and showcase yours!
+            No elevator pitches are live in Pitch Reels yet. Browse Spotlights or post a Spark to launch yours!
           </p>
-          <Link
-            to="/onboarding/founder"
-            className="inline-flex items-center gap-2 bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 px-6 py-3 rounded-sm font-extrabold transition-colors"
-          >
-            <Sparkles className="w-4 h-4" /> Post Your Spark
-          </Link>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <Link
+              to="/spotlight"
+              className="inline-flex items-center gap-2 border border-[#85CED1] bg-white hover:bg-[#85CED1]/15 text-slate-900 px-5 py-3 rounded-sm font-bold text-xs transition-colors"
+            >
+              Browse Spotlights
+            </Link>
+            <Link
+              to="/onboarding/founder"
+              className="inline-flex items-center gap-2 bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 px-5 py-3 rounded-sm font-extrabold text-xs transition-colors"
+            >
+              <Sparkles className="w-4 h-4" /> Post Your Spark
+            </Link>
+          </div>
         </div>
       </div>
     );

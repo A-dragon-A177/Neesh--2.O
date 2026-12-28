@@ -150,11 +150,11 @@ export default function ProjectMobileNav({
   const tabs = [
     { id: "overview", label: "Overview", Icon: OverviewIcon },
     { id: "blog", label: "Editor", Icon: EditorIcon },
-    { id: "inbox", label: "Inbox", Icon: InboxIcon },
+    { id: "audience", label: "Audience", Icon: InboxIcon },
     { id: "chatbot", label: "Chatbot", Icon: ChatbotIcon },
   ];
 
-  const isMoreActive = ["elevator-pitch", "knowledge", "audience"].includes(activeTab);
+  const isMoreActive = ["elevator-pitch", "knowledge"].includes(activeTab);
 
   return (
     <>
@@ -175,7 +175,7 @@ export default function ProjectMobileNav({
               {isActive && (
                 <span className="active-dot" />
               )}
-              {item.id === "inbox" && badgeCount > 0 && (
+              {item.id === "audience" && badgeCount > 0 && (
                 <span className="nav-badge">{badgeCount > 9 ? "9+" : badgeCount}</span>
               )}
             </button>
@@ -226,12 +226,6 @@ export default function ProjectMobileNav({
                   label: "Train your ChatBot",
                   desc: "Upload training documents",
                   icon: Database,
-                },
-                {
-                  id: "audience",
-                  label: "Audience Insights",
-                  desc: "View detailed metrics & reports",
-                  icon: BarChart3,
                 },
               ].map((opt) => {
                 const Icon = opt.icon;
