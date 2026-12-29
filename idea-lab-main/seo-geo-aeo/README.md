@@ -2,7 +2,7 @@
 
 Everything needed to help people and AI tools find Neesh, understand it and describe it correctly.
 
-Written 29 December 2026. The landing page words, page titles and fixes 1, 3, 4 and 6 to 11 are now in the site code. Fix 2 still needs one setting in Vercel. Fix 16 must be done before the site is published. None of it is online until the site is published.
+Written 29 December 2026. The landing page words, page titles and fixes 1, 3, 4 and 6 to 11 are now in the site code. Fix 2 still needs one setting in Vercel. Fix 16 must be done before the site is published. The home page is now the 3D scroll page; its words are in `src/content/landing.ts`. None of it is online until the site is published.
 
 To change the landing page words later, edit `src/content/landing.ts` and `src/content/questions.ts`. The questions are also copied in `api/static-ssr.js`, so change them in both places.
 

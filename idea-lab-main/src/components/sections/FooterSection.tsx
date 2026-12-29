@@ -26,13 +26,14 @@ const NAV_LINKS = {
   ],
 };
 
-export default function FooterSection() {
+/** `onDark` is for the dark home page. */
+export default function FooterSection({ onDark = false }: { onDark?: boolean }) {
   return (
     <footer className="border-t border-border bg-card px-4 pb-8 pt-10 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-7xl">
         <div className="grid grid-cols-2 gap-8 sm:grid-cols-3 lg:grid-cols-5">
           <div className="col-span-2 sm:col-span-3 lg:col-span-2">
-            <NeeshLogo size="md" className="justify-start" />
+            <NeeshLogo size="md" onDark={onDark} className="justify-start" />
             <p className="mt-3 max-w-xs text-[15px] leading-relaxed text-muted-foreground">{FOOTER_LINE}</p>
           </div>
           {Object.entries(NAV_LINKS).map(([name, links]) => (
