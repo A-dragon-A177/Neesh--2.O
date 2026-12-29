@@ -1,5 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { AlertCircle, CheckCircle2, Clock, FileCheck2, Lock, XCircle } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Tag } from '@/components/feed/FeedParts';
 import {
   acceptClosingNote,
   rejectClosingNote,
@@ -8,6 +11,7 @@ import {
 } from '@/lib/huddlesApi';
 import { isHuddlesEnabled } from '@/lib/featureFlags';
 import { HUDDLE_COPY } from './copy';
+import { ErrorLine, FieldLabel, formatIst, HuddleCard } from './parts';
 
 interface ClosingNoteCardProps {
   huddle: HuddleDTO;
@@ -17,9 +21,9 @@ interface ClosingNoteCardProps {
 }
 
 function formatRemaining(iso?: string | null, nowMs?: number): string {
-  if (!iso || !nowMs) return '—';
+  if (!iso || !nowMs) return '';
   const diff = new Date(iso).getTime() - nowMs;
-  if (diff <= 0) return 'Due now';
+  if (diff <= 0) return 'a moment';
   const h = Math.floor(diff / 3600000);
   const m = Math.floor((diff % 3600000) / 60000);
   return `${h}h ${m}m`;
@@ -56,7 +60,7 @@ export const ClosingNoteCard: React.FC<ClosingNoteCardProps> = ({
     e.preventDefault();
     setErrorMsg(null);
     if (!found.trim() || !nextSteps.trim()) {
-      setErrorMsg('Both "What we found" and "What to do next" are required.');
+      setErrorMsg('Fill in both boxes first.');
       return;
     }
     setBusy(true);
@@ -68,7 +72,7 @@ export const ClosingNoteCard: React.FC<ClosingNoteCardProps> = ({
       });
       onUpdated?.(res.huddle);
     } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : `Failed to submit ${HUDDLE_COPY.closingNote}`);
+      setErrorMsg(err instanceof Error ? err.message : `Could not send the ${HUDDLE_COPY.closingNote}. Please try again.`);
     } finally {
       setBusy(false);
     }
@@ -81,7 +85,7 @@ export const ClosingNoteCard: React.FC<ClosingNoteCardProps> = ({
       const res = await acceptClosingNote(huddle.id);
       onUpdated?.(res.huddle);
     } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to accept note');
+      setErrorMsg(err instanceof Error ? err.message : 'Could not accept the note. Please try again.');
     } finally {
       setBusy(false);
     }
@@ -91,7 +95,7 @@ export const ClosingNoteCard: React.FC<ClosingNoteCardProps> = ({
     e.preventDefault();
     setErrorMsg(null);
     if (rejectReason.trim().length < 20) {
-      setErrorMsg('Rejection reason must be at least 20 characters.');
+      setErrorMsg('Write at least 20 letters so they know what is missing.');
       return;
     }
     setBusy(true);
@@ -100,194 +104,114 @@ export const ClosingNoteCard: React.FC<ClosingNoteCardProps> = ({
       setRejectMode(false);
       onUpdated?.(res.huddle);
     } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to reject note');
+      setErrorMsg(err instanceof Error ? err.message : 'Could not send this. Please try again.');
     } finally {
       setBusy(false);
     }
   };
 
-  // Already submitted (NOTE_SUBMITTED, DISPUTED, COMPLETED)
   if (huddle.note_submitted_at) {
     return (
-      <div className="bg-white border border-[#85CED1] rounded-sm p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
-          <div className="flex items-center gap-2 text-sm font-extrabold text-slate-950">
-            <FileCheck2 className="w-4 h-4 text-[#0E7C86]" />
-            {HUDDLE_COPY.closingNoteTitle}
-          </div>
-          {huddle.state === 'NOTE_SUBMITTED' && huddle.note_auto_accept_at && (
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-sm bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold">
-              <Clock className="w-3.5 h-3.5" />
-              Auto-accepts in {formatRemaining(huddle.note_auto_accept_at, nowMs)}
-            </span>
-          )}
-        </div>
-
-        <div className="space-y-3 text-xs">
+      <HuddleCard
+        title={HUDDLE_COPY.closingNoteTitle}
+        aside={
+          huddle.state === 'NOTE_SUBMITTED' &&
+          huddle.note_auto_accept_at && <Tag tone="blue">Accepted on its own in {formatRemaining(huddle.note_auto_accept_at, nowMs)}</Tag>
+        }
+      >
+        <dl className="space-y-3 text-base leading-relaxed">
           <div>
-            <span className="font-bold text-slate-900 block mb-0.5">What we found</span>
-            <p className="text-slate-700 leading-relaxed">{huddle.note_found}</p>
+            <dt className="font-bold">What we found</dt>
+            <dd className="whitespace-pre-wrap break-words text-muted-foreground">{huddle.note_found}</dd>
           </div>
           <div>
-            <span className="font-bold text-slate-900 block mb-0.5">What to do next</span>
-            <p className="text-slate-700 leading-relaxed">{huddle.note_next_steps}</p>
+            <dt className="font-bold">What to do next</dt>
+            <dd className="whitespace-pre-wrap break-words text-muted-foreground">{huddle.note_next_steps}</dd>
           </div>
           {huddle.note_resource && (
             <div>
-              <span className="font-bold text-slate-900 block mb-0.5">Extra resource</span>
-              <a
-                href={huddle.note_resource}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-[#0E7C86] font-semibold hover:underline"
-              >
-                {huddle.note_resource}
-              </a>
+              <dt className="font-bold">Useful link</dt>
+              <dd>
+                <a href={huddle.note_resource} target="_blank" rel="noopener noreferrer" className="break-all font-semibold text-link hover:underline">
+                  {huddle.note_resource}
+                </a>
+              </dd>
             </div>
           )}
-        </div>
+        </dl>
 
-        {errorMsg && (
-          <div className="p-3 rounded-sm bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0" />
-            <span>{errorMsg}</span>
-          </div>
-        )}
+        {errorMsg && <ErrorLine>{errorMsg}</ErrorLine>}
 
-        {/* S7: Founder review actions */}
         {callerRole === 'FOUNDER' && huddle.state === 'NOTE_SUBMITTED' && (
-          <div className="pt-3 border-t border-slate-200 space-y-3">
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={handleAccept}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-sm bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 text-xs font-extrabold disabled:opacity-50"
-              >
-                <CheckCircle2 className="w-3.5 h-3.5" /> Accept {HUDDLE_COPY.closingNoteTitle}
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => setRejectMode((prev) => !prev)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-sm border border-slate-200 hover:bg-red-50 hover:text-red-700 hover:border-red-200 text-slate-700 text-xs font-bold disabled:opacity-50"
-              >
-                <XCircle className="w-3.5 h-3.5" /> Reject (Dispute)
-              </button>
+          <>
+            <div className="grid gap-2 sm:flex">
+              <Button disabled={busy} onClick={handleAccept}>
+                Accept note
+              </Button>
+              <Button variant="secondary" disabled={busy} aria-expanded={rejectMode} onClick={() => setRejectMode((prev) => !prev)}>
+                Something is wrong
+              </Button>
             </div>
 
             {rejectMode && (
-              <form onSubmit={handleReject} className="space-y-2.5 p-3.5 rounded-sm bg-red-50/50 border border-red-200">
-                <label className="block text-xs font-bold text-red-900">
-                  Reason for rejection (20–500 characters)
-                </label>
-                <textarea
-                  rows={3}
-                  minLength={20}
-                  maxLength={500}
-                  value={rejectReason}
-                  onChange={(e) => setRejectReason(e.target.value)}
-                  placeholder="Explain what was missing from the closing note..."
-                  className="w-full bg-white border border-red-200 rounded-sm p-2.5 text-xs text-slate-900"
-                />
-                <div className="flex items-center justify-between text-[11px] text-slate-500">
-                  <span>{rejectReason.trim().length}/500</span>
-                  <button
-                    type="submit"
-                    disabled={busy}
-                    className="px-4 py-1.5 rounded-sm bg-red-600 text-white font-bold text-xs disabled:opacity-50"
-                  >
-                    Submit Dispute
-                  </button>
+              <form onSubmit={handleReject} className="space-y-3 border-t border-border pt-4">
+                <div>
+                  <FieldLabel htmlFor="note-reject" count={`${rejectReason.trim().length}/500`}>
+                    What is missing or wrong?
+                  </FieldLabel>
+                  <Textarea id="note-reject" rows={3} minLength={20} maxLength={500} value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} />
+                  <p className="mt-2 text-[13px] text-muted-foreground">At least 20 letters. This opens a dispute.</p>
                 </div>
+                <Button type="submit" variant="destructive" disabled={busy}>
+                  Open a dispute
+                </Button>
               </form>
             )}
-          </div>
+          </>
         )}
-      </div>
+      </HuddleCard>
     );
   }
 
-  // Explorer Note Form when unlocked
   if (canExplorerSubmit) {
     return (
-      <form onSubmit={handleNoteSubmit} className="bg-white border border-[#85CED1] rounded-sm p-5 space-y-4">
-        <div className="border-b border-slate-200 pb-3">
-          <h3 className="text-sm font-extrabold text-slate-950">
-            Write {HUDDLE_COPY.closingNoteTitle}
-          </h3>
-          <p className="text-xs text-slate-500 mt-0.5">
+      <HuddleCard title={`Write the ${HUDDLE_COPY.closingNote}`}>
+        <form onSubmit={handleNoteSubmit} className="space-y-4">
+          <p className="text-base text-muted-foreground">
             {huddle.state === 'OPEN'
-              ? 'Submitting now will close the chat and start the founder 48-hour review window.'
-              : `Submit before ${huddle.note_deadline_at ? new Date(huddle.note_deadline_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) : 'deadline'}.`}
+              ? 'Sending it closes the chat. The Founder then has 48 hours to check it.'
+              : huddle.note_deadline_at
+                ? `Send it before ${formatIst(huddle.note_deadline_at)}.`
+                : 'Send it as soon as you can.'}
           </p>
-        </div>
-
-        <div>
-          <label className="block text-xs font-bold text-slate-700 mb-1">
-            What we found ({found.length}/300)
-          </label>
-          <textarea
-            rows={2}
-            maxLength={300}
-            value={found}
-            onChange={(e) => setFound(e.target.value)}
-            className="w-full bg-slate-50 border border-slate-200 rounded-sm p-2.5 text-xs"
-          />
-        </div>
-
-        <div>
-          <label className="block text-xs font-bold text-slate-700 mb-1">
-            What to do next ({nextSteps.length}/300)
-          </label>
-          <textarea
-            rows={2}
-            maxLength={300}
-            value={nextSteps}
-            onChange={(e) => setNextSteps(e.target.value)}
-            className="w-full bg-slate-50 border border-slate-200 rounded-sm p-2.5 text-xs"
-          />
-        </div>
-
-        <div>
-          <label className="block text-xs font-bold text-slate-700 mb-1">
-            One extra resource URL (optional, {resource.length}/200)
-          </label>
-          <input
-            type="url"
-            maxLength={200}
-            value={resource}
-            onChange={(e) => setResource(e.target.value)}
-            placeholder="https://..."
-            className="w-full bg-slate-50 border border-slate-200 rounded-sm px-3 py-2 text-xs"
-          />
-        </div>
-
-        {errorMsg && (
-          <div className="p-2.5 rounded-sm bg-red-50 border border-red-200 text-red-700 text-xs">
-            {errorMsg}
+          <div>
+            <FieldLabel htmlFor="note-found" count={`${found.length}/300`}>
+              What we found
+            </FieldLabel>
+            <Textarea id="note-found" rows={3} maxLength={300} value={found} onChange={(e) => setFound(e.target.value)} />
           </div>
-        )}
-
-        <button
-          type="submit"
-          disabled={busy}
-          className="px-5 py-2.5 rounded-sm bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 text-xs font-extrabold disabled:opacity-50"
-        >
-          {busy ? 'Submitting...' : `Submit ${HUDDLE_COPY.closingNoteTitle}`}
-        </button>
-      </form>
+          <div>
+            <FieldLabel htmlFor="note-next" count={`${nextSteps.length}/300`}>
+              What to do next
+            </FieldLabel>
+            <Textarea id="note-next" rows={3} maxLength={300} value={nextSteps} onChange={(e) => setNextSteps(e.target.value)} />
+          </div>
+          <div>
+            <FieldLabel htmlFor="note-link">Useful link (optional)</FieldLabel>
+            <Input id="note-link" type="url" maxLength={200} value={resource} onChange={(e) => setResource(e.target.value)} placeholder="https://" />
+          </div>
+          {errorMsg && <ErrorLine>{errorMsg}</ErrorLine>}
+          <Button type="submit" disabled={busy}>
+            {busy ? 'Sending' : 'Send note'}
+          </Button>
+        </form>
+      </HuddleCard>
     );
   }
 
-  // Locked state
   return (
-    <div className="p-4 rounded-sm bg-slate-50 border border-dashed border-slate-300 text-xs text-slate-600 flex items-center gap-3">
-      <Lock className="w-4 h-4 text-slate-400 shrink-0" />
-      <span>
-        <strong>{HUDDLE_COPY.closingNoteTitle} locked:</strong> unlocks once both sides send 5 counted
-        messages (or at chat close if the Explorer has 5+).
-      </span>
-    </div>
+    <p className="rounded-3xl border border-border bg-card shadow-sm p-5 text-base text-muted-foreground sm:p-6">
+      <span className="font-bold text-foreground">The {HUDDLE_COPY.closingNote} comes last.</span> It opens once you have both sent 5 messages.
+    </p>
   );
 };

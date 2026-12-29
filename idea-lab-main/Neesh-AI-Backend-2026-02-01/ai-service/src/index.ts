@@ -31,7 +31,10 @@ const approvedProductionOrigins = [
     'https://www.neesh.ai',
     'https://neeshglobal.com',
     'https://www.neeshglobal.com',
-    'https://neesh-2-o.vercel.app'
+    'https://neesh-2-o.vercel.app',
+    // The Android and iPhone apps send these from inside the phone.
+    'https://localhost',
+    'capacitor://localhost'
 ];
 
 const developmentOrigins = [
@@ -131,6 +134,11 @@ app.use('/api', (req, res, next) => {
     if (req.method === 'OPTIONS') {
         return next();
     }
+    // Private founder-only GET routes under /sparks/:id/* must always pass through supabaseAuth
+    const isPrivateSparkGet =
+        req.method === 'GET' &&
+        /^\/sparks\/[^/]+\/(invite-status|invitable-explorers)\/?$/.test(req.path);
+
     // Skip auth for public endpoints
     const isPublicPath =
         req.path.startsWith('/public/') ||
@@ -143,7 +151,7 @@ app.use('/api', (req, res, next) => {
         req.path.startsWith('/ssr/') ||
         req.path === '/sparks/preview' ||
         (req.method === 'GET' && req.path === '/sparks') ||
-        (req.method === 'GET' && req.path.startsWith('/sparks/')) ||
+        (req.method === 'GET' && req.path.startsWith('/sparks/') && !isPrivateSparkGet) ||
         req.path.startsWith('/explorer/profile/') ||
         req.path === '/public/explorer-profiles' ||
         // Admin dashboard routes use requireAdminAuth (AdminToken or ADMIN Supabase JWT), except /admin/login
@@ -396,6 +404,7 @@ app.get('/api/sparks/:id/comments', publicRateLimiter, (req, res) => SparkCommen
 app.post('/api/sparks/:id/comments', (req, res) => SparkCommentController.createComment(req, res));
 app.patch('/api/sparks/:id/comments/:commentId', (req, res) => SparkCommentController.updateComment(req, res));
 app.delete('/api/sparks/:id/comments/:commentId', (req, res) => SparkCommentController.deleteComment(req, res));
+app.get('/api/founder/active-spark-passes', (req, res) => SparkInvitePassController.listActivePasses(req, res));
 app.get('/api/sparks/:id/invite-status', (req, res) => SparkInvitePassController.getStatus(req, res));
 app.get('/api/sparks/:id/invitable-explorers', (req, res) => SparkInvitePassController.listExplorers(req, res));
 app.post('/api/sparks/:id/invite-pass', (req, res) => SparkInvitePassController.purchasePass(req, res));
@@ -1015,6 +1024,8 @@ app.post('/api/access-chats/:chatId/close', (req, res) => AccessChatController.c
 app.post('/api/access-chats/:chatId/block', (req, res) => AccessChatController.closeOrBlockChat(req, res, 'BLOCKED'));
 app.get('/api/notifications', (req, res) => ConnectionsController.listNotifications(req, res));
 app.post('/api/notifications/:id/read', (req, res) => ConnectionsController.markRead(req, res));
+app.post('/api/notifications/devices', (req, res) => ConnectionsController.saveDevice(req, res));
+app.post('/api/notifications/devices/remove', (req, res) => ConnectionsController.removeDevice(req, res));
 app.post('/api/notifications/read-all', (req, res) => ConnectionsController.markAllRead(req, res));
 app.get('/api/notification-preferences', (req, res) => ConnectionsController.getPreferences(req, res));
 app.put('/api/notification-preferences', (req, res) => ConnectionsController.updatePreferences(req, res));
@@ -1309,8 +1320,8 @@ app.get('/api/projects/:projectId/audience-directory', async (req, res) => {
             );
             return {
                 id: m.id,
-                name: ep?.display_name || m.name || 'Explorer',
-                email: m.email || null,
+                // Never send emails to this list. Some old rows have an email saved as the name.
+                name: ep?.display_name || (String(m.name || '').includes('@') ? '' : m.name) || 'Explorer',
                 occupation: m.occupation || null,
                 userId: m.requester_user_id || ep?.user_id || null,
                 explorerId: ep?.id || null,

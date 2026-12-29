@@ -31,10 +31,10 @@ export function Toaster() {
             key={id}
             open={open}
             onOpenChange={onOpenChange}
-            className="relative bg-white border-2 border-[#09daed] shadow-[0_8px_25px_rgba(9,218,237,0.2)] rounded-xl px-4 py-3 flex items-start justify-between gap-3 max-w-[90vw] sm:max-w-md w-fit overflow-hidden font-sans my-1.5 pointer-events-auto text-left"
+            className="relative bg-white border-2 border-border shadow-md rounded-xl px-4 py-3 flex items-start justify-between gap-3 max-w-[90vw] sm:max-w-md w-fit overflow-hidden font-sans my-1.5 pointer-events-auto text-left"
           >
             {/* Bottom Accent Bar matching content width */}
-            <div className="absolute bottom-0 inset-x-3 h-[2.5px] bg-[#09daed] rounded-full" />
+            <div className="absolute bottom-0 inset-x-3 h-[2.5px] bg-brand rounded-full" />
 
             {/* Middle: Title & Description (No Logo) */}
             <div className="flex-1 min-w-0 pr-5">

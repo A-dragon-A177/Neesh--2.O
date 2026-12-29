@@ -36,11 +36,11 @@ export function ReportButton({ targetType, targetId, blockUserId, compact = true
         targetId,
         reason: trimmed,
       });
-      toast.success("Report submitted for admin review.");
+      toast.success("Sent. A person will check it.");
       setReason("");
       setOpen(false);
     } catch (err: any) {
-      toast.error(err?.message || "Failed to submit report.");
+      toast.error(err?.message || "We could not send your report. Please try again.");
     } finally {
       setSubmitting(false);
     }
@@ -68,10 +68,10 @@ export function ReportButton({ targetType, targetId, blockUserId, compact = true
           e.stopPropagation();
           setOpen(true);
         }}
-        className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-rose-700 transition-colors"
+        className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 text-[13px] font-medium text-muted-foreground transition-colors hover:text-red-700"
         aria-label={`Report ${targetType.toLowerCase()}`}
       >
-        <Flag className="w-3.5 h-3.5" />
+        <Flag className="h-4 w-4" aria-hidden="true" />
         {!compact && <span>Report</span>}
       </button>
 

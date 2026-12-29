@@ -1,29 +1,12 @@
+import { isStoreApp } from "@/lib/platform";
+import { shareLink } from "@/lib/share";
 import { useState, useEffect, useMemo, useCallback } from "react";
-import { useNavigate, Link } from "react-router-dom";
-import { Skeleton } from "@/components/ui/skeleton";
-import { motion, AnimatePresence } from "framer-motion";
+import { useNavigate } from "react-router-dom";
+import { BarChart3, ChevronDown, Layers, Trash2, Users } from "lucide-react";
+import { Avatar, CardSkeletons, SectionTitle, Stat } from "@/components/feed/FeedParts";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import {
-  Users,
-  Trash2,
-  Loader2,
-  ChevronDown,
-  ChevronUp,
-  Activity,
-  Bot,
-  BookOpen,
-  Flame,
-  Eye,
-  UserCheck,
-  MessageSquare,
-  HeartHandshake,
-  ShieldCheck,
-  User,
-  Tag,
-  ExternalLink,
-  Heart,
-} from "lucide-react";
 import apiClient from "@/lib/api";
 import {
   AlertDialog,
@@ -88,100 +71,6 @@ function computeValidationStage(totalInteractions: number): ValidationStage {
   return "validated";
 }
 
-// ─── Audience Acquisition Funnel ───
-interface FunnelStage {
-  label: string;
-  count: number;
-  percentage: number;
-  icon: any;
-  color: string;
-}
-
-const AudienceAcquisitionFunnel = ({
-  visitors = 0,
-  readers = 0,
-  chatInteractions = 0,
-  feedbackCount = 0,
-}: {
-  visitors: number;
-  readers: number;
-  chatInteractions: number;
-  feedbackCount: number;
-}) => {
-  const stages: FunnelStage[] = [
-    {
-      label: "Total Pitch Visitors",
-      count: visitors,
-      percentage: visitors > 0 ? 100 : 0,
-      icon: Users,
-      color: "from-cyan-500 to-blue-500",
-    },
-    {
-      label: "Active Blog Readers",
-      count: readers,
-      percentage: visitors > 0 ? Math.round((readers / visitors) * 100) : 0,
-      icon: BookOpen,
-      color: "from-blue-500 to-indigo-500",
-    },
-    {
-      label: "Chatbot Conversationalists",
-      count: chatInteractions,
-      percentage: visitors > 0 ? Math.round((chatInteractions / visitors) * 100) : 0,
-      icon: Bot,
-      color: "from-indigo-500 to-violet-500",
-    },
-    {
-      label: "Feedback Submissions",
-      count: feedbackCount,
-      percentage: visitors > 0 ? Math.round((feedbackCount / visitors) * 100) : 0,
-      icon: ShieldCheck,
-      color: "from-violet-500 to-purple-500",
-    },
-  ];
-
-  return (
-    <div className="bg-white border border-gray-100 rounded-2xl p-6 shadow-sm">
-      <div className="flex items-center justify-between mb-5">
-        <h4 className="font-bold text-gray-900 text-sm">Audience Acquisition Funnel</h4>
-        <span className="text-[10px] uppercase font-bold text-gray-400 bg-gray-50 px-2.5 py-1 rounded-full tracking-wider">
-          Real-time
-        </span>
-      </div>
-      <div className="space-y-4">
-        {stages.map((stage, i) => {
-          const Icon = stage.icon;
-          return (
-            <div key={i} className="space-y-1.5">
-              <div className="flex items-center justify-between text-xs font-semibold">
-                <div className="flex items-center gap-2 text-gray-600">
-                  <div
-                    className={`w-5 h-5 rounded-md bg-gradient-to-br ${stage.color} flex items-center justify-center text-white scale-90`}
-                  >
-                    <Icon className="w-3 h-3" />
-                  </div>
-                  <span>{stage.label}</span>
-                </div>
-                <div className="flex items-center gap-3">
-                  <span className="text-gray-900 font-bold">{stage.count}</span>
-                  <span className="text-gray-400 w-10 text-right">{stage.percentage}%</span>
-                </div>
-              </div>
-              <div className="h-2 w-full bg-gray-50 rounded-full overflow-hidden border border-gray-100/50">
-                <motion.div
-                  initial={{ width: 0 }}
-                  animate={{ width: `${stage.percentage}%` }}
-                  transition={{ duration: 0.8, delay: i * 0.1 }}
-                  className={`h-full rounded-full bg-gradient-to-r ${stage.color}`}
-                />
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-};
-
 const ProjectOverview = ({
   projectId,
   projectData,
@@ -211,6 +100,7 @@ const ProjectOverview = ({
     tags: [],
   });
   const [directoryLoading, setDirectoryLoading] = useState(true);
+  const [directoryFailed, setDirectoryFailed] = useState(false);
   const [selectedEntry, setSelectedEntry] = useState<AudienceExplorerEntry | null>(null);
   const [togglingId, setTogglingId] = useState<string | null>(null);
 
@@ -226,7 +116,9 @@ const ProjectOverview = ({
         shortlisted: data?.shortlisted || [],
         tags: data?.tags || [],
       });
+      setDirectoryFailed(false);
     } catch {
+      setDirectoryFailed(true);
       // Keep existing state silently on polling errors
     } finally {
       setDirectoryLoading(false);
@@ -246,14 +138,14 @@ const ProjectOverview = ({
         shortlisted: nextVal,
       });
       toast.success(
-        nextVal ? `Saved ${entry.name} to Shortlist.` : `Removed ${entry.name} from Shortlist.`
+        nextVal ? `Saved ${entry.name} to your Shortlist` : `Removed ${entry.name} from your Shortlist`
       );
       await loadDirectory();
       setSelectedEntry((prev) =>
         prev && prev.id === entry.id ? { ...prev, shortlisted: nextVal } : prev
       );
     } catch (err: any) {
-      toast.error(err?.message || "Failed to update shortlist.");
+      toast.error(err?.message || "Could not update your Shortlist.");
     } finally {
       setTogglingId(null);
     }
@@ -318,73 +210,62 @@ const ProjectOverview = ({
 
   const handleShare = () => {
     const url = generateShareableUrl(projectId, projectData.title);
-    navigator.clipboard.writeText(url);
-    toast.success("Link copied!", { description: "Shareable link copied to clipboard" });
+    shareLink(url, projectData.title);
   };
 
   const handleViewBlog = () => {
     const url = generateShareableUrl(projectId, projectData.title);
-    window.open(url, "_blank");
+    if (isStoreApp()) navigate(new URL(url).pathname);
+    else window.open(url, "_blank");
   };
 
   const handleTestChatbot = () => {
     navigate(`/project/${projectId}?tab=chatbot`);
   };
 
-  const renderCompactProfileCard = (entry: AudienceExplorerEntry) => (
-    <div
-      key={entry.id}
-      onClick={() => setSelectedEntry(entry)}
-      className="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200/80 bg-white hover:border-[#85CED1] hover:shadow-sm transition-all cursor-pointer"
-    >
-      <div className="flex items-center gap-3 min-w-0">
-        <div className="w-9 h-9 rounded-full bg-[#85CED1]/20 border border-[#85CED1] flex items-center justify-center text-[#0E7C86] font-extrabold text-xs shrink-0">
-          {entry.name ? entry.name.charAt(0).toUpperCase() : <User className="w-4 h-4" />}
-        </div>
-        <div className="min-w-0">
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-sm font-bold text-slate-900 truncate">{entry.name}</span>
-            {entry.grade && <PioneerGradeBadge grade={entry.grade as PioneerGrade} size="sm" />}
-          </div>
-          <div className="text-[11px] text-slate-500 truncate">
-            {entry.username ? `@${entry.username}` : entry.occupation || "Explorer"}
-            {entry.domainName ? ` · ${entry.domainName}` : ""}
-          </div>
-        </div>
-      </div>
+  const live = spotlightAnalytics;
+  const visitors = live?.spotlightOpens ?? live?.pitchViews ?? 0;
+  const numbers: Array<[string, number]> = [
+    ["Views", live?.pitchViews ?? 0],
+    ["Interested", live?.interestClicks ?? 0],
+    ["Access requests", live?.accessRequestsCount ?? 0],
+    ["Followers", live?.followsCount ?? 0],
+    ["Chatbot questions", live?.chatbotInteractions ?? 0],
+    ["Feedback", live?.feedbackSubmissions ?? 0],
+  ];
+  const steps: Array<[string, number]> = [
+    ["Opened your Spotlight", visitors],
+    ["Asked the chatbot", live?.chatbotInteractions ?? totalQuestions],
+    ["Sent feedback", live?.feedbackSubmissions ?? totalFeedback],
+  ];
+  const people: Array<{ title: string; list: AudienceExplorerEntry[]; empty: string }> = [
+    { title: "Viewers", list: directory.viewers, empty: "No views yet. Share your Spotlight or Pitch." },
+    { title: "Interacted", list: directory.interacted, empty: "Nobody has asked, replied or shown interest yet." },
+  ];
 
-      <div className="flex items-center gap-2 shrink-0">
-        {entry.interestTagLabel && (
-          <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-sm bg-[#85CED1]/15 border border-[#85CED1]/60 text-[#0E7C86] text-[10px] font-bold">
-            <Tag className="w-3 h-3" /> {entry.interestTagLabel}
+  const renderPerson = (entry: AudienceExplorerEntry) => (
+    <li key={entry.id}>
+      <button
+        type="button"
+        onClick={() => setSelectedEntry(entry)}
+        className="flex min-h-14 w-full items-center gap-3 rounded-2xl p-2 text-left transition-colors hover:bg-muted"
+      >
+        <Avatar name={entry.name} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-bold">{entry.name}</span>
+          <span className="block truncate text-[13px] text-muted-foreground">
+            {[entry.interestTagLabel, entry.domainName || entry.occupation].filter(Boolean).join(", ") || "Explorer"}
           </span>
-        )}
-        {entry.username && (
-          <Link
-            to={`/explorer/${entry.username}`}
-            onClick={(e) => e.stopPropagation()}
-            className="p-1.5 rounded-sm border border-slate-200 hover:border-[#85CED1] text-slate-500 hover:text-[#0E7C86]"
-            title="Open Explorer Profile"
-          >
-            <ExternalLink className="w-3.5 h-3.5" />
-          </Link>
-        )}
-      </div>
-    </div>
+        </span>
+        {entry.grade && <PioneerGradeBadge grade={entry.grade as PioneerGrade} size="sm" />}
+      </button>
+    </li>
   );
 
-  if (audienceLoading) {
-    return (
-      <div className="space-y-4 max-w-[1200px] mx-auto">
-        <Skeleton className="h-32 w-full" />
-        <Skeleton className="h-64 w-full" />
-        <Skeleton className="h-48 w-full" />
-      </div>
-    );
-  }
+  if (audienceLoading) return <CardSkeletons label="Loading your overview" className="mx-auto max-w-6xl" />;
 
   return (
-    <div className="space-y-6 max-w-[1200px] mx-auto">
+    <div className="mx-auto max-w-6xl space-y-4">
       <LinkProjectModal
         open={linkModalOpen}
         onOpenChange={setLinkModalOpen}
@@ -400,257 +281,181 @@ const ProjectOverview = ({
         togglingShortlist={Boolean(selectedEntry && togglingId === selectedEntry.id)}
       />
 
-      {/* 1. Title Tab: Idea Pulse Card */}
-      <div className="w-full">
-        <IdeaPulseCard
-          title={projectData.title}
-          summary={projectData.summary}
-          status={projectData.status}
-          validationStage={validationStage}
-          lastInteractionAt={lastInteractionAt}
-          onShare={handleShare}
-          onViewBlog={handleViewBlog}
-          onTestChatbot={handleTestChatbot}
-          onLinkProject={() => setLinkModalOpen(true)}
-        />
-      </div>
+      <IdeaPulseCard
+        title={projectData.title}
+        summary={projectData.summary}
+        status={projectData.status}
+        validationStage={validationStage}
+        lastInteractionAt={lastInteractionAt}
+        onShare={handleShare}
+        onViewBlog={handleViewBlog}
+        onTestChatbot={handleTestChatbot}
+        onLinkProject={() => setLinkModalOpen(true)}
+      />
 
-      {/* 2. Spotlight Real-Time Engagement & Flow */}
-      <div className="bg-white border border-slate-200/80 rounded-2xl p-5 sm:p-6 shadow-sm space-y-5">
-        <div className="flex items-center justify-between flex-wrap gap-2">
-          <h3 className="font-bold text-gray-900 text-base flex items-center gap-2 font-display">
-            <Activity className="w-4 h-4 text-cyan-600" />
-            Spotlight Real-Time Engagement & Flow
-          </h3>
-          <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full flex items-center gap-1.5 border border-emerald-200 font-sans">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" /> Live Data
-          </span>
-        </div>
+      <section className="rounded-3xl border border-border bg-card shadow-sm p-5 sm:p-6">
+        <SectionTitle icon={BarChart3}>
+          Your Spotlight <span className="text-link">so far</span>
+        </SectionTitle>
+        <dl className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {numbers.map(([label, value]) => (
+            <Stat key={label} value={value} label={label} />
+          ))}
+        </dl>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-          <div className="bg-gradient-to-br from-cyan-50/80 to-blue-50/40 border border-cyan-100/80 rounded-xl p-3 text-center">
-            <Eye className="w-5 h-5 text-cyan-600 mx-auto mb-1" />
-            <div className="text-xl font-black text-slate-900 font-display">
-              {spotlightAnalytics?.pitchViews ?? 0}
-            </div>
-            <div className="text-[10px] font-bold text-cyan-800 uppercase tracking-wider mt-0.5 font-sans">
-              Views
-            </div>
-          </div>
+        <h3 className="mt-6 text-base font-bold">From visit to feedback</h3>
+        <ul className="mt-3 space-y-4">
+          {steps.map(([label, count], i) => {
+            const share = visitors > 0 ? Math.min(100, Math.round((count / visitors) * 100)) : 0;
+            return (
+              <li key={label}>
+                <p className="flex items-baseline justify-between gap-3 text-sm">
+                  <span className="font-semibold">{label}</span>
+                  <span className="text-muted-foreground">
+                    <span className="font-bold text-foreground">{count}</span>
+                    {i > 0 && visitors > 0 && ` (${share}%)`}
+                  </span>
+                </p>
+                <div aria-hidden="true" className="mt-2 h-2.5 overflow-hidden rounded-full border border-border bg-muted">
+                  <div className="h-full rounded-full bg-brand transition-[width] duration-300" style={{ width: `${share}%` }} />
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
 
-          <div className="bg-gradient-to-br from-amber-50 to-yellow-50/50 border border-amber-200/60 rounded-xl p-3 text-center">
-            <Flame className="w-5 h-5 text-amber-500 fill-amber-500 mx-auto mb-1" />
-            <div className="text-xl font-black text-amber-900 font-display">
-              {spotlightAnalytics?.interestClicks ?? 0}
-            </div>
-            <div className="text-[10px] font-bold text-amber-700 uppercase tracking-wider mt-0.5 font-sans">
-              Interest
-            </div>
-          </div>
-
-          <div className="bg-gradient-to-br from-teal-50/80 to-cyan-50/40 border border-teal-100/80 rounded-xl p-3 text-center">
-            <UserCheck className="w-5 h-5 text-teal-600 mx-auto mb-1" />
-            <div className="text-xl font-black text-slate-900 font-display">
-              {spotlightAnalytics?.accessRequestsCount ?? 0}
-            </div>
-            <div className="text-[10px] font-bold text-teal-800 uppercase tracking-wider mt-0.5 font-sans">
-              Access Requests
-            </div>
-          </div>
-
-          <div className="bg-gradient-to-br from-indigo-50/80 to-sky-50/40 border border-indigo-100/80 rounded-xl p-3 text-center">
-            <Users className="w-5 h-5 text-indigo-600 mx-auto mb-1" />
-            <div className="text-xl font-black text-slate-900 font-display">
-              {spotlightAnalytics?.followsCount ?? 0}
-            </div>
-            <div className="text-[10px] font-bold text-indigo-800 uppercase tracking-wider mt-0.5 font-sans">
-              Followers
-            </div>
-          </div>
-
-          <div className="bg-gradient-to-br from-blue-50/80 to-cyan-50/40 border border-blue-100/80 rounded-xl p-3 text-center">
-            <MessageSquare className="w-5 h-5 text-blue-600 mx-auto mb-1" />
-            <div className="text-xl font-black text-slate-900 font-display">
-              {spotlightAnalytics?.chatbotInteractions ?? 0}
-            </div>
-            <div className="text-[10px] font-bold text-blue-800 uppercase tracking-wider mt-0.5 font-sans">
-              Chat Questions
-            </div>
-          </div>
-
-          <div className="bg-gradient-to-br from-emerald-50 to-teal-50/50 border border-emerald-100 rounded-xl p-3 text-center">
-            <HeartHandshake className="w-5 h-5 text-emerald-600 mx-auto mb-1" />
-            <div className="text-xl font-black text-slate-900 font-display">
-              {spotlightAnalytics?.feedbackSubmissions ?? 0}
-            </div>
-            <div className="text-[10px] font-bold text-emerald-700 uppercase tracking-wider mt-0.5 font-sans">
-              Feedbacks
-            </div>
-          </div>
-        </div>
-
-        {/* Acquisition Funnel */}
-        <AudienceAcquisitionFunnel
-          visitors={spotlightAnalytics?.spotlightOpens ?? spotlightAnalytics?.pitchViews ?? 0}
-          readers={Math.round((spotlightAnalytics?.spotlightOpens ?? 0) * 0.78)}
-          chatInteractions={spotlightAnalytics?.chatbotInteractions ?? totalQuestions}
-          feedbackCount={spotlightAnalytics?.feedbackSubmissions ?? totalFeedback}
-        />
-
-        {/* Viewer & Interacted Explorer Profiles */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-1">
-          {/* Viewers */}
-          <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-4 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h4 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                <Eye className="w-4 h-4 text-cyan-600" />
-                Explorer Viewers ({directory.viewers.length})
-              </h4>
-              {onOpenAudienceTab && (
-                <button
-                  type="button"
-                  onClick={onOpenAudienceTab}
-                  className="text-xs font-semibold text-[#0E7C86] hover:underline"
-                >
-                  View all in Audience →
+      <div className="grid gap-4 lg:grid-cols-2">
+        {people.map(({ title, list, empty }) => (
+          <section key={title} className="rounded-3xl border border-border bg-card shadow-sm p-5 sm:p-6">
+            <div className="flex min-h-11 items-center justify-between gap-3">
+              <SectionTitle icon={Users}>
+                {title} <span className="text-link">{list.length}</span>
+              </SectionTitle>
+              {onOpenAudienceTab && list.length > 0 && (
+                <button type="button" onClick={onOpenAudienceTab} className="min-h-11 rounded-full px-3 text-sm font-semibold text-link hover:bg-tint">
+                  See all<span className="sr-only"> {title.toLowerCase()}</span>
                 </button>
               )}
             </div>
             {directoryLoading ? (
-              <div className="py-6 flex justify-center">
-                <Loader2 className="w-4 h-4 animate-spin text-cyan-600" />
-              </div>
-            ) : directory.viewers.length === 0 ? (
-              <p className="text-xs text-slate-500 py-4 text-center">
-                No Explorer views recorded yet. Share your Spotlight or Pitch reel link.
+              <p role="status" className="py-6 text-base text-muted-foreground">
+                Loading
               </p>
-            ) : (
-              <div className="space-y-2">
-                {directory.viewers.slice(0, 6).map(renderCompactProfileCard)}
-              </div>
-            )}
-          </div>
-
-          {/* Interacted */}
-          <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-4 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h4 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                <Heart className="w-4 h-4 text-emerald-600" />
-                Interacted Explorers ({directory.interacted.length})
-              </h4>
-              {onOpenAudienceTab && (
-                <button
-                  type="button"
-                  onClick={onOpenAudienceTab}
-                  className="text-xs font-semibold text-[#0E7C86] hover:underline"
-                >
-                  Manage in Audience →
+            ) : directoryFailed && list.length === 0 ? (
+              <p role="alert" className="mt-1 text-base text-muted-foreground">
+                Could not load this.{" "}
+                <button type="button" onClick={loadDirectory} className="min-h-11 font-semibold text-link hover:underline">
+                  Try again
                 </button>
-              )}
-            </div>
+              </p>
+            ) : list.length === 0 ? (
+              <p className="mt-1 text-base text-muted-foreground">{empty}</p>
+            ) : (
+              <ul className="-mx-2 mt-2">{list.slice(0, 6).map(renderPerson)}</ul>
+            )}
+          </section>
+        ))}
+      </div>
+
+      <section className="rounded-3xl border border-border bg-card shadow-sm">
+        <h2>
+          <button
+            type="button"
+            aria-expanded={stage3Open}
+            onClick={() => setStage3Open((prev) => !prev)}
+            className="flex min-h-16 w-full items-center justify-between gap-3 rounded-3xl px-5 text-left text-xl font-bold tracking-tight sm:px-6"
+          >
+            <span className="flex items-center gap-2.5">
+              <span aria-hidden="true" className="flex h-9 w-9 items-center justify-center rounded-lg border border-link/25 bg-tint text-icon">
+                <Layers className="h-[18px] w-[18px]" />
+              </span>
+              Stage 3
+              <span className="text-base font-bold text-link">
+                {directory.shortlisted.length}
+              </span>
+            </span>
+            <ChevronDown className={cn("h-5 w-5 text-icon transition-transform", stage3Open && "rotate-180")} aria-hidden="true" />
+          </button>
+        </h2>
+        {stage3Open && (
+          <div className="border-t border-border px-5 pb-5 pt-4 sm:px-6 sm:pb-6">
             {directoryLoading ? (
-              <div className="py-6 flex justify-center">
-                <Loader2 className="w-4 h-4 animate-spin text-cyan-600" />
-              </div>
-            ) : directory.interacted.length === 0 ? (
-              <p className="text-xs text-slate-500 py-4 text-center">
-                No Explorer interactions recorded yet.
+              <p role="status" className="py-4 text-sm text-muted-foreground">
+                Loading shortlist...
+              </p>
+            ) : directory.shortlisted.length === 0 ? (
+              <p className="py-4 text-sm text-muted-foreground">
+                No one has been moved to the Shortlist yet. Save Explorers in the Audience tab to list them here.
               </p>
             ) : (
-              <div className="space-y-2">
-                {directory.interacted.slice(0, 6).map(renderCompactProfileCard)}
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* 3. Stage 3 (Empty shell) */}
-      <div className="bg-white/60 backdrop-blur-xl border border-gray-100/80 rounded-[2rem] overflow-hidden shadow-[0_8px_30px_rgb(0,0,0,0.02)]">
-        <button
-          type="button"
-          onClick={() => setStage3Open((prev) => !prev)}
-          className="w-full flex items-center justify-between p-5 md:p-6 text-left hover:bg-white/40 transition-colors gap-3"
-        >
-          <h3 className="font-bold text-gray-900 text-base md:text-lg font-display">Stage 3</h3>
-          {stage3Open ? (
-            <ChevronUp className="w-5 h-5 text-gray-400" />
-          ) : (
-            <ChevronDown className="w-5 h-5 text-gray-400" />
-          )}
-        </button>
-
-        <AnimatePresence initial={false}>
-          {stage3Open && (
-            <motion.div
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: "auto", opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: 0.25 }}
-              className="border-t border-gray-100/50 p-6 bg-slate-50/30 font-sans"
-            >
-              <p className="text-xs text-muted-foreground text-center py-4">
-                Coming soon — details will be added here.
-              </p>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
-
-      {/* Danger Zone — Delete Project */}
-      {onDeleteProject && (
-        <div className="border border-destructive/20 bg-card rounded-2xl p-5 md:p-6 shadow-sm mt-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
-                <Trash2 className="w-4 h-4 text-destructive" />
-                Delete Project
-              </h3>
-              <p className="text-xs text-muted-foreground mt-1">
-                Permanently delete this project and all associated data. This action cannot be undone.
-              </p>
-            </div>
-            <AlertDialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
-              <AlertDialogTrigger asChild>
-                <Button
-                  variant="outline"
-                  className="w-full sm:w-auto border-destructive/50 text-destructive hover:bg-destructive hover:text-destructive-foreground transition-colors h-10 px-4 rounded-xl"
-                >
-                  <Trash2 className="w-4 h-4 mr-2" />
-                  Delete Project
-                </Button>
-              </AlertDialogTrigger>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>Delete Project</AlertDialogTitle>
-                  <AlertDialogDescription>
-                    Are you sure you want to delete <strong>"{projectData.title}"</strong>? This action cannot be undone. All project data, linked projects, and associated content will be permanently removed.
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel>Cancel</AlertDialogCancel>
-                  <AlertDialogAction
-                    onClick={() => {
-                      setShowDeleteDialog(false);
-                      onDeleteProject();
-                    }}
-                    className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                    disabled={isDeleting}
+              <ul className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                {directory.shortlisted.map((entry) => (
+                  <li
+                    key={entry.id}
+                    className="flex min-h-14 cursor-default select-none items-center gap-3 rounded-2xl border border-border bg-muted/25 p-3"
                   >
-                    {isDeleting ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin mr-2" />
-                        Deleting...
-                      </>
-                    ) : (
-                      "Delete Project"
+                    <Avatar name={entry.name} />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-bold text-foreground">
+                        {entry.name}
+                      </p>
+                      <p className="truncate text-[13px] text-muted-foreground">
+                        {[
+                          entry.username ? `@${entry.username}` : null,
+                          entry.interestTagLabel,
+                          entry.domainName || entry.occupation,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ") || "Explorer"}
+                      </p>
+                    </div>
+                    {entry.grade && (
+                      <PioneerGradeBadge grade={entry.grade as PioneerGrade} size="sm" />
                     )}
-                  </AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
-        </div>
+        )}
+      </section>
+
+      {onDeleteProject && (
+        <section className="flex flex-col gap-4 rounded-3xl border border-border bg-card shadow-sm p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+          <div>
+            <SectionTitle icon={Trash2}>Delete this project</SectionTitle>
+            <p className="mt-1 text-sm text-muted-foreground">This removes everything in it. You cannot undo it.</p>
+          </div>
+          <AlertDialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
+            <AlertDialogTrigger asChild>
+              <Button variant="outline" className="border-destructive/40 text-destructive hover:bg-destructive hover:text-destructive-foreground">
+                Delete project
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Delete {projectData.title}?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  The page, the chatbot, linked projects and all feedback will be removed for good. You cannot undo this.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Keep it</AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={() => {
+                    setShowDeleteDialog(false);
+                    onDeleteProject();
+                  }}
+                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                  disabled={isDeleting}
+                >
+                  {isDeleting ? "Deleting" : "Delete project"}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </section>
       )}
     </div>
   );

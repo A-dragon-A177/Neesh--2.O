@@ -2,10 +2,12 @@ import { useState, useEffect, FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import Navbar from "@/components/Navbar";
 import FooterSection from "@/components/sections/FooterSection";
+import { useSeo } from "@/components/SeoHead";
 import apiClient from "@/lib/api";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Search, Sparkles, ArrowRight, Loader2, AlertCircle, BookOpen, Flame } from "lucide-react";
+import { Search, Sparkles } from "lucide-react";
+import { CardSkeletons, Chip, ChipRow, Eyebrow, Notice, PageHero, Tag } from "@/components/feed/FeedParts";
 import ReactMarkdown from "react-markdown";
 import { sanitizeSpotlightText } from "@/lib/sanitizeText";
 
@@ -63,9 +65,12 @@ export default function SearchPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    document.title = initialQuery ? `${initialQuery} — Search | Neesh` : "Search Startups & Sparks | Neesh";
-  }, [initialQuery]);
+  useSeo({
+    title: initialQuery ? `${initialQuery}, search | Neesh AI` : "Search | Neesh AI",
+    description: "Search startup ideas and startup pages on Neesh.",
+    path: "/search",
+    noindex: true,
+  });
 
   useEffect(() => {
     apiClient
@@ -122,57 +127,54 @@ export default function SearchPage() {
     applyParams(queryInput, domainFilter, typeFilter);
   };
 
-  return (
-    <div className="min-h-screen bg-white text-slate-950 flex flex-col">
-      <Navbar />
-      <main className="flex-1 pt-24 pb-16 px-4 sm:px-6 max-w-4xl mx-auto w-full space-y-6">
-        <div className="space-y-2">
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-950">Search Neesh</h1>
-          <p className="text-sm text-slate-600">
-            Find open Sparks and published Spotlights in plain English.
-          </p>
-        </div>
+  const searched = Boolean(searchParams.get("q"));
 
-        <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row gap-2">
-          <div className="relative flex-1">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+  return (
+    <div className="flex min-h-screen flex-col bg-background text-foreground">
+      <Navbar />
+      <main className="mx-auto w-full max-w-4xl flex-1 space-y-4 px-4 pb-16 sm:px-6">
+        <PageHero
+          card
+          icon={Search}
+          label="Search Neesh"
+          title="Find a"
+          accent="Startup or Spark"
+          text="Write what you are looking for in your own words."
+          className="md:mt-2"
+        />
+
+        <form role="search" onSubmit={handleSubmit} className="flex gap-2">
+          <div className="relative min-w-0 flex-1">
+            <Search className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
             <Input
+              type="search"
               value={queryInput}
               onChange={(e) => setQueryInput(e.target.value)}
-              placeholder='Try "tools that help small shops manage stock"'
+              placeholder="Describe a problem or a market"
               aria-label="Search startups and Sparks"
-              className="pl-9 h-11 bg-white border-slate-300"
+              className="h-12 pl-12 shadow-sm"
             />
           </div>
-          <Button type="submit" className="h-11 px-6 bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 font-extrabold">
+          <Button type="submit" size="lg">
             Search
           </Button>
         </form>
 
-        {/* Filters */}
-        <div className="flex flex-wrap items-center gap-2">
-          {(["all", "spotlights", "sparks"] as const).map((t) => (
-            <button
-              key={t}
-              type="button"
-              onClick={() => applyParams(queryInput, domainFilter, t)}
-              className={`px-3 py-1.5 rounded-sm text-xs font-bold border transition-colors ${
-                typeFilter === t
-                  ? "bg-[#0E7C86] text-white border-[#0E7C86]"
-                  : "bg-white text-slate-700 border-slate-200 hover:border-[#85CED1]"
-              }`}
-            >
-              {t === "all" ? "All Results" : t === "spotlights" ? "Spotlights" : "Sparks"}
-            </button>
-          ))}
-
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <ChipRow label="Show" className="min-w-0 flex-1">
+            {(["all", "spotlights", "sparks"] as const).map((t) => (
+              <Chip key={t} selected={typeFilter === t} onClick={() => applyParams(queryInput, domainFilter, t)}>
+                {t === "all" ? "All" : t === "spotlights" ? "Spotlights" : "Sparks"}
+              </Chip>
+            ))}
+          </ChipRow>
           <select
-            aria-label="Filter by domain"
+            aria-label="Domain"
             value={domainFilter}
             onChange={(e) => applyParams(queryInput, e.target.value, typeFilter)}
-            className="h-8 rounded-sm border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700"
+            className="h-11 rounded-xl border border-input bg-card px-4 text-base font-medium shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:max-w-56"
           >
-            <option value="">All Domains</option>
+            <option value="">All domains</option>
             {domains.map((d) => (
               <option key={d.id} value={d.name}>
                 {d.name}
@@ -181,108 +183,63 @@ export default function SearchPage() {
           </select>
         </div>
 
-        {/* Loading State */}
-        {loading && (
-          <div className="py-12 text-center space-y-3">
-            <Loader2 className="w-7 h-7 animate-spin text-[#0E7C86] mx-auto" />
-            <p className="text-sm text-slate-600">Searching published Spotlights and open Sparks...</p>
-          </div>
-        )}
+        {loading && <CardSkeletons label="Searching" />}
 
-        {/* Error State */}
         {!loading && error && (
-          <div className="p-6 rounded-sm border border-rose-200 bg-rose-50 text-center space-y-3">
-            <AlertCircle className="w-6 h-6 text-rose-600 mx-auto" />
-            <p className="text-sm font-medium text-rose-900">{error}</p>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => executeSearch(queryInput, domainFilter, typeFilter)}
-            >
-              Try again
-            </Button>
-          </div>
+          <Notice role="alert" title="Search did not work" text={error}>
+            <Button onClick={() => executeSearch(queryInput, domainFilter, typeFilter)}>Try again</Button>
+          </Notice>
         )}
 
-        {/* Empty prompt before searching */}
-        {!loading && !error && !searchParams.get("q") && (
-          <div className="p-8 rounded-sm border border-slate-200 bg-slate-50/60 text-center space-y-2">
-            <Search className="w-7 h-7 text-[#0E7C86] mx-auto" />
-            <p className="font-semibold text-slate-800 text-sm">
-              Ask a problem or describe a market above
-            </p>
-            <p className="text-xs text-slate-500">
-              Search covers public Spotlights, open Sparks, and opt-in Knowledge Bases.
-            </p>
-          </div>
+        {!loading && !error && !searched && (
+          <Notice title="Find a startup or a Spark" text="Write what you are looking for in your own words, like: tools that help small shops manage stock." />
         )}
 
-        {/* Results & Cited AI Answer */}
         {!loading && !error && data && (
-          <div className="space-y-6">
-            {/* 1. Matching Startups First */}
+          <div className="space-y-4">
             {data.results.length > 0 && (
-              <section className="space-y-3">
-                <h2 className="text-sm font-extrabold uppercase tracking-wider text-slate-500">
-                  Matching Startups ({data.results.length})
+              <section>
+                <h2 className="mb-3 text-xl font-extrabold tracking-tight">
+                  Results <span className="text-link">{data.results.length}</span>
                 </h2>
-                <div className="space-y-3">
+                {data.aiUnavailable && (
+                  <p className="mb-3 text-sm text-muted-foreground">The explained answer is not available right now. These are the direct matches.</p>
+                )}
+                <ul className="space-y-3">
                   {data.results.map((item) => (
-                    <Link
-                      key={`${item.entityType}-${item.id}`}
-                      to={item.url}
-                      className="block p-4 sm:p-5 rounded-sm border border-slate-200 bg-white hover:border-[#85CED1] shadow-sm transition-all"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-                        <div className="flex items-center gap-2 min-w-0">
-                          {item.entityType === "SPOTLIGHT" ? (
-                            <BookOpen className="w-4 h-4 text-[#0E7C86] shrink-0" />
-                          ) : (
-                            <Flame className="w-4 h-4 text-amber-600 shrink-0" />
-                          )}
-                          <h3 className="font-bold text-slate-950 text-base truncate">{item.title}</h3>
+                    <li key={`${item.entityType}-${item.id}`}>
+                      <Link to={item.url} className="block rounded-3xl border border-border bg-card p-5 transition-shadow hover:shadow-md">
+                        <div className="flex flex-wrap gap-1.5">
+                          <Tag tone={item.entityType === "SPOTLIGHT" ? "solid" : "blue"}>{item.entityType === "SPOTLIGHT" ? "Spotlight" : "Spark"}</Tag>
+                          {item.domain && <Tag>{item.domain}</Tag>}
                         </div>
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-[11px] font-bold px-2 py-0.5 rounded-sm bg-slate-100 text-slate-700">
-                            {item.entityType === "SPOTLIGHT" ? "Spotlight" : "Open Spark"}
-                          </span>
-                          <span className="text-[11px] font-bold px-2 py-0.5 rounded-sm bg-[#85CED1]/20 text-[#0E7C86]">
-                            {item.domain}
-                          </span>
-                        </div>
-                      </div>
-                      <p className="text-xs font-medium text-[#0E7C86] mb-1">{item.whyMatched}</p>
-                      <p className="text-sm text-slate-600 line-clamp-2">{item.summary}</p>
-                    </Link>
+                        <h3 className="mt-3 break-words text-lg font-bold leading-snug tracking-tight">{item.title}</h3>
+                        <p className="mt-1 line-clamp-2 break-words text-base text-muted-foreground">{item.summary}</p>
+                        {item.whyMatched && <p className="mt-2 text-sm font-medium text-link">{item.whyMatched}</p>}
+                      </Link>
+                    </li>
                   ))}
-                </div>
+                </ul>
               </section>
             )}
 
-            {/* 2. Explained Cited AI Answer */}
             {data.aiAnswer && (
-              <section className="p-5 rounded-sm border border-[#85CED1] bg-[#F4FAFB] space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[#0E7C86]">
-                    <Sparkles className="w-4 h-4" /> Explained Answer
-                  </div>
-                  {data.cached && (
-                    <span className="text-[11px] text-slate-500 font-medium">Cached</span>
-                  )}
-                </div>
-                <div className="prose prose-sm max-w-none text-slate-800 [&_a]:text-[#0E7C86] [&_a]:font-semibold [&_a]:underline">
+              <section className="rounded-3xl border border-border bg-card shadow-sm p-5 sm:p-6">
+                <Eyebrow icon={Sparkles} boxed>AI answer</Eyebrow>
+                <h2 className="mt-3 text-xl font-extrabold tracking-tight">Explained Answer</h2>
+                <div className="prose prose-sm mt-2 max-w-none text-base text-foreground [&_a]:font-semibold [&_a]:text-link [&_a]:underline">
                   <ReactMarkdown>{sanitizeSpotlightText(data.aiAnswer)}</ReactMarkdown>
                 </div>
+                <p className="mt-3 text-[13px] text-muted-foreground">Written by AI from these pages. It can be wrong.</p>
                 {data.citations.length > 0 && (
-                  <div className="pt-2 border-t border-[#85CED1]/40 flex flex-wrap gap-2">
+                  <div className="mt-3 flex flex-wrap gap-2">
                     {data.citations.map((c) => (
                       <Link
                         key={`${c.entityType}-${c.index}`}
                         to={c.url}
-                        className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-sm bg-white border border-[#85CED1]/70 text-[#0E7C86] hover:bg-[#85CED1]/15"
+                        className="inline-flex min-h-11 items-center rounded-lg border border-link/25 bg-tint px-4 py-2 text-sm font-semibold text-link hover:bg-tint/70"
                       >
-                        [{c.index}] {c.title}
+                        {c.index}. {c.title}
                       </Link>
                     ))}
                   </div>
@@ -290,30 +247,12 @@ export default function SearchPage() {
               </section>
             )}
 
-            {data.aiUnavailable && data.results.length > 0 && (
-              <div className="p-3 rounded-sm border border-amber-200 bg-amber-50 text-xs text-amber-900">
-                Explained AI summary is temporarily unavailable — showing direct keyword & topic matches above.
-              </div>
-            )}
-
-            {/* 3. Weak Match Fallback */}
-            {data.weakMatch && (
-              <div className="p-6 rounded-sm border border-dashed border-[#85CED1] bg-slate-50 text-center space-y-3">
-                <p className="font-bold text-slate-900 text-base">
-                  {data.weakMatchMessage || "No strong startup matches found yet."}
-                </p>
-                <p className="text-xs text-slate-600 max-w-md mx-auto">
-                  Haven't seen anyone building this yet? Launch it as a Spark to test demand with verified Explorers.
-                </p>
-                <Link
-                  to={data.postSparkUrl || `/onboarding/founder?q=${encodeURIComponent(data.query)}`}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-sm bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 font-extrabold text-sm"
-                >
-                  <Sparkles className="w-4 h-4" />
-                  {data.postSparkCta || "Post this as a Spark"}
-                  <ArrowRight className="w-4 h-4" />
-                </Link>
-              </div>
+            {(data.weakMatch || data.results.length === 0) && (
+              <Notice title={data.weakMatchMessage || "Nothing close to this yet"} text="Post it as a Spark and see if people want it.">
+                <Button asChild>
+                  <Link to={data.postSparkUrl || `/onboarding/founder?q=${encodeURIComponent(data.query)}`}>{data.postSparkCta || "Post a Spark"}</Link>
+                </Button>
+              </Notice>
             )}
           </div>
         )}

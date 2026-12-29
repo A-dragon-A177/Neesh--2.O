@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { HeartHandshake, Undo2, X } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { toast } from 'sonner';
 import { isHuddlesEnabled } from '@/lib/featureFlags';
 import { tapHelped, undoHelped } from '@/lib/huddlesApi';
@@ -89,74 +90,48 @@ export const HelpedButton: React.FC<HelpedButtonProps> = ({
 
   if (helped) {
     return (
-      <div className="inline-flex items-center gap-1.5">
-        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-sm bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold">
-          <HeartHandshake className="w-3.5 h-3.5" /> {HUDDLE_COPY.helped} ({assistsCount})
+      <div className="inline-flex items-center gap-2">
+        <span className="inline-flex h-11 items-center rounded-full bg-brand-soft px-5 text-sm font-semibold text-brand-foreground">
+          {HUDDLE_COPY.helped} ({assistsCount})
         </span>
-        <button
-          type="button"
-          onClick={handleUndo}
-          disabled={busy}
-          title="Undo within 10 minutes"
-          className="inline-flex items-center gap-1 px-2 py-1 rounded-sm border border-slate-200 text-slate-500 hover:text-slate-900 hover:bg-slate-50 text-[11px] font-medium"
-        >
-          <Undo2 className="w-3 h-3" /> Undo
-        </button>
+        <Button type="button" variant="ghost" onClick={handleUndo} disabled={busy} title="Undo within 10 minutes">
+          Undo
+        </Button>
       </div>
     );
   }
 
   if (showNoteForm) {
     return (
-      <form onSubmit={handleSubmitTap} className="w-full sm:w-auto flex flex-col gap-1.5 p-2.5 rounded-sm border border-[#85CED1] bg-[#85CED1]/10">
-        <div className="flex items-center justify-between gap-2">
-          <label className="text-[11px] font-bold text-slate-800">
-            What I will change <span className="text-slate-500 font-normal">(10–200 chars)</span>
-          </label>
-          <button
-            type="button"
-            onClick={() => setShowNoteForm(false)}
-            className="text-slate-400 hover:text-slate-700"
-            aria-label="Cancel"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-        <div className="flex flex-col sm:flex-row gap-1.5">
-          <input
+      <form onSubmit={handleSubmitTap} className="w-full rounded-2xl bg-muted p-4">
+        <label className="block text-sm font-semibold">
+          What will you change?
+          <Input
             type="text"
             value={changeNote}
             onChange={(e) => setChangeNote(e.target.value.slice(0, 200))}
-            placeholder="e.g., Clarify onboarding pricing on hero screen"
-            className="min-w-[230px] px-2.5 py-1 rounded-sm border border-slate-300 bg-white text-xs text-slate-900"
+            placeholder="For example, show the price on the first screen"
+            className="mt-2 bg-card font-normal"
             maxLength={200}
             autoFocus
           />
-          <button
-            type="submit"
-            disabled={busy || !isNoteValid}
-            className="px-3 py-1 rounded-sm bg-[#0E7C86] hover:bg-[#0b666e] text-white text-xs font-bold disabled:opacity-50"
-          >
-            Save {HUDDLE_COPY.helped}
-          </button>
+        </label>
+        <p className="mt-2 text-[13px] text-muted-foreground">{trimmedNote.length} of 200 letters, at least 10</p>
+        <div className="mt-3 flex justify-end gap-2">
+          <Button type="button" variant="ghost" onClick={() => setShowNoteForm(false)}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={busy || !isNoteValid}>
+            Save
+          </Button>
         </div>
-        <span className={`text-[10px] ${isNoteValid ? 'text-emerald-700' : 'text-slate-500'}`}>
-          {trimmedNote.length}/200 characters
-        </span>
       </form>
     );
   }
 
   return (
-    <button
-      type="button"
-      onClick={() => setShowNoteForm(true)}
-      disabled={busy}
-      title={`Give +1 ${HUDDLE_COPY.assist}`}
-      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-sm border border-[#85CED1] bg-[#85CED1]/15 hover:bg-[#85CED1]/30 text-slate-900 text-xs font-bold transition-colors disabled:opacity-50"
-    >
-      <HeartHandshake className="w-3.5 h-3.5 text-[#0E7C86]" />
+    <Button type="button" variant="secondary" onClick={() => setShowNoteForm(true)} disabled={busy} title={`Give +1 ${HUDDLE_COPY.assist}`}>
       {HUDDLE_COPY.helped} ({assistsCount})
-    </button>
+    </Button>
   );
 };

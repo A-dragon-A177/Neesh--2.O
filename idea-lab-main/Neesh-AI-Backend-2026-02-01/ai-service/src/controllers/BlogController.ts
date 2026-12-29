@@ -461,7 +461,15 @@ export class BlogController {
                 });
             }
 
-            return res.json(this.transformBlog(finalBlog));
+            const { ChatbotCreditsService } = await import('../services/ChatbotCreditsService');
+            const readiness = await ChatbotCreditsService.getChatbotReadiness(projectId).catch(() => ({
+                enabled: false,
+            }));
+
+            return res.json({
+                ...this.transformBlog(finalBlog),
+                chatbotEnabled: Boolean(readiness.enabled),
+            });
         } catch (error) {
             console.error('[BlogController] getPublicBlog error:', error);
             return res.status(500).json({ error: 'Internal server error' });

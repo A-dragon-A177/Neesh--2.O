@@ -1,18 +1,13 @@
+import { isStoreApp } from '@/lib/platform';
 import React, { useCallback, useEffect, useState } from 'react';
 import apiClient from '@/lib/api';
 import { PioneerGradeBadge, type PioneerGrade } from '@/components/pioneer/PioneerGradeBadge';
-import {
-  Clock,
-  Lock,
-  Send,
-  Search,
-  CheckCircle2,
-  AlertCircle,
-  Loader2,
-  Users,
-  Sparkles,
-  UserPlus,
-} from 'lucide-react';
+import { Avatar, SectionTitle, Stat, Tag } from '@/components/feed/FeedParts';
+import { PriceLine, moneyError, usd } from '@/components/money/MoneyParts';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { cn } from '@/lib/utils';
+import { Loader2, UserPlus } from 'lucide-react';
 
 interface InvitePassInfo {
   id: string;
@@ -118,7 +113,7 @@ export const SparkInvitePanel: React.FC<{ sparkId: string }> = ({ sparkId }) => 
       const data = await apiClient.get<InviteStatusResponse>(`/api/sparks/${sparkId}/invite-status`);
       setStatus(data);
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Failed to load Spark invitation status.');
+      setErrorMsg(moneyError(err, 'Your invites did not load. Try again.'));
     } finally {
       setLoading(false);
     }
@@ -177,10 +172,10 @@ export const SparkInvitePanel: React.FC<{ sparkId: string }> = ({ sparkId }) => 
       );
       setStatus(res.status);
       setSuccessMsg(
-        `Invite Pass activated: $${selectedDollars} for ${selectedDollars * 24} hours and ${selectedDollars * 10} personal Explorer invites${res.mockActivated ? ' (local sandbox).' : '.'}`
+        `Your Invite Pass is on: ${selectedDollars * 24} hours and ${selectedDollars * 10} invites${res.mockActivated ? ' (test payment, no money taken).' : '.'}`
       );
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Could not activate invite pass.');
+      setErrorMsg(moneyError(err, 'The pass did not start. Try again.'));
     } finally {
       setPurchasing(false);
     }
@@ -202,162 +197,106 @@ export const SparkInvitePanel: React.FC<{ sparkId: string }> = ({ sparkId }) => 
       setExplorers((prev) =>
         prev.map((e) => (e.id === explorerId ? { ...e, alreadyInvited: true } : e))
       );
-      setSuccessMsg(`Personal Spark invite sent to ${name}.`);
+      setSuccessMsg(`Invite sent to ${name}.`);
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Failed to send invite.');
+      setErrorMsg(moneyError(err, 'The invite was not sent. Try again.'));
     } finally {
       setInvitingId(null);
     }
   };
 
   if (loading) {
-    return (
-      <div className="bg-white border border-[#85CED1]/70 rounded-sm p-6 shadow-sm flex items-center gap-2 text-xs text-slate-500">
-        <Loader2 className="w-4 h-4 animate-spin text-[#0E7C86]" /> Loading Spark window & invitation status...
-      </div>
-    );
+    return <div role="status" aria-label="Loading invites" className="h-32 animate-pulse rounded-3xl border border-border bg-card shadow-sm" />;
   }
 
   if (!status) {
     return errorMsg ? (
-      <div className="bg-red-50 border border-red-200 rounded-sm p-4 text-xs text-red-700 flex items-center gap-2">
-        <AlertCircle className="w-4 h-4 shrink-0" /> {errorMsg}
-      </div>
+      <section className="rounded-3xl border border-border bg-card shadow-sm p-5 sm:p-6">
+        <SectionTitle icon={UserPlus}>Invite Explorers</SectionTitle>
+        <p role="alert" className="mt-2 text-sm font-semibold text-red-700">{errorMsg}</p>
+        <Button variant="secondary" onClick={loadStatus} className="mt-4">
+          Try again
+        </Button>
+      </section>
     ) : null;
   }
+
+  // The store apps do not sell passes. A pass bought on the website still works there.
+  const canBuy = !isStoreApp();
+  if (!canBuy && !status.activePass && !status.spotlightEligible && status.invitedExplorers.length === 0) return null;
 
   const freeMsLeft = Math.max(0, new Date(status.freeWindowEndsAt).getTime() - nowMs);
   const passMsLeft = status.activePass
     ? Math.max(0, new Date(status.activePass.expiresAt).getTime() - nowMs)
     : 0;
-  const progressPct = Math.min(
-    100,
-    Math.round((status.distinctExplorerCount / status.requiredInteractions) * 100)
-  );
   const hoursPerDollar = status.pricing?.hoursPerDollar ?? 24;
   const invitesPerDollar = status.pricing?.invitesPerDollar ?? 10;
 
   return (
-    <div className="bg-white border border-[#85CED1]/70 rounded-sm p-6 shadow-sm space-y-5">
-      <div className="flex items-center justify-between flex-wrap gap-2">
-        <h2 className="text-lg font-extrabold text-slate-950 flex items-center gap-2">
-          <UserPlus className="w-5 h-5 text-[#0E7C86]" /> Spark Window & Explorer Invitations
-        </h2>
-        {status.spotlightEligible ? (
-          <span className="px-2.5 py-1 rounded-sm text-[10px] font-bold uppercase tracking-wider bg-emerald-50 border border-emerald-200 text-emerald-700">
-            5/5 Reached
-          </span>
-        ) : status.freeWindowOpen ? (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm text-[10px] font-bold uppercase tracking-wider bg-[#85CED1]/20 border border-[#85CED1] text-[#0E7C86]">
-            <Clock className="w-3 h-3" /> 48h Open Window
-          </span>
-        ) : status.activePass ? (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm text-[10px] font-bold uppercase tracking-wider bg-emerald-50 border border-emerald-200 text-emerald-700">
-            <Sparkles className="w-3 h-3" /> Invite Pass Active
-          </span>
-        ) : (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm text-[10px] font-bold uppercase tracking-wider bg-amber-50 border border-amber-200 text-amber-700">
-            Invite Pass Unlocked
-          </span>
-        )}
-      </div>
-
-      {/* Organic interaction progress */}
-      <div className="p-4 rounded-sm bg-slate-50 border border-slate-200 space-y-2">
-        <div className="flex items-center justify-between text-xs">
-          <span className="text-slate-700 font-semibold">Distinct Explorer Interactions</span>
-          <span className="font-extrabold text-slate-950">
-            {status.distinctExplorerCount} / {status.requiredInteractions}
-          </span>
-        </div>
-        <div className="w-full bg-slate-200 rounded-full h-2.5 overflow-hidden">
-          <div
-            className={`h-2.5 rounded-full transition-all duration-500 ${
-              status.spotlightEligible ? 'bg-emerald-500' : 'bg-[#85CED1]'
-            }`}
-            style={{ width: `${progressPct}%` }}
-          />
-        </div>
-      </div>
+    <section
+      aria-labelledby="invite-title"
+      className={cn('rounded-3xl border bg-card p-5 shadow-sm sm:p-6', status.subscriptionUnlocked && !status.activePass ? 'border-link/40' : 'border-border')}
+    >
+      <SectionTitle id="invite-title" icon={UserPlus}>Invite Explorers</SectionTitle>
 
       {errorMsg && (
-        <div role="alert" className="p-3 rounded-sm bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2">
-          <AlertCircle className="w-4 h-4 shrink-0" />
-          <span>{errorMsg}</span>
-        </div>
+        <p role="alert" className="mt-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">
+          {errorMsg}
+        </p>
       )}
-
       {successMsg && (
-        <div className="p-3 rounded-sm bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 shrink-0" />
-          <span>{successMsg}</span>
-        </div>
+        <p role="status" className="mt-3 rounded-2xl border border-brand bg-brand-soft/40 px-4 py-3 text-sm font-semibold">
+          {successMsg}
+        </p>
       )}
 
-      {/* STATE 1: Reached 5 interactions */}
+      {/* Enough Explorers have responded: invites are not needed */}
       {status.spotlightEligible && (
-        <div className="p-5 rounded-sm bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 leading-relaxed">
-          Your Spark reached <strong>{status.distinctExplorerCount} distinct Explorer interactions</strong>. Personal invite passes are not needed — use the <strong>Create your Spotlight</strong> button above to graduate this Spark.
-        </div>
+        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+          {status.distinctExplorerCount} Explorers have responded, so you do not need invites. Rate their responses to open a Spotlight.
+        </p>
       )}
 
-      {/* STATE 2: Inside free 48-hour open window (invites locked) */}
-      {!status.spotlightEligible && status.freeWindowOpen && (
-        <div className="p-5 rounded-sm bg-[#85CED1]/10 border border-[#85CED1] space-y-3">
-          <div className="flex items-center justify-between flex-wrap gap-2">
-            <div className="flex items-center gap-2 text-xs font-bold text-[#0E7C86] uppercase tracking-wider">
-              <Lock className="w-4 h-4" /> Personal Invites Locked During 48h Window
-            </div>
-            <div className="font-mono text-base sm:text-lg font-extrabold text-slate-950 bg-white border border-[#85CED1] px-3 py-1 rounded-sm">
-              {formatCountdown(freeMsLeft)}
-            </div>
-          </div>
-          <p className="text-xs text-slate-700 leading-relaxed">
-            Your Spark is currently open for free organic feedback from Explorers. You cannot send personal invitations until the <strong>48-hour (2-day) countdown ends</strong>. If it still has fewer than {status.requiredInteractions} Explorer interactions after that, the <strong>Invite Pass subscription</strong> will unlock here (<strong>$1 = 24 hrs & 10 invites</strong>, <strong>$2 = 48 hrs & 20 invites</strong>, and so on).
+      {/* First 48 hours: invites are locked */}
+      {canBuy && !status.spotlightEligible && status.freeWindowOpen && (
+        <>
+          <p className="mt-3 rounded-2xl border border-link/25 bg-tint px-4 py-3 text-center font-mono text-2xl font-bold tabular-nums text-link">{formatCountdown(freeMsLeft)}</p>
+          <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+            until you can invite Explorers yourself. Anyone can respond now, for free. If you still need responses after that, an
+            Invite Pass is $1 for {hoursPerDollar} hours and {invitesPerDollar} invites.
           </p>
-        </div>
+        </>
       )}
 
-      {/* STATE 3: 48h window ended, < 5 interactions, no active pass -> subscription tab */}
-      {status.subscriptionUnlocked && !status.activePass && (
-        <div className="p-5 rounded-sm bg-amber-50/60 border border-amber-200 space-y-4">
-          <div>
-            <span className="text-[11px] font-extrabold uppercase tracking-wider text-amber-800 block mb-1">
-              48-Hour Window Ended · {status.distinctExplorerCount}/{status.requiredInteractions} Interactions
-            </span>
-            <h3 className="text-base font-extrabold text-slate-950">
-              Unlock Personal Explorer Invitations
-            </h3>
-            <p className="text-xs text-slate-700 mt-1 leading-relaxed">
-              Choose how long to keep personal invites open for this Spark. Every <strong>$1</strong> unlocks <strong>24 hours</strong> and <strong>10 personal Explorer invites</strong>. Once the timer ends or all invites are used, inviting closes automatically.
-            </p>
-          </div>
+      {/* After 48 hours with fewer than 5 responses: pick a pass */}
+      {canBuy && status.subscriptionUnlocked && !status.activePass && (
+        <div className="mt-2">
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            Every $1 gives you {hoursPerDollar} hours and {invitesPerDollar} personal invites. The pass ends when the time or the invites run out.
+          </p>
 
-          <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+          <div role="group" aria-label="Invite Pass" className="mt-4 grid grid-cols-3 gap-2">
             {PRESET_DOLLARS.map((d) => {
               const active = selectedDollars === d;
               return (
                 <button
                   key={d}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => setSelectedDollars(d)}
-                  className={`p-3 rounded-sm border text-center transition-all ${
-                    active
-                      ? 'border-[#0E7C86] bg-[#85CED1]/25 text-slate-950 ring-2 ring-[#85CED1]/40'
-                      : 'border-slate-200 bg-white text-slate-700 hover:border-[#85CED1]'
-                  }`}
+                  className={cn(
+                    'rounded-2xl border p-3 text-center transition-colors',
+                    active ? 'border-brand bg-brand text-brand-foreground shadow-glow' : 'border-border bg-card hover:border-link/40'
+                  )}
                 >
-                  <div className="text-base font-extrabold">${d}</div>
-                  <div className="text-[11px] text-slate-600">{d * hoursPerDollar}h</div>
-                  <div className="text-[11px] font-bold text-[#0E7C86]">{d * invitesPerDollar} invites</div>
+                  <span className="block text-xl font-extrabold">${d}</span>
+                  <span className="block text-[13px]">{d * hoursPerDollar} hours</span>
+                  <span className="block text-[13px]">{d * invitesPerDollar} invites</span>
                 </button>
               );
             })}
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-amber-200/80">
-            <div className="flex items-center gap-2 text-xs text-slate-700">
-              <span>Custom ($1–$30):</span>
+            <label className="flex flex-col items-center justify-center rounded-2xl border border-border bg-card p-2 text-[13px]">
+              Other ($)
               <input
                 type="number"
                 min={status.pricing.minDollars}
@@ -367,163 +306,90 @@ export const SparkInvitePanel: React.FC<{ sparkId: string }> = ({ sparkId }) => 
                 onChange={(e) => {
                   const val = Math.floor(Number(e.target.value));
                   if (Number.isFinite(val)) {
-                    setSelectedDollars(
-                      Math.min(status.pricing.maxDollars, Math.max(status.pricing.minDollars, val))
-                    );
+                    setSelectedDollars(Math.min(status.pricing.maxDollars, Math.max(status.pricing.minDollars, val)));
                   }
                 }}
-                className="w-16 bg-white border border-slate-300 rounded-sm px-2 py-1 text-xs font-bold text-slate-950"
+                className="mt-1 h-11 w-full rounded-xl border border-input bg-card px-2 text-center text-base font-bold"
               />
-              <span className="font-semibold text-slate-900">
-                = {selectedDollars * hoursPerDollar} hrs · {selectedDollars * invitesPerDollar} invites
-              </span>
-            </div>
-
-            <button
-              type="button"
-              disabled={purchasing}
-              onClick={handlePurchasePass}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-sm bg-[#85CED1] hover:bg-[#6EC0C4] disabled:opacity-50 text-slate-950 font-extrabold text-xs sm:text-sm transition-all shadow-sm"
-            >
-              {purchasing ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" /> Activating...
-                </>
-              ) : (
-                <>
-                  Unlock Invite Pass (${selectedDollars}) →
-                </>
-              )}
-            </button>
+            </label>
           </div>
+
+          <div className="mt-4">
+            <PriceLine price={usd(selectedDollars)}>
+              {selectedDollars * hoursPerDollar} hours
+              <br />
+              {selectedDollars * invitesPerDollar} invites
+            </PriceLine>
+          </div>
+          <Button size="lg" disabled={purchasing} onClick={handlePurchasePass} className="mt-4 w-full">
+            {purchasing && <Loader2 className="animate-spin" aria-hidden="true" />}
+            {purchasing ? 'Starting' : `Get the pass for $${selectedDollars}`}
+          </Button>
+          <p className="mt-2 text-center text-[13px] text-muted-foreground">It does not renew by itself.</p>
         </div>
       )}
 
-      {/* STATE 4: Active Invite Pass -> show live window + quota + explorer list */}
+      {/* Pass running: time and invites left, and the people to invite */}
       {status.activePass && (
-        <div className="space-y-4">
-          <div className="p-4 rounded-sm bg-emerald-50/70 border border-emerald-200 grid grid-cols-1 sm:grid-cols-3 gap-3 items-center">
-            <div>
-              <div className="text-[11px] font-bold uppercase text-emerald-800">Active Pass</div>
-              <div className="text-sm font-extrabold text-slate-950">
-                ${status.activePass.amountDollars} · {status.activePass.hoursGranted}h Window
-              </div>
-            </div>
-            <div>
-              <div className="text-[11px] font-bold uppercase text-emerald-800">Time Remaining</div>
-              <div className="font-mono text-sm font-extrabold text-slate-950">
-                {formatCountdown(passMsLeft)}
-              </div>
-            </div>
-            <div>
-              <div className="text-[11px] font-bold uppercase text-emerald-800">Invites Left</div>
-              <div className="text-sm font-extrabold text-slate-950">
-                {status.activePass.invitesRemaining} / {status.activePass.invitesLimit} remaining
-              </div>
-            </div>
+        <div className="mt-4">
+          <dl className="grid grid-cols-2 gap-2">
+            <Stat value={<span className="text-lg tabular-nums">{formatCountdown(passMsLeft)}</span>} label="Time left" />
+            <Stat value={<span className="text-lg">{status.activePass.invitesRemaining} of {status.activePass.invitesLimit}</span>} label="Invites left" />
+          </dl>
+
+          <div className="mt-4 space-y-2">
+            <Input type="search" aria-label="Search Explorers" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Search by name or role" />
+            <Input aria-label="Note to send with the invite" maxLength={300} value={personalNote} onChange={(e) => setPersonalNote(e.target.value)} placeholder="Add a note (optional)" />
           </div>
 
-          <div className="space-y-3">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <div className="relative">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search Explorers by name or role..."
-                  className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-sm text-xs text-slate-900 focus:outline-none focus:border-[#0E7C86]"
-                />
-              </div>
-              <input
-                type="text"
-                maxLength={300}
-                value={personalNote}
-                onChange={(e) => setPersonalNote(e.target.value)}
-                placeholder="Optional personal note with invite..."
-                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-sm text-xs text-slate-900 focus:outline-none focus:border-[#0E7C86]"
-              />
+          {loadingExplorers ? (
+            <div role="status" aria-label="Loading Explorers" className="flex justify-center py-8">
+              <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
             </div>
-
-            {loadingExplorers ? (
-              <div className="py-6 flex items-center justify-center gap-2 text-xs text-slate-500">
-                <Loader2 className="w-4 h-4 animate-spin text-[#0E7C86]" /> Loading Explorers...
-              </div>
-            ) : explorers.length === 0 ? (
-              <div className="py-6 text-center text-xs text-slate-500 border border-dashed border-slate-200 rounded-sm">
-                <Users className="w-5 h-5 mx-auto mb-1 text-slate-400" />
-                No matching Explorers found.
-              </div>
-            ) : (
-              <div className="divide-y divide-slate-200 border border-slate-200 rounded-sm max-h-80 overflow-y-auto">
-                {explorers.map((exp) => (
-                  <div
-                    key={exp.id}
-                    className="p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-xs font-extrabold text-slate-950 truncate">
-                          {exp.displayName}
-                        </span>
-                        <PioneerGradeBadge grade={exp.grade} size="sm" />
-                        {exp.sameDomain && (
-                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-sm bg-[#85CED1]/20 text-[#0E7C86]">
-                            Same Domain
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-[11px] text-slate-500 truncate mt-0.5">
-                        @{exp.username}
-                        {exp.roleTitle ? ` · ${exp.roleTitle}${exp.roleCompany ? ` at ${exp.roleCompany}` : ''}` : ''}
-                      </div>
+          ) : explorers.length === 0 ? (
+            <p className="py-8 text-center text-sm text-muted-foreground">No Explorers found.</p>
+          ) : (
+            <ul className="mt-2 max-h-96 divide-y divide-border overflow-y-auto">
+              {explorers.map((exp) => (
+                <li key={exp.id} className="flex items-center gap-3 py-3">
+                  <Avatar name={exp.displayName} />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold">{exp.displayName}</p>
+                    <p className="truncate text-[13px] text-muted-foreground">
+                      {exp.roleTitle ? `${exp.roleTitle}${exp.roleCompany ? ` at ${exp.roleCompany}` : ''}` : `@${exp.username}`}
+                    </p>
+                    <div className="mt-1 flex flex-wrap gap-1.5">
+                      <PioneerGradeBadge grade={exp.grade} size="sm" />
+                      {exp.sameDomain && <Tag tone="blue">Your domain</Tag>}
                     </div>
-
-                    {exp.alreadyInvited ? (
-                      <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-sm bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold shrink-0">
-                        <CheckCircle2 className="w-3.5 h-3.5" /> Invited
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={invitingId === exp.id || status.activePass!.invitesRemaining <= 0}
-                        onClick={() => handleSendInvite(exp.id, exp.displayName)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm bg-slate-950 hover:bg-slate-800 disabled:opacity-50 text-white text-[11px] font-bold shrink-0 transition-colors"
-                      >
-                        {invitingId === exp.id ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        ) : (
-                          <Send className="w-3.5 h-3.5" />
-                        )}
-                        Send Invite
-                      </button>
-                    )}
                   </div>
-                ))}
-              </div>
-            )}
-          </div>
+                  <Button
+                    variant="secondary"
+                    disabled={exp.alreadyInvited || invitingId === exp.id || status.activePass!.invitesRemaining <= 0}
+                    onClick={() => handleSendInvite(exp.id, exp.displayName)}
+                    aria-label={exp.alreadyInvited ? `${exp.displayName} is invited` : `Invite ${exp.displayName}`}
+                  >
+                    {exp.alreadyInvited ? 'Invited' : invitingId === exp.id ? 'Sending' : 'Invite'}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
 
-      {/* Sent invites summary */}
       {status.invitedExplorers.length > 0 && (
-        <div className="pt-3 border-t border-slate-200">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">
-            Sent Invites ({status.invitedExplorers.length})
-          </div>
-          <div className="flex flex-wrap gap-1.5">
+        <div className="mt-5 border-t border-border pt-4">
+          <h3 className="text-sm font-semibold">Invited ({status.invitedExplorers.length})</h3>
+          <ul className="mt-2 flex flex-wrap gap-2">
             {status.invitedExplorers.map((inv) => (
-              <span
-                key={inv.id}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-sm bg-slate-100 border border-slate-200 text-[11px] text-slate-700 font-semibold"
-              >
-                @{inv.username} · {new Date(inv.sentAt).toLocaleDateString()}
-              </span>
+              <li key={inv.id}>
+                <Tag>@{inv.username}</Tag>
+              </li>
             ))}
-          </div>
+          </ul>
         </div>
       )}
-    </div>
+    </section>
   );
 };

@@ -1,118 +1,121 @@
-import { useParams, useNavigate } from "react-router-dom";
-import { useEffect, useState } from "react";
-import { Loader2, ArrowLeft, Zap } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { Zap } from "lucide-react";
+import { Notice, PageHero, ResponseProgress, SectionTitle, Tag } from "@/components/feed/FeedParts";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import apiClient from "@/lib/api";
 import { useAuth } from "@/hooks/useAuth";
+import { shortText, useSeo } from "@/components/SeoHead";
+import apiClient from "@/lib/api";
+import { slugify } from "@/lib/slugify";
+import { isStoreApp } from "@/lib/platform";
 
 interface SpotlightData {
+  projectId?: string | null;
+  projectSlug?: string | null;
+  projectStatus?: string | null;
   id: string;
-  title: string;
+  founder_id?: string;
   startup_name: string;
   one_sentence_pitch: string;
   domain: string;
-  domain_slug: string;
-  state: string;
-  interactionCount: number;
-  activeSprint: {
-    id: string;
-    pioneerCount: number;
-    targetPioneers: number;
-    endsAt: string;
-  } | null;
+  spotlightId?: string;
+  activeSprint: { id: string; pioneerCount: number; targetPioneers: number; endsAt: string } | null;
 }
+
+const wrap = "mx-auto w-full max-w-3xl px-4 pb-16 pt-6 text-foreground sm:px-6";
 
 const SpotlightPage = () => {
   const { id } = useParams<{ id: string }>();
-  const navigate = useNavigate();
   const { user } = useAuth();
   const [data, setData] = useState<SpotlightData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  useSeo(
+    data
+      ? {
+          title: `${shortText([data.startup_name, data.one_sentence_pitch].filter(Boolean).join(": "), 70)} | Neesh AI`,
+          description: shortText(data.one_sentence_pitch) || `See ${data.startup_name} on Neesh and ask the founder a question.`,
+          // A published Spotlight has a full page at /p/. That one is the main address.
+          path:
+            data.projectId && String(data.projectStatus).toLowerCase() === "published"
+              ? `/p/${slugify(data.projectSlug || data.startup_name)}-${data.projectId}`
+              : `/spotlight/${id}`,
+        }
+      : null,
+  );
+
+  const load = useCallback(() => {
     if (!id) return;
     setLoading(true);
     apiClient
       .get<SpotlightData>(`/api/sparks/${id}`)
       .then(setData)
-      .catch(() => setError("Spotlight not found."))
+      .catch(() => setData(null))
       .finally(() => setLoading(false));
   }, [id]);
 
+  useEffect(load, [load]);
+
   if (loading) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <Loader2 className="w-8 h-8 animate-spin text-primary" />
-      </div>
+      <main className={wrap}>
+        <div role="status" aria-label="Loading this Spotlight" className="h-64 animate-pulse rounded-3xl border border-border bg-card shadow-sm" />
+      </main>
     );
   }
 
-  if (error || !data) {
+  if (!data) {
     return (
-      <div className="min-h-screen bg-background flex flex-col items-center justify-center gap-4">
-        <p className="text-muted-foreground">{error ?? "Spotlight not found."}</p>
-        <Button variant="outline" onClick={() => navigate(-1)}>
-          <ArrowLeft className="w-4 h-4 mr-2" /> Go back
-        </Button>
-      </div>
+      <main className={wrap}>
+        <h1 className="sr-only">Spotlight</h1>
+        <Notice role="alert" title="This Spotlight did not load" text="The link may be wrong, or the server did not answer.">
+          <Button onClick={load}>Try again</Button>
+          <Button asChild variant="secondary">
+            <Link to="/spotlight">See all Spotlights</Link>
+          </Button>
+        </Notice>
+      </main>
     );
   }
+
+  const sprint = data.activeSprint;
+  // The server only sells a Sprint to the owner. The phone app does not sell anything.
+  const canBuy = Boolean(user && (!data.founder_id || data.founder_id === user.id) && !sprint && !isStoreApp());
 
   return (
-    <div className="min-h-screen bg-background">
-      <div className="max-w-3xl mx-auto px-4 py-12">
-        <Button variant="ghost" size="sm" onClick={() => navigate(-1)} className="mb-6">
-          <ArrowLeft className="w-4 h-4 mr-2" /> Back
-        </Button>
-
-        <div className="space-y-6">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <h1 className="text-2xl font-semibold">{data.startup_name}</h1>
-              <Badge variant="secondary" className="mt-1">{data.domain}</Badge>
-            </div>
-            <Badge variant={data.state === "SPRINT_ACTIVE" ? "default" : "outline"}>
-              {data.state === "SPRINT_ACTIVE" ? "Sprint Active" : data.state}
-            </Badge>
-          </div>
-
-          <p className="text-muted-foreground text-base leading-relaxed">
-            {data.one_sentence_pitch}
-          </p>
-
-          {data.activeSprint && (
-            <div className="rounded-lg border p-4 bg-muted/30 space-y-2">
-              <div className="flex items-center gap-2 text-sm font-medium">
-                <Zap className="w-4 h-4 text-yellow-500" />
-                <span>Sprint in Progress</span>
-              </div>
-              <div className="text-sm text-muted-foreground">
-                {data.activeSprint.pioneerCount} / {data.activeSprint.targetPioneers} Pioneers engaged
-              </div>
-              <div className="text-xs text-muted-foreground">
-                Ends {new Date(data.activeSprint.endsAt).toLocaleDateString()}
-              </div>
-            </div>
+    <main className={wrap}>
+      <PageHero icon={Zap} label="Spotlight" title={data.startup_name} text={data.one_sentence_pitch} card className="xl:flex-col xl:items-start">
+        <div className="flex flex-wrap items-center gap-3">
+          {data.domain && (
+            <span className="basis-full">
+              <Tag tone="blue">{data.domain}</Tag>
+            </span>
           )}
-
-          <div className="flex gap-3">
-            {user && (
-              <Button
-                onClick={() => navigate(`/sprint/${id}/checkout`)}
-                disabled={!!data.activeSprint}
-              >
-                {data.activeSprint ? "Sprint Active" : "Start Sprint"}
-              </Button>
-            )}
-            <Button variant="outline" onClick={() => navigate(`/spark/${id}`)}>
-              View Spark Details
+          <Button asChild size="lg">
+            <Link to={`/spark/${id}`}>Read and respond</Link>
+          </Button>
+          {canBuy && (
+            <Button asChild size="lg" variant="outline">
+              <Link to={`/sprint/${data.spotlightId || id}/checkout`}>Start a Sprint</Link>
             </Button>
-          </div>
+          )}
         </div>
-      </div>
-    </div>
+      </PageHero>
+
+      {sprint && (
+        <section aria-labelledby="sprint" className="mt-6 rounded-3xl border border-border bg-card p-5 shadow-sm sm:p-6">
+          <SectionTitle id="sprint" icon={Zap}>Sprint running</SectionTitle>
+          <div className="mt-4">
+            <ResponseProgress count={sprint.pioneerCount ?? 0} target={sprint.targetPioneers || 3} label="Explorers have responded" />
+          </div>
+          {sprint.endsAt && (
+            <p className="mt-3 text-sm text-muted-foreground">
+              Ends on {new Date(sprint.endsAt).toLocaleDateString("en-IN", { day: "numeric", month: "long" })}
+            </p>
+          )}
+        </section>
+      )}
+    </main>
   );
 };
 

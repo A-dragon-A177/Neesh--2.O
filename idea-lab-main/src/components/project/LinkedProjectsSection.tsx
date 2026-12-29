@@ -52,9 +52,9 @@ const LinkedProjectsSection = ({ linkedProjects, loading, onUnlink }: LinkedProj
 
     if (linkedProjects.length === 0) {
         return (
-            <div className="border border-dashed border-cyan-200/80 bg-cyan-50/30 rounded-xl p-5 font-sans">
+            <div className="border border-dashed border-border bg-brand-soft rounded-xl p-5 font-sans">
                 <div className="flex items-center gap-2 mb-2">
-                    <Link2 className="w-4 h-4 text-cyan-600" />
+                    <Link2 className="w-4 h-4 text-link" />
                     <h2 className="text-sm font-bold text-slate-900 font-display">Linked Development Projects</h2>
                 </div>
                 <p className="text-xs text-slate-500 font-medium">
@@ -68,9 +68,9 @@ const LinkedProjectsSection = ({ linkedProjects, loading, onUnlink }: LinkedProj
         <div className="border border-slate-200/80 bg-white rounded-xl p-5 font-sans space-y-3">
             <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                    <Link2 className="w-4 h-4 text-cyan-600" />
+                    <Link2 className="w-4 h-4 text-link" />
                     <h2 className="text-sm font-bold text-slate-900 font-display">Linked Projects</h2>
-                    <span className="text-xs font-bold text-cyan-800 bg-cyan-100 border border-cyan-200 px-2 py-0.5 rounded-full font-sans">
+                    <span className="text-xs font-bold text-foreground bg-brand-soft border border-border px-2 py-0.5 rounded-full font-sans">
                         {linkedProjects.length}
                     </span>
                 </div>
@@ -86,15 +86,15 @@ const LinkedProjectsSection = ({ linkedProjects, loading, onUnlink }: LinkedProj
                     return (
                         <div
                             key={project.linkId}
-                            className="group flex items-center justify-between p-3 rounded-xl border border-slate-200/70 bg-slate-50/50 hover:bg-cyan-50/40 hover:border-cyan-300 transition-all cursor-pointer"
+                            className="group flex items-center justify-between p-3 rounded-xl border border-slate-200/70 bg-slate-50/50 hover:bg-muted hover:border-border transition-all cursor-pointer"
                             onClick={() => navigate(`/project/${project.projectId}`)}
                         >
                             <div className="flex items-center gap-3 min-w-0 flex-1">
-                                <div className="w-8 h-8 rounded-lg bg-cyan-100/80 border border-cyan-200 flex items-center justify-center flex-shrink-0">
-                                    <ExternalLink className="w-4 h-4 text-cyan-700" />
+                                <div className="w-8 h-8 rounded-lg bg-brand-soft border border-border flex items-center justify-center flex-shrink-0">
+                                    <ExternalLink className="w-4 h-4 text-link" />
                                 </div>
                                 <div className="min-w-0 flex-1">
-                                    <h3 className="text-xs font-bold text-slate-900 truncate group-hover:text-cyan-700 transition-colors font-display">
+                                    <h3 className="text-xs font-bold text-slate-900 truncate group-hover:text-link transition-colors font-display">
                                         {project.projectTitle}
                                     </h3>
                                     {project.projectSummary && (

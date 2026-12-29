@@ -1,27 +1,19 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
-import apiClient from '@/lib/api';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Bookmark, Users } from 'lucide-react';
 import { toast } from 'sonner';
-import {
-  Eye,
-  Heart,
-  Bookmark,
-  MessageSquare,
-  HelpCircle,
-  Bell,
-  BarChart3,
-  Loader2,
-  User,
-  Tag,
-  ExternalLink,
-  Sparkles,
-} from 'lucide-react';
+import apiClient from '@/lib/api';
+import { cn } from '@/lib/utils';
+import { timeAgo } from '@/lib/timeAgo';
+import { Avatar, CardSkeletons, Chip, ChipRow, Notice, PageHero, Tag } from '@/components/feed/FeedParts';
+import { Button } from '@/components/ui/button';
 import { PioneerGradeBadge, type PioneerGrade } from '@/components/pioneer/PioneerGradeBadge';
 import ResponseTab from '@/components/project/ResponseTab';
 import NotificationTab from '@/components/project/NotificationTab';
 import { VisitorQuestionsPanel } from '@/components/project/VisitorQuestionsPanel';
 import AudienceInsights from '@/components/project/AudienceInsights';
 import {
+  ExplorerQuickProfile,
   ExplorerQuickProfileModal,
   type AudienceExplorerEntry,
 } from '@/components/project/ExplorerQuickProfileModal';
@@ -42,18 +34,70 @@ interface DirectoryResponse {
   tags: Array<{ label: string; count: number }>;
 }
 
-const SUB_TABS: Array<{ id: AudienceSubTab; label: string; icon: React.ElementType }> = [
-  { id: 'viewers', label: 'Viewers', icon: Eye },
-  { id: 'interacted', label: 'Interacted', icon: Heart },
-  { id: 'shortlist', label: 'Shortlist', icon: Bookmark },
-  { id: 'feedback', label: 'Feedback & Responses', icon: MessageSquare },
-  { id: 'questions', label: 'Chatbot Q&A', icon: HelpCircle },
-  { id: 'notifications', label: 'Notifications', icon: Bell },
-  { id: 'insights', label: 'Insights', icon: BarChart3 },
+const TAB_GROUPS: Array<{ label: string; tabs: Array<{ id: AudienceSubTab; label: string }> }> = [
+  {
+    label: 'People',
+    tabs: [
+      { id: 'viewers', label: 'Viewers' },
+      { id: 'interacted', label: 'Interacted' },
+      { id: 'shortlist', label: 'Shortlist' },
+    ],
+  },
+  {
+    label: 'Conversations',
+    tabs: [
+      { id: 'feedback', label: 'Feedback & Responses' },
+      { id: 'questions', label: 'Chatbot Q&A' },
+      { id: 'notifications', label: 'Notifications' },
+    ],
+  },
+  { label: 'Numbers', tabs: [{ id: 'insights', label: 'Insights' }] },
 ];
 
+const EMPTY: Record<string, { title: string; text: string }> = {
+  viewers: { title: 'No views yet', text: 'Share your Spotlight or Pitch. Explorers who open it show up here.' },
+  interacted: { title: 'Nobody here yet', text: 'Explorers who ask, reply or say they are interested show up here.' },
+  shortlist: { title: 'Your Shortlist is empty', text: 'Save people from Viewers or Interacted, then start a Huddle with them.' },
+};
+
+const WIDE = '(min-width: 1024px)';
+
+/** Wide screens show the profile beside the list. Smaller ones open it on top. */
+function useIsWide() {
+  const [wide, setWide] = useState(() => Boolean(window.matchMedia?.(WIDE).matches));
+  useEffect(() => {
+    const query = window.matchMedia?.(WIDE);
+    if (!query) return;
+    const update = () => setWide(query.matches);
+    update();
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
+  return wide;
+}
+
 export const AudienceHub: React.FC<{ projectId: string }> = ({ projectId }) => {
-  const [subTab, setSubTab] = useState<AudienceSubTab>('viewers');
+  const [searchParams] = useSearchParams();
+  const validSubs: AudienceSubTab[] = [
+    'viewers',
+    'interacted',
+    'shortlist',
+    'feedback',
+    'questions',
+    'notifications',
+    'insights',
+  ];
+  const initialSub = searchParams.get('sub') as AudienceSubTab | null;
+  const [subTab, setSubTab] = useState<AudienceSubTab>(
+    initialSub && validSubs.includes(initialSub) ? initialSub : 'viewers'
+  );
+
+  useEffect(() => {
+    const paramSub = searchParams.get('sub') as AudienceSubTab | null;
+    if (paramSub && validSubs.includes(paramSub)) {
+      setSubTab(paramSub);
+    }
+  }, [searchParams]);
   const [directory, setDirectory] = useState<DirectoryResponse>({
     viewers: [],
     interacted: [],
@@ -61,6 +105,9 @@ export const AudienceHub: React.FC<{ projectId: string }> = ({ projectId }) => {
     tags: [],
   });
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const isWide = useIsWide();
+  const tabsRef = useRef<HTMLDivElement>(null);
   const [selectedTag, setSelectedTag] = useState<string>('');
   const [selectedEntry, setSelectedEntry] = useState<AudienceExplorerEntry | null>(null);
   const [togglingId, setTogglingId] = useState<string | null>(null);
@@ -69,6 +116,7 @@ export const AudienceHub: React.FC<{ projectId: string }> = ({ projectId }) => {
     if (!projectId) return;
     try {
       setLoading(true);
+      setFailed(false);
       const data = await apiClient.get<DirectoryResponse>(
         `/api/projects/${projectId}/audience-directory`
       );
@@ -79,7 +127,8 @@ export const AudienceHub: React.FC<{ projectId: string }> = ({ projectId }) => {
         tags: data?.tags || [],
       });
     } catch (err: any) {
-      toast.error(err?.message || 'Failed to load audience directory.');
+      setFailed(true);
+      toast.error(err?.message || 'Could not load your audience.');
     } finally {
       setLoading(false);
     }
@@ -97,13 +146,13 @@ export const AudienceHub: React.FC<{ projectId: string }> = ({ projectId }) => {
         memberId: entry.id,
         shortlisted: nextVal,
       });
-      toast.success(nextVal ? `Saved ${entry.name} to Shortlist.` : `Removed ${entry.name} from Shortlist.`);
+      toast.success(nextVal ? `Saved ${entry.name} to your Shortlist` : `Removed ${entry.name} from your Shortlist`);
       await loadDirectory();
       setSelectedEntry((prev) =>
         prev && prev.id === entry.id ? { ...prev, shortlisted: nextVal } : prev
       );
     } catch (err: any) {
-      toast.error(err?.message || 'Failed to update shortlist.');
+      toast.error(err?.message || 'Could not update your Shortlist.');
     } finally {
       setTogglingId(null);
     }
@@ -114,220 +163,159 @@ export const AudienceHub: React.FC<{ projectId: string }> = ({ projectId }) => {
     return directory.interacted.filter((e) => e.interestTagLabel === selectedTag);
   }, [directory.interacted, selectedTag]);
 
-  const renderExplorerRow = (entry: AudienceExplorerEntry, opts?: { showShortlistAction?: boolean; showHuddleAction?: boolean }) => (
-    <div
-      key={entry.id}
-      onClick={() => setSelectedEntry(entry)}
-      className="p-4 rounded-sm border border-slate-200 hover:border-[#85CED1] bg-white transition-colors cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-    >
-      <div className="flex items-start gap-3 min-w-0">
-        <div className="w-10 h-10 rounded-full bg-[#85CED1]/20 border border-[#85CED1] flex items-center justify-center text-[#0E7C86] font-extrabold text-sm shrink-0">
-          {entry.name ? entry.name.charAt(0).toUpperCase() : <User className="w-4 h-4" />}
-        </div>
-        <div className="min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-sm font-extrabold text-slate-950 truncate">{entry.name}</span>
-            {entry.grade && <PioneerGradeBadge grade={entry.grade as PioneerGrade} size="sm" />}
-            {entry.interestTagLabel && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm bg-[#85CED1]/15 border border-[#85CED1]/70 text-[#0E7C86] text-[10px] font-bold">
-                <Tag className="w-3 h-3" /> {entry.interestTagLabel}
-              </span>
-            )}
-            {entry.hasExplicitIntent && (
-              <span className="px-2 py-0.5 rounded-sm bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold">
-                Interested
-              </span>
-            )}
-          </div>
-          <div className="text-xs text-slate-500 mt-0.5 truncate">
-            {entry.username ? `@${entry.username}` : entry.occupation || 'Explorer'}
-            {entry.domainName ? ` · ${entry.domainName}` : ''}
-            {entry.lastSeenAt ? ` · ${new Date(entry.lastSeenAt).toLocaleDateString()}` : ''}
-          </div>
-          {entry.bio && (
-            <p className="text-xs text-slate-600 mt-1 line-clamp-1">{entry.bio}</p>
-          )}
-        </div>
-      </div>
+  const lists: Partial<Record<AudienceSubTab, AudienceExplorerEntry[]>> = {
+    viewers: directory.viewers,
+    interacted: filteredInteracted,
+    shortlist: directory.shortlisted,
+  };
+  const people = lists[subTab];
+  const counts: Partial<Record<AudienceSubTab, number>> = {
+    viewers: directory.viewers.length,
+    interacted: directory.interacted.length,
+    shortlist: directory.shortlisted.length,
+  };
+  // The profile beside the list always belongs to someone in that list.
+  const shown = people?.find((e) => e.id === selectedEntry?.id) || people?.[0] || null;
 
-      <div className="flex items-center gap-2 shrink-0" onClick={(e) => e.stopPropagation()}>
-        {opts?.showShortlistAction && (
+  // Keep the open tab in sight when the row scrolls sideways.
+  useEffect(() => {
+    const row = tabsRef.current;
+    const tab = row?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (row && tab) row.scrollLeft = tab.offsetLeft - row.offsetLeft - 16;
+  }, [subTab]);
+
+  const renderRow = (entry: AudienceExplorerEntry) => {
+    const current = isWide && shown?.id === entry.id;
+    return (
+      <li
+        key={entry.id}
+        className={cn(
+          'relative rounded-3xl border bg-card p-4 shadow-sm transition-colors',
+          current ? 'border-link ring-1 ring-link' : 'border-border hover:border-link/40',
+        )}
+      >
+        <div className="flex items-start gap-3">
+          <Avatar name={entry.name} className="h-12 w-12 text-lg" />
+          <div className="min-w-0 flex-1">
+            <button
+              type="button"
+              aria-current={current ? 'true' : undefined}
+              onClick={() => setSelectedEntry(entry)}
+              className="max-w-full break-words text-left text-base font-bold leading-snug after:absolute after:inset-0 after:rounded-3xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
+            >
+              {entry.name}
+            </button>
+            <p className="truncate text-[13px] text-muted-foreground">
+              {[entry.domainName || entry.occupation, entry.lastSeenAt && timeAgo(entry.lastSeenAt)].filter(Boolean).join(', ')}
+            </p>
+          </div>
           <button
             type="button"
+            aria-pressed={Boolean(entry.shortlisted)}
+            aria-label={`Save ${entry.name}`}
             disabled={togglingId === entry.id}
             onClick={() => handleToggleShortlist(entry)}
-            className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-sm text-xs font-bold border transition-colors ${
-              entry.shortlisted
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                : 'bg-white border-slate-300 text-slate-800 hover:border-[#0E7C86]'
-            }`}
+            className={cn(
+              'relative z-10 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border text-icon transition-colors disabled:opacity-50',
+              entry.shortlisted ? 'border-link/40 bg-tint' : 'border-border bg-card hover:border-link/40',
+            )}
           >
-            <Bookmark className={`w-3.5 h-3.5 ${entry.shortlisted ? 'fill-emerald-600 text-emerald-600' : ''}`} />
-            {entry.shortlisted ? 'Shortlisted' : 'Save'}
+            <Bookmark className={cn('h-5 w-5', entry.shortlisted && 'fill-current')} aria-hidden="true" />
           </button>
+        </div>
+        {(entry.grade || entry.interestTagLabel || entry.hasExplicitIntent) && (
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            {entry.grade && <PioneerGradeBadge grade={entry.grade as PioneerGrade} size="sm" />}
+            {entry.interestTagLabel && <Tag tone="blue">{entry.interestTagLabel}</Tag>}
+            {entry.hasExplicitIntent && <Tag tone="lime">Interested</Tag>}
+          </div>
         )}
-
-        {opts?.showHuddleAction && entry.username && (
-          <Link
-            to={`/explorer/${entry.username}`}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-sm bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 text-xs font-extrabold transition-colors"
-          >
-            <Sparkles className="w-3.5 h-3.5" /> Interact / Huddle
-          </Link>
+        {subTab === 'shortlist' && entry.username && (
+          <Button asChild className="relative z-10 mt-3 w-full">
+            <Link to={`/explorer/${entry.username}`}>Interact / Huddle</Link>
+          </Button>
         )}
-
-        {entry.username && (
-          <Link
-            to={`/explorer/${entry.username}`}
-            className="p-1.5 rounded-sm border border-slate-200 hover:border-[#85CED1] text-slate-500 hover:text-[#0E7C86]"
-            title="Open Explorer Profile"
-          >
-            <ExternalLink className="w-3.5 h-3.5" />
-          </Link>
-        )}
-      </div>
-    </div>
-  );
+      </li>
+    );
+  };
 
   return (
-    <div className="max-w-6xl mx-auto space-y-6">
-      <div>
-        <h1 className="text-2xl font-extrabold text-slate-950">Audience</h1>
-        <p className="text-xs sm:text-sm text-slate-600 mt-1">
-          View everyone who opened your Spotlight or Pitch, filter interacted Explorers by tag, build your shortlist, and reply to feedback &amp; chatbot questions.
-        </p>
+    <div className="mx-auto max-w-6xl">
+      <PageHero icon={Users} label="Audience" title="Meet Your" accent="Audience" text="Who looked at your startup, and what they said." className="mb-0" />
+
+      <div ref={tabsRef} className="scrollbar-hide -mx-4 mt-4 flex gap-5 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6">
+        {TAB_GROUPS.map((group) => (
+          <div key={group.label} role="group" aria-label={group.label} className="shrink-0">
+            <p aria-hidden="true" className="mb-1.5 pl-1 text-xs font-bold uppercase tracking-wider text-link">
+              {group.label}
+            </p>
+            <div className="flex gap-2">
+              {group.tabs.map((t) => {
+                const active = subTab === t.id;
+                return (
+                  <Chip key={t.id} selected={active} onClick={() => setSubTab(t.id)}>
+                    {t.label}
+                    {counts[t.id] !== undefined && (
+                      <span className={cn('rounded-full px-2 py-0.5 text-[13px]', active ? 'bg-brand text-brand-foreground' : 'bg-tint text-link')}>{counts[t.id]}</span>
+                    )}
+                  </Chip>
+                );
+              })}
+            </div>
+          </div>
+        ))}
       </div>
 
-      {/* Sub-tab bar */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-2 border-b border-slate-200">
-        {SUB_TABS.map((t) => {
-          const Icon = t.icon;
-          const active = subTab === t.id;
-          const count =
-            t.id === 'viewers'
-              ? directory.viewers.length
-              : t.id === 'interacted'
-              ? directory.interacted.length
-              : t.id === 'shortlist'
-              ? directory.shortlisted.length
-              : null;
-
-          return (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setSubTab(t.id)}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-sm text-xs font-extrabold whitespace-nowrap shrink-0 transition-all border ${
-                active
-                  ? 'bg-[#85CED1] text-slate-950 border-[#85CED1] shadow-sm'
-                  : 'bg-white text-slate-600 border-slate-200 hover:border-[#85CED1] hover:text-slate-950'
-              }`}
-            >
-              <Icon className="w-3.5 h-3.5" />
-              {t.label}
-              {count !== null && (
-                <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
-                  active ? 'bg-slate-950/15 text-slate-950' : 'bg-slate-100 text-slate-600'
-                }`}>
-                  {count}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Tab Content */}
-      {subTab === 'viewers' && (
-        loading ? (
-          <div className="py-12 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-[#0E7C86]" /></div>
-        ) : directory.viewers.length === 0 ? (
-          <div className="p-10 text-center border border-dashed border-[#85CED1] rounded-sm bg-slate-50 text-xs text-slate-600">
-            No Explorer views recorded yet. Share your Spotlight or Pitch reel link to start seeing viewer profiles here.
-          </div>
-        ) : (
-          <div className="space-y-2.5">
-            {directory.viewers.map((entry) => renderExplorerRow(entry, { showShortlistAction: true }))}
-          </div>
-        )
-      )}
-
-      {subTab === 'interacted' && (
-        <div className="space-y-4">
-          {directory.tags.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setSelectedTag('')}
-                className={`px-3 py-1 rounded-sm text-xs font-bold border ${
-                  !selectedTag ? 'bg-slate-950 text-white border-slate-950' : 'bg-white text-slate-600 border-slate-200'
-                }`}
-              >
-                All Tags ({directory.interacted.length})
-              </button>
-              {directory.tags.map((tg) => (
-                <button
-                  key={tg.label}
-                  type="button"
-                  onClick={() => setSelectedTag(tg.label)}
-                  className={`inline-flex items-center gap-1 px-3 py-1 rounded-sm text-xs font-bold border ${
-                    selectedTag === tg.label
-                      ? 'bg-[#85CED1] text-slate-950 border-[#0E7C86]'
-                      : 'bg-white text-slate-700 border-slate-200 hover:border-[#85CED1]'
-                  }`}
-                >
-                  <Tag className="w-3 h-3" /> {tg.label} ({tg.count})
-                </button>
-              ))}
-            </div>
-          )}
-
-          {loading ? (
-            <div className="py-12 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-[#0E7C86]" /></div>
-          ) : filteredInteracted.length === 0 ? (
-            <div className="p-10 text-center border border-dashed border-[#85CED1] rounded-sm bg-slate-50 text-xs text-slate-600">
-              No interacted Explorers match this filter yet.
-            </div>
-          ) : (
-            <div className="space-y-2.5">
-              {filteredInteracted.map((entry) => renderExplorerRow(entry, { showShortlistAction: true }))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {subTab === 'shortlist' && (
-        loading ? (
-          <div className="py-12 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-[#0E7C86]" /></div>
-        ) : directory.shortlisted.length === 0 ? (
-          <div className="p-10 text-center border border-dashed border-[#85CED1] rounded-sm bg-slate-50 text-xs text-slate-600 space-y-2">
-            <Bookmark className="w-7 h-7 text-[#85CED1] mx-auto" />
-            <p className="font-bold text-slate-900">Your Shortlist is empty</p>
-            <p>Move promising Explorers from the <strong>Interacted</strong> or <strong>Viewers</strong> tab here to start a conversation or Huddle.</p>
-          </div>
-        ) : (
-          <div className="space-y-2.5">
-            {directory.shortlisted.map((entry) =>
-              renderExplorerRow(entry, { showShortlistAction: true, showHuddleAction: true })
+      <div className="mt-5">
+        {people && (
+          <>
+            {subTab === 'interacted' && directory.tags.length > 0 && (
+              <ChipRow label="Interest" className="mb-3">
+                <Chip tone="blue" selected={!selectedTag} onClick={() => setSelectedTag('')}>
+                  All ({directory.interacted.length})
+                </Chip>
+                {directory.tags.map((tg) => (
+                  <Chip key={tg.label} tone="blue" selected={selectedTag === tg.label} onClick={() => setSelectedTag(tg.label)}>
+                    {tg.label} ({tg.count})
+                  </Chip>
+                ))}
+              </ChipRow>
             )}
-          </div>
-        )
+            {loading && people.length === 0 ? (
+              <CardSkeletons label="Loading your audience" />
+            ) : failed ? (
+              <Notice role="alert" title="Could not load your audience" text="Check your connection and try again.">
+                <Button onClick={loadDirectory}>Try again</Button>
+              </Notice>
+            ) : people.length === 0 ? (
+              <Notice {...EMPTY[subTab]} />
+            ) : (
+              <div className="grid gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-6">
+                <ul className="min-w-0 space-y-3">{people.map(renderRow)}</ul>
+                {isWide && shown && (
+                  <section aria-label="Profile" className="sticky top-24 self-start rounded-3xl border border-border bg-card shadow-sm p-6">
+                    <ExplorerQuickProfile entry={shown} onToggleShortlist={handleToggleShortlist} togglingShortlist={togglingId === shown.id} />
+                  </section>
+                )}
+              </div>
+            )}
+          </>
+        )}
+
+        {subTab === 'feedback' && <ResponseTab projectId={projectId} />}
+        {subTab === 'questions' && <VisitorQuestionsPanel projectId={projectId} />}
+        {subTab === 'notifications' && <NotificationTab projectId={projectId} />}
+        {subTab === 'insights' && <AudienceInsights projectId={projectId} />}
+      </div>
+
+      {!isWide && (
+        <ExplorerQuickProfileModal
+          entry={selectedEntry}
+          onClose={() => setSelectedEntry(null)}
+          onToggleShortlist={handleToggleShortlist}
+          togglingShortlist={Boolean(selectedEntry && togglingId === selectedEntry.id)}
+        />
       )}
-
-      {subTab === 'feedback' && <ResponseTab projectId={projectId} />}
-
-      {subTab === 'questions' && <VisitorQuestionsPanel projectId={projectId} />}
-
-      {subTab === 'notifications' && <NotificationTab projectId={projectId} />}
-
-      {subTab === 'insights' && <AudienceInsights projectId={projectId} />}
-
-      <ExplorerQuickProfileModal
-        entry={selectedEntry}
-        onClose={() => setSelectedEntry(null)}
-        onToggleShortlist={handleToggleShortlist}
-        togglingShortlist={Boolean(selectedEntry && togglingId === selectedEntry.id)}
-      />
     </div>
   );
 };

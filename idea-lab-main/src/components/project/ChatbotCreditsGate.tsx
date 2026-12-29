@@ -1,15 +1,9 @@
+import { isStoreApp } from '@/lib/platform';
 import React, { useCallback, useEffect, useState } from 'react';
-import {
-  Lock,
-  Sparkles,
-  CheckCircle2,
-  Loader2,
-  AlertCircle,
-  Zap,
-  Database,
-  Bot,
-  MessageSquare,
-} from 'lucide-react';
+import { Lock } from 'lucide-react';
+import { Stat } from '@/components/feed/FeedParts';
+import { PriceLine, PriceOptions, moneyError, usd } from '@/components/money/MoneyParts';
+import { Button } from '@/components/ui/button';
 import apiClient from '@/lib/api';
 
 export interface ChatbotCreditPack {
@@ -29,6 +23,9 @@ export interface ChatbotCreditsStatus {
   creditsUsed: number;
   questionsRemaining: number;
   unlocked: boolean;
+  hasKnowledgeBase?: boolean;
+  documentCount?: number;
+  chatbotEnabled?: boolean;
   costPerQuestionCredits: number;
   costBreakdown: string[];
   packs: ChatbotCreditPack[];
@@ -40,7 +37,9 @@ export const ChatbotCreditsGate: React.FC<{
 }> = ({ projectId, onStatusChange }) => {
   const [status, setStatus] = useState<ChatbotCreditsStatus | null>(null);
   const [loading, setLoading] = useState(true);
-  const [purchasingPack, setPurchasingPack] = useState<string | null>(null);
+  const [purchasing, setPurchasing] = useState(false);
+  const [chosen, setChosen] = useState<number | null>(null);
+  const [showPacks, setShowPacks] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
@@ -53,7 +52,7 @@ export const ChatbotCreditsGate: React.FC<{
       setStatus(res);
       onStatusChange?.(res);
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Failed to load Chatbot Credits.');
+      setErrorMsg(moneyError(err, 'Your credits did not load. Try again.'));
     } finally {
       setLoading(false);
     }
@@ -64,7 +63,7 @@ export const ChatbotCreditsGate: React.FC<{
   }, [projectId, loadCredits]);
 
   const handleBuyPack = async (pack: ChatbotCreditPack) => {
-    setPurchasingPack(pack.id);
+    setPurchasing(true);
     setErrorMsg(null);
     setSuccessMsg(null);
     try {
@@ -74,167 +73,107 @@ export const ChatbotCreditsGate: React.FC<{
       );
       setStatus(res.status);
       onStatusChange?.(res.status);
+      setShowPacks(false);
       setSuccessMsg(
-        `${pack.credits.toLocaleString()} Chatbot Credits added (~${pack.estimatedQuestions.toLocaleString()} Explorer Q&As)${res.mockActivated ? ' (local sandbox).' : '.'}`
+        `${pack.credits.toLocaleString()} credits added${res.mockActivated ? ' (test payment, no money taken).' : '.'}`
       );
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Failed to purchase credit pack.');
+      setErrorMsg(moneyError(err, 'The pack was not added. Try again.'));
     } finally {
-      setPurchasingPack(null);
+      setPurchasing(false);
     }
   };
 
   if (loading) {
+    return <div role="status" aria-label="Loading your credits" className="h-48 animate-pulse rounded-3xl border border-border bg-card shadow-sm" />;
+  }
+
+  if (!status) {
     return (
-      <div className="p-6 rounded-sm border border-[#85CED1]/70 bg-white flex items-center gap-2 text-xs text-slate-500 mb-6">
-        <Loader2 className="w-4 h-4 animate-spin text-[#0E7C86]" /> Loading Chatbot Credits...
-      </div>
+      <section className="rounded-3xl border border-border bg-card shadow-sm p-5 sm:p-6">
+        <h2 className="text-lg font-extrabold tracking-tight">Chatbot credits</h2>
+        <p role="alert" className="mt-2 text-sm font-semibold text-red-700">{errorMsg}</p>
+        <Button variant="secondary" onClick={loadCredits} className="mt-4">
+          Try again
+        </Button>
+      </section>
     );
   }
 
-  const unlocked = Boolean(status?.unlocked);
+  const unlocked = Boolean(status.unlocked);
+  // The store apps do not sell credits. Credits bought on the website still work there.
+  const packs = isStoreApp() ? [] : status.packs || [];
+  const pack = packs.find((p) => p.dollars === chosen) || packs.find((p) => p.popular) || packs[0];
 
   return (
-    <div className={`rounded-sm border p-5 sm:p-6 mb-6 space-y-5 ${
-      unlocked
-        ? 'border-emerald-200 bg-emerald-50/40'
-        : 'border-[#0E7C86] bg-gradient-to-br from-white via-[#F6FBFC] to-[#85CED1]/15 shadow-sm'
-    }`}>
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-start gap-3">
-          <div className={`w-10 h-10 rounded-sm flex items-center justify-center shrink-0 ${
-            unlocked ? 'bg-emerald-100 text-emerald-700' : 'bg-[#85CED1]/30 text-[#0E7C86]'
-          }`}>
-            {unlocked ? <Zap className="w-5 h-5" /> : <Lock className="w-5 h-5" />}
-          </div>
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <h3 className="text-base font-extrabold text-slate-950">
-                {unlocked ? 'RAG Chatbot Unlocked' : 'Unlock RAG Chatbot with Credits'}
-              </h3>
-              <span className={`px-2 py-0.5 rounded-sm text-[10px] font-extrabold uppercase tracking-wider ${
-                unlocked ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
-              }`}>
-                {unlocked ? 'Active' : 'Subscription Locked'}
-              </span>
-            </div>
-            <p className="text-xs text-slate-600 mt-1 max-w-xl leading-relaxed">
-              Your Knowledge Base &amp; Chatbot use real RAG (embeddings + vector search + AI LLM APIs). Buy pay-as-you-go <strong>Chatbot Credits</strong> like Higgsfield — <strong>1 credit = 1 Explorer question answered</strong>.
-            </p>
-          </div>
-        </div>
-
-        <div className="bg-white border border-slate-200 rounded-sm px-4 py-3 text-center shrink-0 min-w-[150px]">
-          <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
-            Credits Remaining
-          </div>
-          <div className="text-2xl font-black text-slate-950">
-            {(status?.creditsRemaining ?? 0).toLocaleString()}
-          </div>
-          <div className="text-[11px] font-semibold text-[#0E7C86]">
-            ~{(status?.questionsRemaining ?? 0).toLocaleString()} Q&amp;As left
-          </div>
+    <section
+      aria-labelledby="credits-title"
+      className={unlocked ? 'rounded-3xl border border-border bg-card shadow-sm p-5 sm:p-6' : 'hero-card rounded-3xl border border-link/40 p-5 sm:p-6'}
+    >
+      <div className="flex items-start gap-4">
+        {!unlocked && (
+          <span aria-hidden="true" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-link/25 bg-tint text-icon">
+            <Lock className="h-5 w-5" />
+          </span>
+        )}
+        <div className="min-w-0">
+          <h2 id="credits-title" className="text-lg font-extrabold tracking-tight">{unlocked ? 'Chatbot credits' : isStoreApp() ? 'Your chatbot is not on' : 'Buy credits to teach your chatbot'}</h2>
+          <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+            {!unlocked && isStoreApp()
+              ? 'This startup has no chatbot credits, so its chatbot cannot answer yet.'
+              : '1 credit answers 1 question from an Explorer. Answers come only from what you upload here.'}
+          </p>
         </div>
       </div>
 
-      {/* Cost Breakdown */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-[11px]">
-        <div className="p-3 rounded-sm bg-white border border-slate-200 flex items-start gap-2">
-          <Database className="w-4 h-4 text-[#0E7C86] shrink-0 mt-0.5" />
-          <div>
-            <div className="font-bold text-slate-900">Embeddings &amp; Retrieval</div>
-            <div className="text-slate-500">Searches your uploaded KB documents for every Explorer question.</div>
-          </div>
-        </div>
-        <div className="p-3 rounded-sm bg-white border border-slate-200 flex items-start gap-2">
-          <Bot className="w-4 h-4 text-[#0E7C86] shrink-0 mt-0.5" />
-          <div>
-            <div className="font-bold text-slate-900">Grounded LLM Answer</div>
-            <div className="text-slate-500">Generates accurate answers strictly from your startup content.</div>
-          </div>
-        </div>
-        <div className="p-3 rounded-sm bg-white border border-slate-200 flex items-start gap-2">
-          <MessageSquare className="w-4 h-4 text-[#0E7C86] shrink-0 mt-0.5" />
-          <div>
-            <div className="font-bold text-slate-900">1 Credit = 1 Q&amp;A</div>
-            <div className="text-slate-500">Credits never expire and work across all Explorer visits.</div>
-          </div>
-        </div>
-      </div>
+      {unlocked && (
+        <dl className="mt-4 grid grid-cols-2 gap-2">
+          <Stat value={(status.creditsRemaining ?? 0).toLocaleString()} label="Credits left" />
+          <Stat value={(status.creditsUsed ?? 0).toLocaleString()} label="Credits used" />
+        </dl>
+      )}
 
       {errorMsg && (
-        <div role="alert" className="p-3 rounded-sm bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2">
-          <AlertCircle className="w-4 h-4 shrink-0" /> {errorMsg}
-        </div>
+        <p role="alert" className="mt-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">
+          {errorMsg}
+        </p>
       )}
-
       {successMsg && (
-        <div className="p-3 rounded-sm bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 shrink-0" /> {successMsg}
-        </div>
+        <p role="status" className="mt-4 rounded-2xl border border-brand bg-brand-soft/40 px-4 py-3 text-sm font-semibold">
+          {successMsg}
+        </p>
       )}
 
-      {/* Credit Packs */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        {(status?.packs || []).map((pack) => (
-          <div
-            key={pack.id}
-            className={`rounded-sm border p-4 bg-white flex flex-col justify-between gap-3 ${
-              pack.popular ? 'border-[#0E7C86] ring-2 ring-[#85CED1]/60 shadow-sm' : 'border-slate-200'
-            }`}
-          >
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <span className="text-xs font-extrabold uppercase tracking-wider text-slate-600">
-                  {pack.name}
-                </span>
-                {pack.popular && (
-                  <span className="px-1.5 py-0.5 rounded-sm bg-[#0E7C86] text-white text-[9px] font-extrabold uppercase">
-                    Popular
-                  </span>
-                )}
-                {!pack.popular && pack.savingsPercent > 0 && (
-                  <span className="px-1.5 py-0.5 rounded-sm bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9px] font-extrabold">
-                    Save {pack.savingsPercent}%
-                  </span>
-                )}
-              </div>
-              <div className="text-3xl font-black text-slate-950">${pack.dollars}</div>
-              <div className="text-sm font-extrabold text-[#0E7C86] mt-1">
-                {pack.credits.toLocaleString()} Credits
-              </div>
-              <div className="text-[11px] text-slate-600 mt-0.5">
-                Up to <strong>{pack.estimatedQuestions.toLocaleString()}</strong> Explorer Q&amp;As
-              </div>
-              <div className="text-[10px] text-slate-400 mt-0.5">
-                ${pack.pricePerQuestionUsd.toFixed(4)} / question
-              </div>
-            </div>
+      {unlocked && !showPacks && packs.length > 0 && (
+        <Button variant="secondary" onClick={() => setShowPacks(true)} className="mt-4 bg-tint text-link hover:bg-tint/70">
+          Add credits
+        </Button>
+      )}
 
-            <button
-              type="button"
-              disabled={purchasingPack === pack.id}
-              onClick={() => handleBuyPack(pack)}
-              className={`w-full py-2 px-3 rounded-sm text-xs font-extrabold transition-colors flex items-center justify-center gap-1.5 ${
-                pack.popular
-                  ? 'bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950'
-                  : 'bg-slate-950 hover:bg-slate-800 text-white'
-              } disabled:opacity-50`}
-            >
-              {purchasingPack === pack.id ? (
-                <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" /> Processing...
-                </>
-              ) : (
-                <>
-                  <Sparkles className="w-3.5 h-3.5" /> Buy {pack.credits.toLocaleString()} Credits
-                </>
-              )}
-            </button>
-          </div>
-        ))}
-      </div>
-    </div>
+      {(!unlocked || showPacks) && pack && (
+        <div className="mt-5 space-y-4">
+          <PriceOptions
+            label="Choose a pack"
+            className="grid-cols-2 sm:grid-cols-4"
+            value={pack.dollars}
+            onChange={setChosen}
+            options={packs.map((p) => ({ value: p.dollars, title: usd(p.dollars), note: `${p.credits.toLocaleString()} credits` }))}
+          />
+          <PriceLine price={usd(pack.dollars)}>
+            {pack.estimatedQuestions.toLocaleString()} answers
+            {pack.savingsPercent > 0 && (
+              <>
+                <br />
+                {pack.savingsPercent}% less for each answer
+              </>
+            )}
+          </PriceLine>
+          <Button size="lg" disabled={purchasing} onClick={() => handleBuyPack(pack)} className="w-full">
+            {purchasing ? 'Starting' : `Get ${pack.credits.toLocaleString()} credits for ${usd(pack.dollars)}`}
+          </Button>
+        </div>
+      )}
+    </section>
   );
 };
 

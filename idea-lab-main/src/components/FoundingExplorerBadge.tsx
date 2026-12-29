@@ -1,5 +1,5 @@
 import React from 'react';
-import { Award, Sparkles } from 'lucide-react';
+import { Award } from 'lucide-react';
 
 export interface FoundingExplorerBadgeProps {
   position?: number | string | null;
@@ -8,7 +8,7 @@ export interface FoundingExplorerBadgeProps {
 }
 
 export const FoundingExplorerBadge: React.FC<FoundingExplorerBadgeProps> = ({
-  position = 1,
+  position,
   commissionFreeUntil,
   className = '',
 }) => {
@@ -21,19 +21,14 @@ export const FoundingExplorerBadge: React.FC<FoundingExplorerBadgeProps> = ({
     : '90 days';
 
   return (
-    <div
-      className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold text-white shadow-md ${className}`}
-      style={{ backgroundColor: '#F59E0B' }}
-      title={`Founding Explorer #${position} — 0% platform commission until ${formattedDate}`}
+    <span
+      className={`inline-flex items-center gap-2 rounded-lg border border-brand bg-brand-soft px-3 py-1.5 text-sm font-bold text-brand-foreground ${className}`}
+      title="One of the first Explorers on Neesh"
     >
-      <Award className="w-4 h-4 text-white flex-shrink-0" />
-      <span>
-        Founding Explorer #{position} — Commission-free until {formattedDate}
-      </span>
-      <Sparkles className="w-3.5 h-3.5 text-amber-100 flex-shrink-0" />
-    </div>
+      <Award className="h-4 w-4 shrink-0" aria-hidden="true" />
+      Founding Explorer{position ? ` ${position}` : ''}, no commission {commissionFreeUntil ? `until ${formattedDate}` : `for ${formattedDate}`}
+    </span>
   );
 };
 
 export default FoundingExplorerBadge;
-

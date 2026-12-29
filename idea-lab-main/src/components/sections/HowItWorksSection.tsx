@@ -9,11 +9,11 @@ const STEPS = [
     title: "Step 1: Upload Raw Idea Documents & Notes",
     desc: "Founders begin validation by submitting raw notes, pitch drafts, or vision documents to Neesh AI. The system ingests the raw content to identify core product claims, target audience parameters, and potential positioning weaknesses. This initial analysis forms the foundational knowledge base for the project's interactive AI assistant.",
     icon: (
-      <svg viewBox="0 0 24 24" fill="#09daed" width="28" height="28">
+      <svg viewBox="0 0 24 24" fill="#007AFF" width="28" height="28">
         <path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z" />
       </svg>
     ),
-    color: "#09daed",
+    color: "#007AFF",
   },
   {
     num: "02",
@@ -66,7 +66,7 @@ function ParticleField() {
       {particles.map((p) => (
         <motion.div
           key={p.id}
-          className="absolute bg-[#09daed]"
+          className="absolute bg-brand"
           style={{ left: `${p.x}%`, top: `${p.y}%`, width: p.size, height: p.size, opacity: 0.2 }}
           animate={{ y: [0, -30, 0], opacity: [0.2, 0.45, 0] }}
           transition={{ duration: p.duration, delay: p.delay, repeat: Infinity, ease: "easeInOut" }}
@@ -90,8 +90,8 @@ function StepCard({ step, index, isActive }: { step: (typeof STEPS)[0]; index: n
       <div
         className={`relative bg-white p-8 border transition-all duration-500 h-full ${
           isActive
-            ? "border-[#09daed]/50 shadow-[0_8px_30px_rgba(9,218,237,0.15)]"
-            : "border-gray-200 hover:border-[#09daed]/30"
+            ? "border-border shadow-md"
+            : "border-gray-200 hover:border-foreground/25"
         }`}
         style={{ boxShadow: isActive ? undefined : "0 2px 16px rgba(0,0,0,0.05)" }}
       >
@@ -102,8 +102,8 @@ function StepCard({ step, index, isActive }: { step: (typeof STEPS)[0]; index: n
         />
 
         {/* Corner decorations */}
-        <div className={`absolute top-0 right-0 w-8 h-8 border-t border-r transition-all duration-300 ${isActive ? 'border-[#09daed]/40' : 'border-gray-100 group-hover:border-[#09daed]/30'}`} />
-        <div className={`absolute bottom-0 left-0 w-8 h-8 border-b border-l transition-all duration-300 ${isActive ? 'border-[#09daed]/40' : 'border-gray-100 group-hover:border-[#09daed]/30'}`} />
+        <div className={`absolute top-0 right-0 w-8 h-8 border-t border-r transition-all duration-300 ${isActive ? 'border-border' : 'border-gray-100 group-hover:border-foreground/25'}`} />
+        <div className={`absolute bottom-0 left-0 w-8 h-8 border-b border-l transition-all duration-300 ${isActive ? 'border-border' : 'border-gray-100 group-hover:border-foreground/25'}`} />
 
         {/* Scanning line on active */}
         {isActive && (
@@ -118,7 +118,7 @@ function StepCard({ step, index, isActive }: { step: (typeof STEPS)[0]; index: n
         )}
 
         {/* Step number */}
-        <div className={`absolute top-3 right-3 text-[10px] font-mono font-bold transition-colors duration-300 ${isActive ? 'text-[#09daed]' : 'text-gray-300'}`}>
+        <div className={`absolute top-3 right-3 text-[10px] font-mono font-bold transition-colors duration-300 ${isActive ? 'text-link' : 'text-gray-300'}`}>
           {step.num}
         </div>
 
@@ -211,7 +211,7 @@ export default function HowItWorksSection() {
       <div
         className="absolute inset-0 opacity-[0.025]"
         style={{
-          backgroundImage: `radial-gradient(#09daed 1px, transparent 1px)`,
+          backgroundImage: `radial-gradient(#007AFF 1px, transparent 1px)`,
           backgroundSize: "32px 32px",
         }}
       />
@@ -225,7 +225,7 @@ export default function HowItWorksSection() {
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={inView ? { opacity: 1, y: 0 } : {}}
-            className="text-[#09daed] text-sm font-bold tracking-widest uppercase mb-4"
+            className="text-link text-sm font-bold tracking-widest uppercase mb-4"
           >
             Startup Development Flow
           </motion.div>
@@ -236,7 +236,7 @@ export default function HowItWorksSection() {
             className="text-4xl md:text-5xl font-extrabold text-gray-950 mb-4"
           >
             How Neesh AI Works:{" "}
-            <span className="text-[#09daed]">From Raw Notes to Validated Concept</span>
+            <span className="text-link">From Raw Notes to Validated Concept</span>
           </motion.h2>
           <motion.p
             initial={{ opacity: 0, y: 20 }}
@@ -257,7 +257,7 @@ export default function HowItWorksSection() {
       </div>
 
       {/* Section divider */}
-      <div className="absolute bottom-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-[#09daed]/20 to-transparent" />
+      <div className="absolute bottom-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-tint to-transparent" />
     </section>
   );
 }

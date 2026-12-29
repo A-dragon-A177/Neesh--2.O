@@ -51,26 +51,31 @@ export class SparkSpotlightService {
     const { data: rows, error: intErr } = await supabase
       .from('interactions')
       .select('id, explorer_id, state, explorer_profiles!inner(user_id)')
-      .eq('spark_id', sparkId)
-      .in('state', ['RATED', 'COMPLETE']);
+      .eq('spark_id', sparkId);
 
     if (intErr) {
       console.warn('[SparkSpotlightService] Failed counting interactions:', intErr);
       return { distinctExplorerCount: 0, promoted: false, state: spark.state };
     }
 
-    const distinctExplorers = new Set<string>();
+    const distinctSignalExplorers = new Set<string>();
+    const distinctCompletedExplorers = new Set<string>();
     for (const r of rows || []) {
       const epUserId = (r.explorer_profiles as any)?.user_id;
       if (epUserId && epUserId === spark.founder_id) continue; // never count founder
-      if (r.explorer_id) distinctExplorers.add(r.explorer_id);
+      if (!r.explorer_id) continue;
+      const eid = String(r.explorer_id);
+      distinctSignalExplorers.add(eid);
+      if (r.state === 'RATED' || r.state === 'COMPLETE') {
+        distinctCompletedExplorers.add(eid);
+      }
     }
-    const distinctCount = distinctExplorers.size;
+    const distinctCount = distinctCompletedExplorers.size;
 
-    // Keep total completed interactions reflected if higher
+    // Count each Explorer only ONCE in sparks.interaction_count (never raw row count)
     await supabase
       .from('sparks')
-      .update({ interaction_count: (rows || []).length })
+      .update({ interaction_count: distinctSignalExplorers.size })
       .eq('id', sparkId);
 
     if (spark.state !== SPARK_STATES.SPARK || distinctCount < SPARK_SPOTLIGHT_THRESHOLD) {

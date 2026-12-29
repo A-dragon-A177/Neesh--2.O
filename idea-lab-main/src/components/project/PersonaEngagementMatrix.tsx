@@ -37,9 +37,9 @@ const engagementColumns = [
 // Color scheme for intensity levels - Teal/Cyan based
 const getIntensityColor = (intensity: number) => {
   if (intensity === 0) return { bg: "transparent", text: "inherit", border: "hsl(var(--border))" };
-  if (intensity < 0.33) return { bg: "hsla(190, 85%, 38%, 0.1)", text: "hsl(190, 85%, 38%)", border: "hsla(190, 85%, 38%, 0.2)" };
-  if (intensity < 0.66) return { bg: "hsla(190, 85%, 38%, 0.25)", text: "hsl(190, 85%, 38%)", border: "hsla(190, 85%, 38%, 0.4)" };
-  return { bg: "hsla(190, 85%, 38%, 0.4)", text: "hsl(190, 70%, 30%)", border: "hsla(190, 85%, 38%, 0.6)" };
+  if (intensity < 0.33) return { bg: "hsla(212, 100%, 44%, 0.1)", text: "hsl(212, 100%, 44%)", border: "hsla(212, 100%, 44%, 0.2)" };
+  if (intensity < 0.66) return { bg: "hsla(212, 100%, 44%, 0.25)", text: "hsl(212, 100%, 44%)", border: "hsla(212, 100%, 44%, 0.4)" };
+  return { bg: "hsla(212, 100%, 44%, 0.4)", text: "hsl(212, 100%, 36%)", border: "hsla(212, 100%, 44%, 0.6)" };
 };
 
 const PersonaEngagementMatrix = ({ engagementData, onPersonaClick }: PersonaEngagementMatrixProps) => {
@@ -138,11 +138,11 @@ const PersonaEngagementMatrix = ({ engagementData, onPersonaClick }: PersonaEnga
             Low
           </span>
           <span className="flex items-center gap-2">
-            <span className="w-5 h-5" style={{ backgroundColor: 'hsla(190, 85%, 38%, 0.25)', border: '1px solid hsla(190, 85%, 38%, 0.4)' }}></span>
+            <span className="w-5 h-5" style={{ backgroundColor: 'hsla(212, 100%, 44%, 0.25)', border: '1px solid hsla(212, 100%, 44%, 0.4)' }}></span>
             Medium
           </span>
           <span className="flex items-center gap-2">
-            <span className="w-5 h-5" style={{ backgroundColor: 'hsla(190, 85%, 38%, 0.4)', border: '1px solid hsla(190, 85%, 38%, 0.6)' }}></span>
+            <span className="w-5 h-5" style={{ backgroundColor: 'hsla(212, 100%, 44%, 0.4)', border: '1px solid hsla(212, 100%, 44%, 0.6)' }}></span>
             High
           </span>
         </div>

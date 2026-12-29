@@ -1,8 +1,10 @@
+import { Handshake } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { AlertCircle, Clock, CreditCard, Loader2, Send } from 'lucide-react';
 import Navbar from '@/components/Navbar';
-import FooterSection from '@/components/sections/FooterSection';
+import { Button } from '@/components/ui/button';
+import { CardSkeletons, Notice, SectionTitle, Tag } from '@/components/feed/FeedParts';
+import { ChatBubble, ChatInput, ChatRoom } from '@/components/chat/ChatParts';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { ReportButton } from '@/components/safety/ReportButton';
@@ -20,16 +22,17 @@ import { formatDurationLabel, formatRupees } from './money';
 import { HuddleOfferThread } from './HuddleOfferThread';
 import { ClosingNoteCard } from './ClosingNoteCard';
 import { HuddleWrapUp } from './HuddleWrapUp';
+import { huddleStateLabel } from './parts';
 
 function formatTimer(iso?: string | null, nowMs?: number): string {
-  if (!iso || !nowMs) return '—';
+  if (!iso || !nowMs) return '';
   const diff = new Date(iso).getTime() - nowMs;
   if (diff <= 0) return 'Closed';
   const sec = Math.floor(diff / 1000);
   const h = Math.floor(sec / 3600);
   const m = Math.floor((sec % 3600) / 60);
   const s = sec % 60;
-  return `${h}h ${m}m ${s}s`;
+  return h > 0 ? `${h}h ${m}m left` : `${m}m ${s}s left`;
 }
 
 export const HuddleChatPage: React.FC = () => {
@@ -65,7 +68,7 @@ export const HuddleChatPage: React.FC = () => {
       setExplorerCount(msgs.explorerMsgCount);
       setNoteUnlocked(msgs.noteUnlocked);
     } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : `Unable to load ${HUDDLE_COPY.huddle}`);
+      setErrorMsg(err instanceof Error ? err.message : 'Check your connection and try again.');
     } finally {
       setLoading(false);
     }
@@ -137,171 +140,107 @@ export const HuddleChatPage: React.FC = () => {
       setNoteUnlocked(res.noteUnlocked);
       setBody('');
     } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to send message');
+      setErrorMsg(err instanceof Error ? err.message : 'Could not send. Please try again.');
     } finally {
       setSending(false);
     }
   };
 
+  const showRoom =
+    huddle && ['OPEN', 'CLOSED_AWAITING_NOTE', 'NOTE_SUBMITTED', 'DISPUTED', 'COMPLETED'].includes(huddle.state);
+
   return (
-    <div className="min-h-screen bg-white text-slate-950 flex flex-col">
+    <div className="min-h-screen bg-background">
       <Navbar />
-      <main className="flex-1 pt-28 pb-20 px-4 max-w-4xl mx-auto w-full space-y-6">
+      <main className="mx-auto w-full max-w-3xl space-y-4 px-4 pb-16 pt-6">
         {loading ? (
-          <div className="flex justify-center py-20">
-            <Loader2 className="w-8 h-8 animate-spin text-[#0E7C86]" />
-          </div>
+          <CardSkeletons label={`Loading ${HUDDLE_COPY.huddle}`} />
         ) : !huddle ? (
-          <div className="p-6 rounded-sm border border-red-200 bg-red-50 text-red-700 text-sm">
-            {errorMsg || `${HUDDLE_COPY.huddle} not found.`}
-          </div>
+          <Notice role="alert" title={`Could not open this ${HUDDLE_COPY.huddle}`} text={errorMsg || 'It may have been removed.'}>
+            <Button
+              onClick={() => {
+                setLoading(true);
+                setErrorMsg(null);
+                void loadAll();
+              }}
+            >
+              Try again
+            </Button>
+          </Notice>
         ) : (
           <>
-            {/* Header */}
-            <div className="bg-white border border-[#85CED1] rounded-sm p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div>
-                <div className="flex items-center gap-2 text-xs font-bold text-[#0E7C86]">
-                  <span>{HUDDLE_COPY.huddle}</span>
-                  <span>·</span>
-                  <span>{huddle.state}</span>
-                  {huddle.agreed_duration_minutes && (
-                    <>
-                      <span>·</span>
-                      <span>{formatDurationLabel(huddle.agreed_duration_minutes)}</span>
-                    </>
-                  )}
-                  <span>·</span>
-                  <span>
-                    {huddle.is_free ? 'Free' : formatRupees(huddle.agreed_price_paise)}
-                  </span>
-                </div>
-                <p className="text-sm font-bold text-slate-950 mt-1">{huddle.message}</p>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                {huddle.state === 'OPEN' && huddle.closes_at && (
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-sm bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold">
-                    <Clock className="w-3.5 h-3.5" />
-                    {formatTimer(huddle.closes_at, nowMs)}
-                  </span>
+            <header className="hero-card rounded-3xl border border-border p-5 sm:p-6">
+              <div className="flex flex-wrap gap-1.5">
+                <Tag tone="solid">{huddleStateLabel(huddle.state)}</Tag>
+                {huddle.agreed_duration_minutes && <Tag>{formatDurationLabel(huddle.agreed_duration_minutes)}</Tag>}
+                {(huddle.is_free || huddle.agreed_price_paise) && (
+                  <Tag>{huddle.is_free ? 'Free' : formatRupees(huddle.agreed_price_paise)}</Tag>
                 )}
-                <span
-                  aria-label="Message counters"
-                  className="px-3 py-1 rounded-sm bg-[#85CED1]/20 border border-[#85CED1] text-[#0E7C86] text-xs font-extrabold"
-                >
-                  You {myCount}/5 · {otherLabel} {otherCount}/5
-                </span>
+                {huddle.state === 'OPEN' && huddle.closes_at && <Tag tone="blue">{formatTimer(huddle.closes_at, nowMs)}</Tag>}
               </div>
-            </div>
+              <h1 className="mt-3 break-words text-2xl font-extrabold leading-snug tracking-tight">{huddle.message}</h1>
+            </header>
 
             {huddle.state === 'NEGOTIATING' && (
-              <HuddleOfferThread
-                huddle={huddle}
-                offers={offers}
-                callerRole={role}
-                onUpdated={() => loadAll()}
-              />
+              <HuddleOfferThread huddle={huddle} offers={offers} callerRole={role} onUpdated={() => loadAll()} />
             )}
 
             {huddle.state === 'AGREED' && role === 'FOUNDER' && !huddle.is_free && (
-              <div className="p-5 rounded-sm bg-amber-50 border border-amber-300 flex items-center justify-between gap-4">
-                <div className="text-xs text-amber-900">
-                  <strong>Terms agreed!</strong> Complete payment to confirm your slot.
+              <div className="flex flex-col gap-4 rounded-3xl border border-border bg-card shadow-sm p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+                <div>
+                  <SectionTitle icon={Handshake}>You both agreed</SectionTitle>
+                  <p className="mt-1 text-base text-muted-foreground">Pay to book your slot.</p>
                 </div>
-                <Link
-                  to={`/huddles/${huddle.id}/pay`}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-sm bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 text-xs font-extrabold"
-                >
-                  <CreditCard className="w-3.5 h-3.5" /> Pay Now →
-                </Link>
+                <Button asChild>
+                  <Link to={`/huddles/${huddle.id}/pay`}>Pay now</Link>
+                </Button>
               </div>
             )}
 
-            {/* Chat room */}
-            {(huddle.state === 'OPEN' ||
-              huddle.state === 'CLOSED_AWAITING_NOTE' ||
-              huddle.state === 'NOTE_SUBMITTED' ||
-              huddle.state === 'DISPUTED' ||
-              huddle.state === 'COMPLETED') && (
-              <div className="bg-white border border-slate-200 rounded-sm p-5 space-y-4">
-                <div className="max-h-96 overflow-y-auto space-y-3 pr-1">
-                  {messages.length === 0 ? (
-                    <p className="text-xs text-slate-500 text-center py-8">
-                      No messages yet. Send at least 5 meaningful messages (2+ characters each) from both sides.
-                    </p>
+            {showRoom && (
+              <ChatRoom
+                title="Chat"
+                aside={
+                  <span aria-label="Message counters" role="group" className="text-sm text-muted-foreground">
+                    You <span className="font-bold text-link">{myCount}/5</span>, {otherLabel}{' '}
+                    <span className="font-bold text-link">{otherCount}/5</span>
+                  </span>
+                }
+                empty={messages.length === 0 ? 'Say hello. You both need to send 5 messages.' : undefined}
+                count={messages.length}
+                error={errorMsg}
+                footer={
+                  isChatOpen ? (
+                    <ChatInput value={body} onChange={setBody} onSubmit={handleSend} sending={sending} />
                   ) : (
-                    messages.map((m) => {
-                      const isMine = m.sender_id === user?.id;
-                      return (
-                        <div
-                          key={m.id}
-                          className={`p-3 rounded-sm text-xs max-w-[85%] ${
-                            isMine
-                              ? 'ml-auto bg-[#85CED1]/20 border border-[#85CED1]'
-                              : 'mr-auto bg-slate-50 border border-slate-200'
-                          }`}
-                        >
-                          <p className="text-slate-900 leading-relaxed whitespace-pre-wrap">{m.body}</p>
-                          <div className="mt-1 flex items-center justify-between gap-3 text-[10px] text-slate-500">
-                            <span>{new Date(m.created_at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' })}</span>
-                            <div className="flex items-center gap-2">
-                              {!m.counted && <span className="italic">not counted (&lt;2 chars)</span>}
-                              {!isMine && <ReportButton targetType="CHAT" targetId={m.id} blockUserId={m.sender_id} />}
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-
-                {errorMsg && (
-                  <div className="p-2.5 rounded-sm bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2">
-                    <AlertCircle className="w-4 h-4 shrink-0" /> <span>{errorMsg}</span>
-                  </div>
-                )}
-
-                <form onSubmit={handleSend} className="flex gap-2 pt-3 border-t border-slate-200">
-                  <input
-                    type="text"
-                    maxLength={2000}
-                    disabled={!isChatOpen || sending}
-                    value={body}
-                    onChange={(e) => setBody(e.target.value)}
-                    placeholder={
-                      isChatOpen
-                        ? 'Type your message (2+ chars count toward completion)...'
-                        : 'Chat is read-only'
-                    }
-                    className="flex-1 bg-slate-50 border border-slate-200 rounded-sm px-3.5 py-2.5 text-xs disabled:opacity-60"
-                  />
-                  <button
-                    type="submit"
-                    disabled={!isChatOpen || sending || !body.trim()}
-                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-sm bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 text-xs font-extrabold disabled:opacity-50"
-                  >
-                    <Send className="w-3.5 h-3.5" /> Send
-                  </button>
-                </form>
-              </div>
+                    <p className="text-center text-sm text-muted-foreground">This chat is closed. You can still read it.</p>
+                  )
+                }
+              >
+                {messages.map((m) => {
+                  const isMine = m.sender_id === user?.id;
+                  return (
+                    <ChatBubble
+                      key={m.id}
+                      mine={isMine}
+                      name={isMine ? 'You' : otherLabel}
+                      time={new Date(m.created_at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit' })}
+                      note={m.counted ? undefined : 'Too short to count'}
+                      action={!isMine && <ReportButton targetType="CHAT" targetId={m.id} blockUserId={m.sender_id} />}
+                    >
+                      {m.body}
+                    </ChatBubble>
+                  );
+                })}
+              </ChatRoom>
             )}
 
-            <ClosingNoteCard
-              huddle={huddle}
-              callerRole={role}
-              noteUnlocked={noteUnlocked}
-              onUpdated={(updated) => setHuddle(updated)}
-            />
+            <ClosingNoteCard huddle={huddle} callerRole={role} noteUnlocked={noteUnlocked} onUpdated={(updated) => setHuddle(updated)} />
 
-            <HuddleWrapUp
-              huddle={huddle}
-              callerRole={role}
-              onUpdated={(updated) => setHuddle(updated)}
-            />
+            <HuddleWrapUp huddle={huddle} callerRole={role} onUpdated={(updated) => setHuddle(updated)} />
           </>
         )}
       </main>
-      <FooterSection />
     </div>
   );
 };

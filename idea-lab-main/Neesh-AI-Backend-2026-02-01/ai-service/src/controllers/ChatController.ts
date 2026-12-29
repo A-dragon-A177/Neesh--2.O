@@ -5,6 +5,7 @@ import { PublicVisibilityService } from '../services/PublicVisibilityService';
 import { decryptApiKey } from '../services/CryptoService';
 import { AI_CHAT_MODEL, buildGeminiGenerationConfig } from '../config/aiModels';
 import { spotlightRagService } from '../services/SpotlightRagService';
+import { ChatbotCreditsService } from '../services/ChatbotCreditsService';
 
 interface ChatRequest {
     query: string;
@@ -217,7 +218,17 @@ Please provide a helpful, accurate response based on the project context and con
                 return res.status(400).json({ error: 'Query is required' });
             }
 
+            // Chatbot is enabled ONLY when founder paid for credits AND uploaded >= 1 Knowledge Base doc
+            const readiness = await ChatbotCreditsService.getChatbotReadiness(projectId);
+            if (!readiness.enabled) {
+                return res.status(403).json({
+                    error: 'Chatbot is not enabled for this Spotlight.',
+                    reason: !readiness.hasCredits ? 'NO_CREDITS' : 'NO_KNOWLEDGE_BASE',
+                });
+            }
+
             const ragResponse = await spotlightRagService.answerVisitorQuestion(projectId, query);
+            await ChatbotCreditsService.consumeCredit(projectId).catch(() => false);
             return res.json(ragResponse);
 
         } catch (error) {

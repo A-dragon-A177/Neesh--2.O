@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import Navbar from "@/components/Navbar";
 import FooterSection from "@/components/sections/FooterSection";
 import apiClient from "@/lib/api";
+import { PageHero } from "@/components/feed/FeedParts";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { AlertTriangle, CheckCircle2, Loader2, ShieldAlert } from "lucide-react";
@@ -76,7 +77,7 @@ export default function MyCasesPage() {
     setSubmittingId(caseId);
     try {
       await apiClient.post(`/api/cases/${caseId}/appeal`, { appealText });
-      toast.success("Appeal submitted for admin review.");
+      toast.success("Sent. A person will read it.");
       await loadCases();
     } catch (err: any) {
       toast.error(err?.message || "Could not submit appeal.");
@@ -86,36 +87,35 @@ export default function MyCasesPage() {
   };
 
   return (
-    <div className="min-h-screen bg-white text-slate-950 flex flex-col">
+    <div className="min-h-screen bg-background text-foreground flex flex-col">
       <Navbar />
-      <main className="flex-1 pt-24 pb-16 px-4 sm:px-6 max-w-3xl mx-auto w-full space-y-6">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-950 flex items-center gap-2">
-            <ShieldAlert className="w-6 h-6 text-[#0E7C86]" /> My Cases &amp; Appeals
-          </h1>
-          <p className="text-sm text-slate-600 mt-1">
-            Review safety decisions, evidence, deadlines, and submit a 14-day appeal. Even suspended or banned accounts can access this page.
-          </p>
-        </div>
+      <main className="flex-1 pt-6 pb-16 px-4 sm:px-6 max-w-3xl mx-auto w-full space-y-6">
+        <PageHero
+          icon={ShieldAlert}
+          label="Safety"
+          title="My Cases and"
+          accent="Appeals"
+          text="See decisions about your account, why they were made, and appeal within 14 days. This page stays open even if your account is paused."
+        />
 
         {loading && (
           <div className="py-12 text-center">
-            <Loader2 className="w-7 h-7 animate-spin text-[#0E7C86] mx-auto" />
+            <Loader2 className="w-7 h-7 animate-spin text-link mx-auto" />
           </div>
         )}
 
         {!loading && error && (
-          <div className="p-6 rounded-sm border border-rose-200 bg-rose-50 text-center space-y-3">
-            <p className="text-sm text-rose-900">{error}</p>
-            <Button variant="outline" size="sm" onClick={loadCases}>Try again</Button>
+          <div className="p-6 rounded-2xl border border-destructive/30 bg-destructive/5 text-center space-y-3">
+            <p className="text-sm text-destructive">{error}</p>
+            <Button variant="outline" onClick={loadCases}>Try again</Button>
           </div>
         )}
 
         {!loading && !error && cases.length === 0 && (
-          <div className="p-8 rounded-sm border border-slate-200 bg-slate-50 text-center space-y-2">
-            <CheckCircle2 className="w-7 h-7 text-emerald-600 mx-auto" />
-            <p className="font-bold text-slate-900">No active or past cases</p>
-            <p className="text-xs text-slate-600">Your account is in good standing.</p>
+          <div className="p-8 rounded-2xl border border-border bg-muted/50 text-center space-y-2">
+            <CheckCircle2 className="w-7 h-7 text-icon mx-auto" />
+            <p className="font-bold text-foreground">No active or past cases</p>
+            <p className="text-sm text-muted-foreground">There is nothing to sort out.</p>
           </div>
         )}
 
@@ -126,33 +126,33 @@ export default function MyCasesPage() {
               (!c.appeal_deadline || new Date(c.appeal_deadline).getTime() > Date.now());
             const evidenceText = formatEvidencePlainText(c.evidence);
             return (
-              <div key={c.id} className="p-5 rounded-sm border border-slate-200 bg-white space-y-3 shadow-sm">
+              <div key={c.id} className="p-5 sm:p-6 rounded-3xl border border-border bg-card space-y-3 shadow-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <AlertTriangle className="w-4 h-4 text-amber-600" />
-                    <span className="font-extrabold text-sm text-slate-950">
-                      Case #{c.id.slice(0, 8)} · Step {c.step} ({c.type})
+                    <AlertTriangle className="w-4 h-4 text-icon" />
+                    <span className="font-extrabold text-sm text-foreground">
+                      Case #{c.id.slice(0, 8)}, step {c.step} ({c.type})
                     </span>
                   </div>
-                  <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-800">
+                  <span className="px-2.5 py-0.5 rounded-full text-sm font-bold bg-muted text-foreground">
                     {c.status}
                   </span>
                 </div>
 
                 {c.decision_note && (
-                  <p className="text-sm text-slate-700">
+                  <p className="text-sm text-foreground/80">
                     <strong>Decision note:</strong> {c.decision_note}
                   </p>
                 )}
 
                 {evidenceText && (
-                  <div className="text-xs bg-slate-50 border border-slate-200 rounded-sm p-3 text-slate-700 whitespace-pre-wrap">
+                  <div className="text-sm bg-muted/50 border border-border rounded-2xl p-3 text-foreground/80 whitespace-pre-wrap">
                     <strong>Evidence:</strong>{"\n"}
                     {evidenceText}
                   </div>
                 )}
 
-                <div className="text-xs text-slate-500 flex flex-wrap gap-4">
+                <div className="text-sm text-muted-foreground flex flex-wrap gap-4">
                   <span>Opened: {new Date(c.created_at).toLocaleDateString()}</span>
                   {c.appeal_deadline && (
                     <span>Appeal deadline: {new Date(c.appeal_deadline).toLocaleDateString()}</span>
@@ -160,13 +160,13 @@ export default function MyCasesPage() {
                 </div>
 
                 {c.appeal_text && (
-                  <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-sm p-2.5">
+                  <p className="text-sm text-muted-foreground bg-muted/50 border border-border rounded-2xl p-2.5">
                     <strong>Your appeal:</strong> {c.appeal_text}
                   </p>
                 )}
 
                 {c.appeal_decision_note && (
-                  <p className="text-xs font-semibold text-[#0E7C86]">
+                  <p className="text-sm font-semibold text-link">
                     Appeal decision: {c.appeal_decision_note}
                   </p>
                 )}

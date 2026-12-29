@@ -1,10 +1,12 @@
+import { Rocket, Flame } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import Navbar from '@/components/Navbar';
 import FooterSection from '@/components/sections/FooterSection';
 import apiClient from '@/lib/api';
 import { generateShareableUrl } from '@/lib/slugify';
-import { Loader2, AlertCircle, User, Flame, Star, ArrowRight } from 'lucide-react';
+import { Avatar, CardSkeletons, Eyebrow, Notice, SectionTitle, Tag } from '@/components/feed/FeedParts';
+import { Button } from '@/components/ui/button';
 import { ReportButton } from '@/components/safety/ReportButton';
 
 interface FounderProfileData {
@@ -50,7 +52,7 @@ export const FounderPublicProfile: React.FC = () => {
         });
         if (!active) return;
         setProfile(data);
-        document.title = `${data.name} — Founder on Neesh`;
+        document.title = `${data.name}, founder | Neesh AI`;
       } catch (err: any) {
         if (!active) return;
         setErrorMsg(err?.message || 'Founder profile not found.');
@@ -64,108 +66,77 @@ export const FounderPublicProfile: React.FC = () => {
     };
   }, [userId]);
 
+  const lists = profile
+    ? [
+        {
+          title: 'Spotlights',
+          empty: 'No Spotlights yet.',
+          items: profile.startups.map((st) => ({
+            id: st.id,
+            to: new URL(generateShareableUrl(st.id, st.title)).pathname,
+            tag: st.industry || 'Spotlight',
+            title: st.title,
+            text: st.oneLineSummary,
+          })),
+        },
+        {
+          title: 'Sparks',
+          empty: 'No Sparks yet.',
+          items: profile.sparks.map((sp) => ({ id: sp.id, to: `/spark/${sp.id}`, tag: sp.domain, title: sp.title, text: sp.content })),
+        },
+      ]
+    : [];
+
   return (
-    <div className="min-h-screen bg-white text-slate-950 flex flex-col">
+    <div className="flex min-h-screen flex-col bg-background text-foreground">
       <Navbar />
-      <main className="flex-1 pt-24 pb-20 px-4 sm:px-6 max-w-5xl mx-auto w-full">
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 pb-16 pt-2 sm:px-6 lg:px-8">
         {loading ? (
-          <div className="py-20 flex items-center justify-center gap-2 text-xs text-slate-500">
-            <Loader2 className="w-5 h-5 animate-spin text-[#0E7C86]" /> Loading founder profile...
-          </div>
+          <CardSkeletons count={2} label="Loading profile" />
         ) : errorMsg || !profile ? (
-          <div className="p-10 text-center border border-slate-200 rounded-sm bg-slate-50 space-y-3">
-            <AlertCircle className="w-10 h-10 text-slate-400 mx-auto" />
-            <h1 className="text-lg font-extrabold text-slate-900">Founder Not Found</h1>
-            <p className="text-xs text-slate-600">{errorMsg || 'This profile is unavailable.'}</p>
-            <Link to="/sparks" className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0E7C86] hover:underline">
-              Browse Sparks <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
-          </div>
+          <Notice role="alert" title="Could not open this profile" text="This founder does not exist, or the page could not load.">
+            <Button asChild>
+              <Link to="/sparks">See Sparks</Link>
+            </Button>
+          </Notice>
         ) : (
-          <div className="space-y-8">
-            <div className="border border-[#85CED1]/70 rounded-sm p-6 sm:p-8 bg-gradient-to-br from-white via-[#F6FBFC] to-white shadow-sm flex flex-col sm:flex-row items-start sm:items-center gap-5">
-              {profile.profileImageUrl ? (
-                <img
-                  src={profile.profileImageUrl}
-                  alt={profile.name}
-                  className="w-20 h-20 rounded-full object-cover border-2 border-[#85CED1] shrink-0"
-                />
-              ) : (
-                <div className="w-20 h-20 rounded-full bg-[#85CED1]/20 border border-[#85CED1] flex items-center justify-center text-[#0E7C86] shrink-0">
-                  <User className="w-9 h-9" />
-                </div>
-              )}
-              <div className="min-w-0 flex-1 space-y-1.5">
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#0E7C86]">
-                  Founder Profile
-                </span>
-                <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-950">{profile.name}</h1>
-                {profile.bio ? (
-                  <p className="text-sm text-slate-700 leading-relaxed max-w-2xl">{profile.bio}</p>
-                ) : (
-                  <p className="text-xs text-slate-400">No bio added yet.</p>
-                )}
+          <div className="grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)] lg:gap-6">
+            <section className="hero-card rounded-3xl border border-border p-6 text-center lg:sticky lg:top-20 lg:self-start">
+              <Eyebrow icon={Rocket} boxed className="mb-5">
+                Founder
+              </Eyebrow>
+              <Avatar name={profile.name} src={profile.profileImageUrl} className="mx-auto h-24 w-24 text-4xl" />
+              <h1 className="mt-4 break-words text-2xl font-extrabold tracking-tight">{profile.name}</h1>
+              <p className="mt-4 break-words text-base leading-relaxed text-muted-foreground">{profile.bio || 'No bio added yet.'}</p>
+              <div className="mt-5 flex justify-center">
+                <ReportButton targetType="PROFILE" targetId={profile.id} blockUserId={profile.id} compact={false} />
               </div>
-              <ReportButton targetType="PROFILE" targetId={profile.id} blockUserId={profile.id} compact={false} />
+            </section>
+
+            <div className="min-w-0 space-y-6">
+              {lists.map((list) => (
+                <section key={list.title}>
+                  <SectionTitle icon={Flame} className="mb-3">
+                    {list.title} <span className="text-link">{list.items.length}</span>
+                  </SectionTitle>
+                  {list.items.length === 0 ? (
+                    <p className="rounded-3xl border border-border bg-card shadow-sm p-6 text-base text-muted-foreground">{list.empty}</p>
+                  ) : (
+                    <ul className="grid gap-4 md:grid-cols-2">
+                      {list.items.map((item) => (
+                        <li key={item.id}>
+                          <Link to={item.to} className="block h-full rounded-3xl border border-border bg-card p-5 transition-shadow hover:shadow-md">
+                            <Tag tone="blue">{item.tag}</Tag>
+                            <h3 className="mt-3 break-words text-lg font-bold leading-snug tracking-tight">{item.title}</h3>
+                            {item.text && <p className="mt-1 line-clamp-3 break-words text-sm leading-relaxed text-muted-foreground">{item.text}</p>}
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              ))}
             </div>
-
-            <section className="space-y-4">
-              <h2 className="text-lg font-extrabold text-slate-950 flex items-center gap-2">
-                <Star className="w-5 h-5 text-amber-500" /> Published Spotlights ({profile.startups.length})
-              </h2>
-              {profile.startups.length === 0 ? (
-                <div className="p-6 border border-dashed border-slate-200 rounded-sm text-xs text-slate-500">
-                  No published Spotlights yet.
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {profile.startups.map((st) => {
-                    const path = new URL(generateShareableUrl(st.id, st.title)).pathname;
-                    return (
-                      <Link
-                        key={st.id}
-                        to={path}
-                        className="border border-slate-200 hover:border-[#85CED1] rounded-sm p-5 bg-white shadow-sm transition-colors"
-                      >
-                        <div className="text-[10px] font-bold uppercase text-[#0E7C86]">{st.industry || 'Spotlight'}</div>
-                        <h3 className="text-base font-extrabold text-slate-950 mt-1">{st.title}</h3>
-                        {st.oneLineSummary && (
-                          <p className="text-xs text-slate-600 mt-1.5 line-clamp-3">{st.oneLineSummary}</p>
-                        )}
-                      </Link>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
-
-            <section className="space-y-4">
-              <h2 className="text-lg font-extrabold text-slate-950 flex items-center gap-2">
-                <Flame className="w-5 h-5 text-[#0E7C86]" /> Sparks ({profile.sparks.length})
-              </h2>
-              {profile.sparks.length === 0 ? (
-                <div className="p-6 border border-dashed border-slate-200 rounded-sm text-xs text-slate-500">
-                  No Sparks posted yet.
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {profile.sparks.map((sp) => (
-                    <Link
-                      key={sp.id}
-                      to={`/spark/${sp.id}`}
-                      className="border border-slate-200 hover:border-[#85CED1] rounded-sm p-5 bg-slate-50/50 transition-colors"
-                    >
-                      <div className="flex items-center justify-between text-[11px] mb-1.5">
-                        <span className="font-bold text-[#0E7C86]">{sp.domain}</span>
-                        <span className="text-slate-500 uppercase font-bold">{sp.sparkType}</span>
-                      </div>
-                      <h3 className="text-sm font-extrabold text-slate-950">{sp.title}</h3>
-                      <p className="text-xs text-slate-600 mt-1 line-clamp-3">{sp.content}</p>
-                    </Link>
-                  ))}
-                </div>
-              )}
-            </section>
           </div>
         )}
       </main>

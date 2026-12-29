@@ -1,29 +1,14 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
-import Navbar from '@/components/Navbar';
-import FooterSection from '@/components/sections/FooterSection';
-import { PioneerGradeBadge, PioneerGrade } from '@/components/pioneer/PioneerGradeBadge';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowLeft, ArrowRight, Check, Compass, Flame, IdCard, Linkedin, PartyPopper } from 'lucide-react';
+import { BusyLabel, Field } from '@/components/auth/AuthParts';
 import { FoundingExplorerBadge } from '@/components/FoundingExplorerBadge';
+import { PioneerGradeBadge, PioneerGrade } from '@/components/pioneer/PioneerGradeBadge';
+import { DomainPicker, OnboardingPage, StepButtons } from '@/components/onboarding/OnboardingParts';
+import { Button } from '@/components/ui/button';
 import { useAuthContext } from '@/contexts/AuthContext';
 import apiClient from '@/lib/api';
-import {
-  BASIC_DOMAINS,
-  ADVANCED_DOMAINS,
-  mergeWithBackendDomains,
-  type DomainCatalogItem,
-} from '@/lib/domains';
-import {
-  Sparkles,
-  ArrowRight,
-  CheckCircle2,
-  AlertCircle,
-  Linkedin,
-  ShieldCheck,
-  TrendingUp,
-  Award,
-  Layers,
-  ChevronDown,
-} from 'lucide-react';
+import { mergeWithBackendDomains, type DomainCatalogItem } from '@/lib/domains';
 
 interface PreviewSpark {
   id: string;
@@ -92,8 +77,9 @@ export function extractAndNormalizeLinkedIn(input: string): { valid: boolean; no
   };
 }
 
-export const ExplorerOnboarding: React.FC = () => {
-  const navigate = useNavigate();
+const STEPS = ['Field', 'LinkedIn', 'Profile', 'Done'] as const;
+
+export const ExplorerOnboarding = () => {
   const { user } = useAuthContext();
 
   // State machine: 1 = Preview Feed, 2 = LinkedIn, 3 = Setup, 4 = Welcome
@@ -102,9 +88,7 @@ export const ExplorerOnboarding: React.FC = () => {
   // Form State
   const [selectedDomainSlug, setSelectedDomainSlug] = useState('saas');
   const [availableDomains, setAvailableDomains] = useState<DomainOption[]>(mergeWithBackendDomains());
-  const [showDomainSelector, setShowDomainSelector] = useState(false);
-  const [showAdvancedDomains, setShowAdvancedDomains] = useState(false);
-  const [payingFoundersCount, setPayingFoundersCount] = useState(3);
+  const [payingFoundersCount, setPayingFoundersCount] = useState<number | null>(null);
   const [previewSparks, setPreviewSparks] = useState<PreviewSpark[]>([]);
   const [linkedinUrl, setLinkedinUrl] = useState('');
   const [displayName, setDisplayName] = useState('');
@@ -132,16 +116,13 @@ export const ExplorerOnboarding: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    document.title = "Explorer Onboarding — Become a Pioneer | Neesh";
+    document.title = "Join as an Explorer | Neesh AI";
 
     // Load available domains & merge with canonical Basic + Advanced catalog
     const loadDomains = async () => {
       try {
-        const res = await fetch('/api/domains');
-        if (res.ok) {
-          const data = await res.json();
-          setAvailableDomains(mergeWithBackendDomains(data.domains || []));
-        }
+        const data = await apiClient.get<any>('/api/domains', { skipAuth: true });
+        setAvailableDomains(mergeWithBackendDomains(data?.domains || []));
       } catch (e) {
         setAvailableDomains(mergeWithBackendDomains());
       }
@@ -151,50 +132,24 @@ export const ExplorerOnboarding: React.FC = () => {
 
   useEffect(() => {
     // Load preview sparks for selected domain
+    let live = true;
     const loadPreview = async () => {
+      setPreviewSparks([]);
+      setPayingFoundersCount(null);
       try {
-        const res = await fetch(`/api/sparks/preview?domain=${selectedDomainSlug}&limit=3`);
-        if (res.ok) {
-          const data = await res.json();
-          setPreviewSparks(data.sparks || []);
-          if (data.payingFoundersCount !== undefined) {
-            setPayingFoundersCount(data.payingFoundersCount);
-          }
-        }
+        const data = await apiClient.get<any>(`/api/sparks/preview?domain=${selectedDomainSlug}&limit=3`, { skipAuth: true });
+        if (!live) return;
+        setPreviewSparks(data?.sparks || []);
+        if (data?.payingFoundersCount !== undefined) setPayingFoundersCount(data.payingFoundersCount);
       } catch (err) {
-        setPreviewSparks([
-          {
-            id: 'anon-1',
-            content: 'Building an automated churn prevention assistant for mid-market subscription companies.',
-            domain: 'B2B SaaS',
-            domain_slug: 'b2b-saas',
-            founder_label: 'B2B SaaS Founder',
-            startup_label: '[Early-Stage Product]',
-            interaction_count: 4,
-          },
-          {
-            id: 'anon-2',
-            content: 'Creating an API orchestration workflow that synchronizes client CRM data with billing gateways.',
-            domain: 'B2B SaaS',
-            domain_slug: 'b2b-saas',
-            founder_label: 'B2B SaaS Founder',
-            startup_label: '[Early-Stage Product]',
-            interaction_count: 2,
-          },
-          {
-            id: 'anon-3',
-            content: 'Self-serve customer onboarding tour generator that detects user hesitation.',
-            domain: 'B2B SaaS',
-            domain_slug: 'b2b-saas',
-            founder_label: 'B2B SaaS Founder',
-            startup_label: '[Early-Stage Product]',
-            interaction_count: 3,
-          },
-        ]);
+        console.warn('Could not load example Sparks:', err);
       }
     };
 
     loadPreview();
+    return () => {
+      live = false;
+    };
   }, [selectedDomainSlug]);
 
   // Step 2: Validate LinkedIn URL or ID
@@ -222,7 +177,7 @@ export const ExplorerOnboarding: React.FC = () => {
       });
       setStep(3);
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Unable to save LinkedIn URL right now. Please make sure you are signed in.');
+      setErrorMsg(err?.message || 'We could not save your LinkedIn link. Check that you are signed in.');
     } finally {
       setLoading(false);
     }
@@ -234,7 +189,7 @@ export const ExplorerOnboarding: React.FC = () => {
     setErrorMsg(null);
 
     if (!displayName.trim()) {
-      setErrorMsg('Please enter a display name for your Pioneer profile.');
+      setErrorMsg('Enter the name founders will see.');
       return;
     }
 
@@ -253,480 +208,162 @@ export const ExplorerOnboarding: React.FC = () => {
       setCommissionFreeUntil(data?.commissionFreeUntil ?? null);
       setStep(4); // Welcome screen
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Failed to complete enrollment. Please verify you are signed in and try again.');
+      setErrorMsg(err?.message || 'We could not finish. Check that you are signed in and try again.');
     } finally {
       setLoading(false);
     }
   };
 
-  const preview = { grade: 'NEW' as PioneerGrade, range: 'Free Huddles only until promoted' };
+  const domainName = availableDomains.find((d) => d.slug === selectedDomainSlug)?.name || selectedDomainSlug;
+  const page = {
+    steps: STEPS,
+    error: errorMsg,
+    errorAction: !user && (
+      <Button asChild variant="outline">
+        <Link to="/login?returnTo=/onboarding/explorer">Sign in</Link>
+      </Button>
+    ),
+  };
+
+  if (step === 1) {
+    return (
+      <OnboardingPage {...page} current={0} icon={Compass} label="Step 1 of 4" title="Which Field Do You" accent="Know Best" text="Pick one and read what founders are asking right now.">
+        <DomainPicker domains={availableDomains} value={selectedDomainSlug} onChange={(d) => setSelectedDomainSlug(d.slug)} />
+        <section aria-live="polite" className="space-y-3">
+          <h2 className="flex items-center gap-2 text-lg font-extrabold">
+            <Flame className="h-5 w-5 text-icon" aria-hidden="true" /> {domainName}
+          </h2>
+          {previewSparks.length > 0 ? (
+            previewSparks.slice(0, 3).map((spark) => (
+              <article key={spark.id} className="rounded-2xl border border-border p-4">
+                <p className="break-words text-base leading-relaxed">
+                  {spark.content.slice(0, 200)}
+                  {spark.content.length > 200 && '...'}
+                </p>
+                {spark.interaction_count > 0 && (
+                  <p className="mt-2 text-sm font-semibold text-link">
+                    {spark.interaction_count} {spark.interaction_count === 1 ? 'Explorer has' : 'Explorers have'} answered
+                  </p>
+                )}
+              </article>
+            ))
+          ) : (
+            <p className="rounded-2xl border border-dashed border-link/30 bg-tint/50 p-4 text-[15px] text-muted-foreground">
+              No Sparks to show in this field yet.
+              {payingFoundersCount !== null && payingFoundersCount < 5 && ` It opens for Explorers when 5 founders are active. There are ${payingFoundersCount} now.`}
+            </p>
+          )}
+        </section>
+        <StepButtons>
+          <Button asChild size="lg" variant="outline">
+            <Link to="/sparks">Read all Sparks</Link>
+          </Button>
+          <Button size="lg" onClick={() => setStep(2)}>
+            Next <ArrowRight aria-hidden="true" />
+          </Button>
+        </StepButtons>
+      </OnboardingPage>
+    );
+  }
+
+  if (step === 2) {
+    const check = extractAndNormalizeLinkedIn(linkedinUrl);
+    return (
+      <OnboardingPage {...page} current={1} icon={Linkedin} label="Step 2 of 4" title="Add Your" accent="LinkedIn" text="It shows founders that you work in this field.">
+        <form onSubmit={handleVerifyLinkedIn} className="space-y-6">
+          <div>
+            <Field
+              label="LinkedIn link or username"
+              autoComplete="url"
+              required
+              value={linkedinUrl}
+              onChange={(e) => {
+                setLinkedinUrl(e.target.value);
+                if (errorMsg) setErrorMsg(null);
+              }}
+              placeholder="linkedin.com/in/yourname"
+            />
+            <p role="status" className="mt-2 flex items-start gap-1.5 break-all text-sm text-muted-foreground">
+              {check.valid ? (
+                <>
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-link" aria-hidden="true" /> {check.normalizedUrl}
+                </>
+              ) : (
+                'Paste the link to your profile, or type only your username.'
+              )}
+            </p>
+          </div>
+          <StepButtons>
+            <Button type="button" size="lg" variant="outline" onClick={() => setStep(1)}>
+              <ArrowLeft aria-hidden="true" /> Back
+            </Button>
+            <Button type="submit" size="lg" disabled={loading || !linkedinUrl.trim()}>
+              <BusyLabel busy={loading} busyText="Saving...">
+                Next <ArrowRight aria-hidden="true" />
+              </BusyLabel>
+            </Button>
+          </StepButtons>
+        </form>
+      </OnboardingPage>
+    );
+  }
+
+  if (step === 3) {
+    return (
+      <OnboardingPage {...page} current={2} icon={IdCard} label="Step 3 of 4" title="Set Up Your" accent="Profile" text={`Founders in ${domainName} will see this.`}>
+        <form onSubmit={handleCompleteEnrollment} className="space-y-6">
+          <Field label="Name" autoComplete="name" required value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="Your name" />
+          <div>
+            <Field
+              label="Username"
+              autoComplete="username"
+              value={username}
+              onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, ''))}
+              placeholder="yourname"
+            />
+            <p className="mt-2 break-all text-sm text-muted-foreground">Your page: neeshglobal.com/explorer/{username || 'yourname'}</p>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-link/25 bg-tint p-4">
+            <div>
+              <p className="font-bold">Your first grade</p>
+              <p className="text-sm text-muted-foreground">Free Huddles only, until you move up.</p>
+            </div>
+            <PioneerGradeBadge grade="NEW" size="sm" />
+          </div>
+          <StepButtons>
+            <Button type="button" size="lg" variant="outline" onClick={() => setStep(2)}>
+              <ArrowLeft aria-hidden="true" /> Back
+            </Button>
+            <Button type="submit" size="lg" disabled={loading || !displayName.trim()}>
+              <BusyLabel busy={loading} icon={Compass} busyText="Joining...">
+                Join as an Explorer
+              </BusyLabel>
+            </Button>
+          </StepButtons>
+        </form>
+      </OnboardingPage>
+    );
+  }
 
   return (
-    <div className="min-h-screen bg-white text-slate-950 flex flex-col relative overflow-hidden">
-      <div
-        className="fixed inset-0 opacity-[0.14] pointer-events-none"
-        style={{
-          backgroundImage: `linear-gradient(#85CED1 1px, transparent 1px), linear-gradient(90deg, #85CED1 1px, transparent 1px)`,
-          backgroundSize: "60px 60px",
-        }}
-      />
-      <div className="fixed top-20 right-1/4 w-[420px] h-[420px] bg-[#85CED1]/20 blur-[140px] pointer-events-none" />
-
-      <Navbar />
-
-      <main className="relative z-10 flex-1 pt-28 pb-20 px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto w-full">
-        {/* Step Indicator */}
-        <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-4 mb-10">
-          <div className={`flex items-center gap-2 px-3.5 py-1.5 rounded-sm text-xs font-bold ${
-            step === 1 ? 'bg-[#85CED1]/25 text-[#0E7C86] border border-[#85CED1]' : 'text-slate-500'
-          }`}>
-            <span className="w-5 h-5 rounded-sm bg-white border border-slate-200 flex items-center justify-center text-[10px]">1</span>
-            Sparks Preview
-          </div>
-          <div className="w-6 h-px bg-[#85CED1]/60 hidden sm:block" />
-          <div className={`flex items-center gap-2 px-3.5 py-1.5 rounded-sm text-xs font-bold ${
-            step === 2 ? 'bg-[#85CED1]/25 text-[#0E7C86] border border-[#85CED1]' : 'text-slate-500'
-          }`}>
-            <span className="w-5 h-5 rounded-sm bg-white border border-slate-200 flex items-center justify-center text-[10px]">2</span>
-            LinkedIn
-          </div>
-          <div className="w-6 h-px bg-[#85CED1]/60 hidden sm:block" />
-          <div className={`flex items-center gap-2 px-3.5 py-1.5 rounded-sm text-xs font-bold ${
-            step === 3 ? 'bg-[#85CED1]/25 text-[#0E7C86] border border-[#85CED1]' : 'text-slate-500'
-          }`}>
-            <span className="w-5 h-5 rounded-sm bg-white border border-slate-200 flex items-center justify-center text-[10px]">3</span>
-            Profile
-          </div>
-          <div className="w-6 h-px bg-[#85CED1]/60 hidden sm:block" />
-          <div className={`flex items-center gap-2 px-3.5 py-1.5 rounded-sm text-xs font-bold ${
-            step === 4 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'text-slate-500'
-          }`}>
-            <span className="w-5 h-5 rounded-sm bg-white border border-slate-200 flex items-center justify-center text-[10px]">4</span>
-            Welcome
-          </div>
-        </div>
-
-        {errorMsg && (
-          <div className="mb-6 p-4 rounded-sm bg-red-50 border border-red-200 text-red-700 text-sm flex items-center gap-3">
-            <AlertCircle className="w-5 h-5 text-red-500 flex-shrink-0" />
-            <span>{errorMsg}</span>
-          </div>
-        )}
-
-        {/* STEP 1: PREVIEW FEED (SECTION T.1) */}
-        {step === 1 && (
-          <div className="bg-white border border-[#85CED1]/70 rounded-sm p-6 sm:p-8 shadow-[0_12px_32px_rgba(133,206,209,0.16)]">
-            <div className="mb-6">
-              <span className="text-xs font-bold uppercase tracking-widest text-[#0E7C86]">Step 1 of 4 · Explorer Preview</span>
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-950 mt-1">Live Founder Sparks</h1>
-              <p className="text-sm text-slate-600 mt-2 font-medium">
-                Browse 3 real sparks before signing up. Verified domain professionals get paid to answer questions and validate concepts.
-              </p>
-            </div>
-
-            {/* Domain Selector Header */}
-            <div className="mb-6 p-4 rounded-sm bg-slate-50 border border-[#85CED1]/50 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">
-                  Selected Domain
-                </label>
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-bold text-slate-950">
-                    {availableDomains.find((d) => d.slug === selectedDomainSlug)?.name || selectedDomainSlug}
-                  </span>
-                  <span className="px-2 py-0.5 rounded-sm text-[10px] font-bold bg-[#85CED1]/25 text-[#0E7C86]">
-                    Active
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowDomainSelector(!showDomainSelector)}
-                  className="px-3 py-1.5 rounded-sm border border-[#85CED1] bg-white hover:bg-[#85CED1]/15 text-xs font-bold text-slate-800 transition-colors"
-                >
-                  {showDomainSelector ? 'Close Domains' : 'Pick a different domain'}
-                </button>
-              </div>
-            </div>
-
-            {showDomainSelector && (
-              <div className="mb-6 p-4 rounded-sm bg-slate-50 border border-[#85CED1]/50 space-y-4">
-                <div>
-                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-2">
-                    Basic Domains
-                  </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                    {availableDomains.filter((d) => d.tier === 'basic').map((domain) => (
-                      <button
-                        key={domain.id}
-                        type="button"
-                        onClick={() => {
-                          setSelectedDomainSlug(domain.slug);
-                          setShowDomainSelector(false);
-                        }}
-                        className={`p-2.5 rounded-sm text-left text-xs font-bold transition-all ${
-                          selectedDomainSlug === domain.slug
-                            ? 'bg-[#85CED1] text-slate-950'
-                            : 'bg-white text-slate-700 hover:border-[#85CED1] border border-slate-200'
-                        }`}
-                      >
-                        {domain.name}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="pt-2 border-t border-slate-200">
-                  <button
-                    type="button"
-                    onClick={() => setShowAdvancedDomains((prev) => !prev)}
-                    className="w-full flex items-center justify-between text-xs font-extrabold uppercase tracking-wider text-[#0E7C86] py-1"
-                  >
-                    <span className="inline-flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5" />
-                      Advanced Domains ({ADVANCED_DOMAINS.length})
-                    </span>
-                    <ChevronDown className={`w-4 h-4 transition-transform ${showAdvancedDomains ? 'rotate-180' : ''}`} />
-                  </button>
-
-                  {showAdvancedDomains && (
-                    <div className="mt-2 grid grid-cols-2 sm:grid-cols-3 gap-2">
-                      {availableDomains.filter((d) => d.tier === 'advanced').map((domain) => (
-                        <button
-                          key={domain.id}
-                          type="button"
-                          onClick={() => {
-                            setSelectedDomainSlug(domain.slug);
-                            setShowDomainSelector(false);
-                          }}
-                          className={`p-2.5 rounded-sm text-left text-xs font-bold transition-all ${
-                            selectedDomainSlug === domain.slug
-                              ? 'bg-[#85CED1] text-slate-950'
-                              : 'bg-white text-slate-700 hover:border-[#85CED1] border border-slate-200'
-                          }`}
-                        >
-                          {domain.name}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* Preview Cards */}
-            {previewSparks.length > 0 ? (
-              <div className="space-y-4 mb-6">
-                {previewSparks.slice(0, 3).map((spark, idx) => (
-                  <div key={idx} className="p-5 rounded-sm border border-slate-200 bg-slate-50/70">
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-xs font-bold text-[#0E7C86] uppercase tracking-wider">
-                        {availableDomains.find((d) => d.slug === selectedDomainSlug)?.name || 'Domain'} Founder
-                      </span>
-                      <span className="text-xs text-slate-500 font-semibold">
-                        {spark.interaction_count || 4} Explorers responded
-                      </span>
-                    </div>
-                    <p className="text-sm text-slate-800 leading-relaxed font-medium">
-                      "{spark.content.slice(0, 200)}{spark.content.length > 200 ? '...' : ''}"
-                    </p>
-                  </div>
-                ))}
-                <p className="text-xs text-slate-500 text-center italic">
-                  These are real startup founders looking for feedback from people like you.
-                </p>
-              </div>
-            ) : (
-              <div className="mb-6 p-6 rounded-sm border border-amber-200 bg-amber-50 text-center">
-                <p className="text-sm text-amber-800 font-bold mb-1">
-                  Domain Opening in Progress
-                </p>
-                <p className="text-xs text-amber-700">
-                  {payingFoundersCount} of 5 paying founders needed before this domain opens for Explorers.
-                </p>
-              </div>
-            )}
-
-            <div className="p-4 rounded-sm bg-[#85CED1]/15 border border-[#85CED1] mb-8 flex items-center gap-3">
-              <ShieldCheck className="w-5 h-5 text-[#0E7C86] flex-shrink-0" />
-              <p className="text-xs text-slate-700 font-medium">
-                These are real founders actively looking for feedback. Verify your LinkedIn profile to start responding and set your fee.
-              </p>
-            </div>
-
-            <div className="flex items-center justify-between">
-              <button
-                type="button"
-                onClick={() => setShowDomainSelector(true)}
-                className="text-xs font-bold text-slate-600 hover:text-[#0E7C86] transition-colors"
-              >
-                Pick a different domain
-              </button>
-              <button
-                type="button"
-                onClick={() => setStep(2)}
-                className="inline-flex items-center gap-2 px-6 py-3 rounded-sm bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 font-extrabold text-sm transition-all shadow-sm"
-              >
-                Verify your LinkedIn to start responding <ArrowRight className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* STEP 2: LINKEDIN VERIFICATION */}
-        {step === 2 && (
-          <div className="bg-white border border-[#85CED1]/70 rounded-sm p-6 sm:p-8 shadow-[0_12px_32px_rgba(133,206,209,0.16)]">
-            <div className="mb-8">
-              <span className="text-xs font-bold uppercase tracking-widest text-[#0E7C86]">Step 2 of 4</span>
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-950 mt-1">Verify Professional Experience</h1>
-              <p className="text-sm text-slate-600 mt-2 font-medium">
-                Pioneers are domain professionals with real industry background. Provide your LinkedIn profile and years of domain experience.
-              </p>
-            </div>
-
-            <form onSubmit={handleVerifyLinkedIn} className="space-y-6">
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">
-                  LinkedIn Profile URL or ID
-                </label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                    <Linkedin className="w-4 h-4" />
-                  </div>
-                  <input
-                    type="text"
-                    required
-                    value={linkedinUrl}
-                    onChange={(e) => {
-                      setLinkedinUrl(e.target.value);
-                      if (errorMsg) setErrorMsg(null);
-                    }}
-                    placeholder="https://linkedin.com/in/username or username"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-sm pl-10 pr-4 py-3 text-sm text-slate-950 placeholder-slate-400 focus:outline-none focus:border-[#0E7C86] transition-colors"
-                  />
-                </div>
-                {(() => {
-                  const check = extractAndNormalizeLinkedIn(linkedinUrl);
-                  if (check.valid && check.username) {
-                    return (
-                      <p className="flex items-center gap-1.5 text-xs text-emerald-700 mt-2 font-bold">
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>Recognized ID: <strong>{check.username}</strong> ({check.normalizedUrl})</span>
-                      </p>
-                    );
-                  }
-                  if (linkedinUrl.trim().length >= 2) {
-                    return (
-                      <p className="text-xs text-slate-600 mt-1.5">
-                        You can paste your full profile link (e.g. <code className="text-[#0E7C86] font-semibold">https://in.linkedin.com/in/username</code>), short link (<code className="text-[#0E7C86] font-semibold">linkedin.com/in/username</code>), or your username handle.
-                      </p>
-                    );
-                  }
-                  return (
-                    <p className="text-xs text-slate-500 mt-1.5">
-                      Enter your public profile URL (e.g. https://linkedin.com/in/yourname) or LinkedIn username handle.
-                    </p>
-                  );
-                })()}
-              </div>
-
-              <div className="flex items-center justify-between pt-4 border-t border-slate-200">
-                <button
-                  type="button"
-                  onClick={() => setStep(1)}
-                  className="text-xs font-bold text-slate-600 hover:text-[#0E7C86] transition-colors"
-                >
-                  ← Back to Preview
-                </button>
-
-                <button
-                  type="submit"
-                  disabled={loading || !linkedinUrl.trim()}
-                  className="inline-flex items-center gap-2 px-6 py-3 rounded-sm bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 font-extrabold text-sm transition-all shadow-sm disabled:opacity-50"
-                >
-                  {loading ? 'Saving...' : 'Continue'} <ArrowRight className="w-4 h-4" />
-                </button>
-              </div>
-            </form>
-          </div>
-        )}
-
-        {/* STEP 3: DOMAIN & PROFILE SETUP */}
-        {step === 3 && (
-          <div className="bg-white border border-[#85CED1]/70 rounded-sm p-6 sm:p-8 shadow-[0_12px_32px_rgba(133,206,209,0.16)]">
-            <div className="mb-8">
-              <span className="text-xs font-bold uppercase tracking-widest text-[#0E7C86]">Step 3 of 4</span>
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-950 mt-1">Profile & Economics Setup</h1>
-              <p className="text-sm text-slate-600 mt-2 font-medium">
-                Set up your public Pioneer identity. Your fee range is automatically calibrated to your verified grade.
-              </p>
-            </div>
-
-            <form onSubmit={handleCompleteEnrollment} className="space-y-6">
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">
-                  Primary Industry Domain
-                </label>
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <select
-                    value={selectedDomainSlug}
-                    onChange={(e) => setSelectedDomainSlug(e.target.value)}
-                    className="flex-1 bg-slate-50 border border-slate-200 rounded-sm px-4 py-3 text-sm text-slate-950 font-semibold focus:outline-none focus:border-[#0E7C86] transition-colors"
-                  >
-                    <optgroup label="Basic Domains">
-                      {BASIC_DOMAINS.map((d) => (
-                        <option key={d.slug} value={d.slug}>{d.name}</option>
-                      ))}
-                    </optgroup>
-                    {showAdvancedDomains && (
-                      <optgroup label="Advanced Domains">
-                        {ADVANCED_DOMAINS.map((d) => (
-                          <option key={d.slug} value={d.slug}>{d.name}</option>
-                        ))}
-                      </optgroup>
-                    )}
-                  </select>
-                  <button
-                    type="button"
-                    onClick={() => setShowAdvancedDomains((prev) => !prev)}
-                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-sm border border-[#85CED1] bg-white hover:bg-[#85CED1]/15 text-xs font-bold text-[#0E7C86] whitespace-nowrap transition-colors"
-                  >
-                    <Sparkles className="w-3.5 h-3.5" />
-                    {showAdvancedDomains ? 'Hide Advanced' : 'Advanced Domains'}
-                  </button>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">
-                  Display Name
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
-                  placeholder="e.g., Alex Carter, B2B SaaS Architect"
-                  className="w-full bg-slate-50 border border-slate-200 rounded-sm px-4 py-3 text-sm text-slate-950 placeholder-slate-400 focus:outline-none focus:border-[#0E7C86] transition-colors"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">
-                  Profile Username
-                </label>
-                <div className="flex items-center">
-                  <span className="bg-slate-100 border border-r-0 border-slate-200 rounded-l-sm px-3.5 py-3 text-sm text-slate-600 font-medium">
-                    neesh.ai/explorer/
-                  </span>
-                  <input
-                    type="text"
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, ''))}
-                    placeholder="alexcarter"
-                    className="flex-1 bg-slate-50 border border-slate-200 rounded-r-sm px-4 py-3 text-sm text-slate-950 placeholder-slate-400 focus:outline-none focus:border-[#0E7C86] transition-colors"
-                  />
-                </div>
-              </div>
-
-              {/* Fee Range Preview Card */}
-              <div className="p-5 rounded-sm bg-slate-50 border border-[#85CED1]/60">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs text-slate-600 uppercase font-bold">Assigned Pioneer Grade</span>
-                  <PioneerGradeBadge grade={preview.grade} size="sm" />
-                </div>
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-slate-700 font-medium">Allowed Fee Range:</span>
-                  <span className="font-extrabold text-[#0E7C86] text-base">{preview.range}</span>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between pt-4 border-t border-slate-200">
-                <button
-                  type="button"
-                  onClick={() => setStep(2)}
-                  className="text-xs font-bold text-slate-600 hover:text-[#0E7C86] transition-colors"
-                >
-                  ← Back to LinkedIn
-                </button>
-
-                <button
-                  type="submit"
-                  disabled={loading || !displayName.trim()}
-                  className="inline-flex items-center gap-2 px-6 py-3 rounded-sm bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 font-extrabold text-sm transition-all shadow-sm disabled:opacity-50"
-                >
-                  {loading ? 'Enrolling...' : 'Complete Enrollment'} <Sparkles className="w-4 h-4" />
-                </button>
-              </div>
-            </form>
-          </div>
-        )}
-
-        {/* STEP 4: WELCOME SCREEN */}
-        {step === 4 && (
-          <div className="bg-white border border-[#85CED1] rounded-sm p-6 sm:p-8 shadow-[0_12px_32px_rgba(133,206,209,0.2)] text-center">
-            <div className="w-16 h-16 rounded-sm bg-[#85CED1]/20 border border-[#85CED1] text-[#0E7C86] flex items-center justify-center mx-auto mb-5">
-              <Award className="w-8 h-8" />
-            </div>
-
-            <span className="text-xs font-bold uppercase tracking-widest text-[#0E7C86]">Welcome to Neesh</span>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-950 mt-1 mb-3">
-              You're Enrolled as a Verified Pioneer
-            </h1>
-            <p className="text-sm text-slate-600 max-w-lg mx-auto mb-6 leading-relaxed font-medium">
-              Your profile is live and indexed for domain founders. Start reviewing real founder Sparks and earning verified ratings.
-            </p>
-
-            <div className="flex flex-col items-center justify-center gap-3 mb-8">
-              <PioneerGradeBadge grade={assignedGrade} size="md" />
-
-              {(assignedGrade === 'NEW' || assignedGrade === 'SCOUT') && (
-                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-sm bg-slate-50 border border-slate-200 text-xs text-slate-700 font-medium">
-                  <span className="w-2 h-2 rounded-full bg-slate-400"></span>
-                  <span>Start reviewing Sparks and completing Free Huddles to progress toward Scout and Seed.</span>
-                </div>
-              )}
-
-              {isFoundingExplorer && (
-                <FoundingExplorerBadge
-                  position={foundingPosition || 1}
-                  commissionFreeUntil={commissionFreeUntil}
-                />
-              )}
-            </div>
-
-            <div className="p-5 rounded-sm bg-slate-50 border border-[#85CED1]/60 max-w-lg mx-auto mb-8 text-left">
-              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#0E7C86] mb-2">
-                <TrendingUp className="w-3.5 h-3.5" /> Explorer Progression
-              </div>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Every Explorer starts at New Explorer (NEW) with free reviews and Free Huddles. Earn Signatures from verified founders and complete Huddles to qualify for Scout and paid Seed tiers.
-              </p>
-            </div>
-
-            <div className="pt-4 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-center gap-4">
-              <Link
-                to="/sparks"
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-sm bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 font-extrabold text-sm transition-all animate-pulse-glow"
-              >
-                Browse & Respond to Sparks <ArrowRight className="w-4 h-4" />
-              </Link>
-              <Link
-                to="/dashboard/explorer"
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-sm border border-[#85CED1] hover:bg-[#85CED1]/15 text-slate-900 font-bold text-sm transition-all"
-              >
-                Go to Explorer Dashboard
-              </Link>
-            </div>
-          </div>
-        )}
-      </main>
-
-      <FooterSection />
-    </div>
+    <OnboardingPage {...page} current={4} icon={PartyPopper} label="Done" title="You Are an" accent="Explorer" text="Founders can find your profile now. Start by answering a Spark.">
+      <div className="flex flex-wrap items-center gap-3">
+        <PioneerGradeBadge grade={assignedGrade} size="md" />
+        {isFoundingExplorer && <FoundingExplorerBadge position={foundingPosition} commissionFreeUntil={commissionFreeUntil} />}
+      </div>
+      <p className="text-base leading-relaxed text-muted-foreground">Useful answers earn Signatures from founders. Signatures and Huddles move you up to Scout, Seed and beyond.</p>
+      <StepButtons>
+        <Button asChild size="lg" variant="outline">
+          <Link to="/dashboard/explorer">My space</Link>
+        </Button>
+        <Button asChild size="lg">
+          <Link to="/sparks">
+            Answer a Spark <ArrowRight aria-hidden="true" />
+          </Link>
+        </Button>
+      </StepButtons>
+    </OnboardingPage>
   );
 };
-export default ExplorerOnboarding;
 
+export default ExplorerOnboarding;

@@ -278,7 +278,7 @@ export const useProjects = () => {
 
   const createProject = async (input: CreateProjectInput): Promise<Project | null> => {
     if (!user) {
-      toast.error("You must be logged in to create a project");
+      toast.error("Sign in first.");
       return null;
     }
 
@@ -291,7 +291,7 @@ export const useProjects = () => {
 
       const newProject = transformProject(backendProject);
       setProjects(prev => [newProject, ...prev]);
-      toast.success("Project created successfully!");
+      toast.success("Startup added.");
       return newProject;
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to create project";
@@ -322,7 +322,7 @@ export const useProjects = () => {
 
   const deleteProject = async (id: string): Promise<boolean> => {
     if (!user) {
-      toast.error("You must be logged in to delete a project");
+      toast.error("Sign in first.");
       return false;
     }
 
@@ -332,10 +332,10 @@ export const useProjects = () => {
       console.log("[useProjects] Project deleted");
 
       setProjects(prev => prev.filter(p => p.id !== id));
-      toast.success("Project deleted successfully!");
+      toast.success("Startup deleted.");
       return true;
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Failed to delete project";
+      const message = err instanceof Error ? err.message : "We could not delete it. Please try again.";
       toast.error(message);
       console.error("[useProjects] Error deleting project:", err);
       return false;
@@ -375,7 +375,7 @@ export const useProjects = () => {
       return updated;
     } catch (err: any) {
       console.error("[useProjects] Error publishing project:", err);
-      toast.error(err?.message || "Failed to publish Spotlight");
+      toast.error(err?.message || "We could not publish it. Please try again.");
       return null;
     }
   };
@@ -388,7 +388,7 @@ export const useProjects = () => {
       return updated;
     } catch (err: any) {
       console.error("[useProjects] Error unpublishing project:", err);
-      toast.error(err?.message || "Failed to unpublish Spotlight");
+      toast.error(err?.message || "We could not take it down. Please try again.");
       return null;
     }
   };

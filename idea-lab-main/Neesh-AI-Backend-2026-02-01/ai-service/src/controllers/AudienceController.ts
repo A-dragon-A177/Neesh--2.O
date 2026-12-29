@@ -115,6 +115,14 @@ export class AudienceController {
             const rawText = (feedbackText || req.body.text || req.body.comment || req.body.feedback || '').trim();
             const rawSource = req.body.feedbackSource || req.body.source || 'Comment';
 
+            // Public viewing stays open, but posting Comments requires a signed-in user
+            if (String(rawSource).toLowerCase() === 'comment') {
+                const authUser = await resolveAuthenticatedUser(req);
+                if (!authUser) {
+                    return res.status(401).json({ error: 'Please sign in to leave a comment.' });
+                }
+            }
+
             console.log('[AudienceController] submitPublicFeedback:', {
                 projectId,
                 name,

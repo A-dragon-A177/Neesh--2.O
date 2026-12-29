@@ -40,8 +40,8 @@ export const CinematicEcosystemTrailer: React.FC = () => {
         {/* Title */}
         <div className="flex flex-col md:flex-row items-start md:items-end justify-between gap-4">
           <div>
-            <div className="text-xs font-mono text-[#09daed] tracking-widest uppercase mb-1 flex items-center gap-2">
-              <Eye className="w-3.5 h-3.5 text-[#09daed]" />
+            <div className="text-xs font-mono text-link tracking-widest uppercase mb-1 flex items-center gap-2">
+              <Eye className="w-3.5 h-3.5 text-link" />
               CINEMATIC TRAILER & VFX STUDIO
             </div>
             <h2 className="text-2xl md:text-4xl font-extrabold text-white font-display">
@@ -52,7 +52,7 @@ export const CinematicEcosystemTrailer: React.FC = () => {
           {/* VFX Post-Processing Controls */}
           <div className="flex flex-wrap items-center gap-2 bg-slate-900/90 p-2 rounded-xl border border-slate-800">
             <span className="text-xs font-mono text-slate-400 px-2 flex items-center gap-1">
-              <Sliders className="w-3.5 h-3.5 text-[#09daed]" />
+              <Sliders className="w-3.5 h-3.5 text-link" />
               VFX LAYERS:
             </span>
 
@@ -60,7 +60,7 @@ export const CinematicEcosystemTrailer: React.FC = () => {
               onClick={() => handleToggleFx('scanline')}
               className={`px-2.5 py-1 text-xs font-mono rounded border transition-colors ${
                 scanlineFx
-                  ? 'bg-[#09daed]/20 text-[#09daed] border-[#09daed]/50'
+                  ? 'bg-tint text-link border-border'
                   : 'bg-slate-950 text-slate-500 border-slate-800'
               }`}
             >
@@ -91,7 +91,7 @@ export const CinematicEcosystemTrailer: React.FC = () => {
 
             <button
               onClick={handleCycleColor}
-              className="px-2.5 py-1 text-xs font-mono rounded border bg-sky-950 text-[#09daed] border-[#09daed]/50 hover:bg-sky-900"
+              className="px-2.5 py-1 text-xs font-mono rounded border bg-sky-950 text-link border-border hover:bg-sky-900"
             >
               COLOR: {colorFilter.toUpperCase()}
             </button>
@@ -99,7 +99,7 @@ export const CinematicEcosystemTrailer: React.FC = () => {
         </div>
 
         {/* 2.39:1 Anamorphic Movie Viewport Container */}
-        <div className="relative w-full aspect-[21/9] rounded-2xl overflow-hidden border border-[#09daed]/40 shadow-[0_0_60px_rgba(9,218,237,0.15)] bg-slate-950 group">
+        <div className="relative w-full aspect-[21/9] rounded-2xl overflow-hidden border border-border shadow-sm bg-slate-950 group">
           {/* Main Cinematic Poster Image */}
           <img
             src="/images/ecosystem_trailer_thumb.png"
@@ -113,7 +113,7 @@ export const CinematicEcosystemTrailer: React.FC = () => {
 
           {/* Anamorphic Blue Lens Flare Streak */}
           {lensFlareFx && (
-            <div className="absolute top-1/2 left-0 right-0 h-1 bg-gradient-to-r from-transparent via-[#09daed] to-transparent blur-md opacity-80 pointer-events-none transform -translate-y-1/2" />
+            <div className="absolute top-1/2 left-0 right-0 h-1 bg-gradient-to-r from-transparent via-brand to-transparent blur-md opacity-80 pointer-events-none transform -translate-y-1/2" />
           )}
 
           {/* Scanline CRT Overlay */}
@@ -124,10 +124,10 @@ export const CinematicEcosystemTrailer: React.FC = () => {
           {/* Holographic Movie HUD Overlays */}
           <div className="absolute inset-0 p-6 flex flex-col justify-between z-20 pointer-events-none">
             {/* Top HUD Bar */}
-            <div className="flex items-center justify-between text-xs font-mono text-[#09daed]/90">
+            <div className="flex items-center justify-between text-xs font-mono text-link/90">
               <div className="flex items-center gap-3">
-                <span className="flex items-center gap-1.5 bg-slate-950/80 backdrop-blur px-2.5 py-1 rounded border border-[#09daed]/30">
-                  <Monitor className="w-3.5 h-3.5 text-[#09daed]" />
+                <span className="flex items-center gap-1.5 bg-slate-950/80 backdrop-blur px-2.5 py-1 rounded border border-border">
+                  <Monitor className="w-3.5 h-3.5 text-link" />
                   CAM 01 // 4K 60FPS
                 </span>
                 <span className="hidden sm:inline-block text-slate-400">
@@ -135,8 +135,8 @@ export const CinematicEcosystemTrailer: React.FC = () => {
                 </span>
               </div>
               <div className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-[#09daed] animate-ping" />
-                <span className="text-[#09daed] font-bold">REC</span>
+                <span className="w-2 h-2 rounded-full bg-brand animate-ping" />
+                <span className="text-link font-bold">REC</span>
               </div>
             </div>
 
@@ -144,12 +144,12 @@ export const CinematicEcosystemTrailer: React.FC = () => {
             <div className="self-center pointer-events-auto">
               <button
                 onClick={handlePlayToggle}
-                className="w-20 h-20 rounded-full bg-[#09daed]/20 hover:bg-[#09daed]/40 border border-[#09daed]/80 flex items-center justify-center text-white backdrop-blur-md shadow-[0_0_40px_rgba(9,218,237,0.5)] transition-all duration-300 hover:scale-110"
+                className="w-20 h-20 rounded-full bg-tint hover:bg-muted border border-border flex items-center justify-center text-link backdrop-blur-md shadow-sm transition-all duration-300 hover:scale-110"
               >
                 {isPlaying ? (
-                  <Pause className="w-8 h-8 text-[#09daed] fill-[#09daed]" />
+                  <Pause className="w-8 h-8 text-link fill-link" />
                 ) : (
-                  <Play className="w-8 h-8 text-[#09daed] fill-[#09daed] ml-1" />
+                  <Play className="w-8 h-8 text-link fill-link ml-1" />
                 )}
               </button>
             </div>
@@ -157,7 +157,7 @@ export const CinematicEcosystemTrailer: React.FC = () => {
             {/* Bottom HUD Bar */}
             <div className="flex items-end justify-between text-xs font-mono text-slate-300">
               <div>
-                <div className="text-[#09daed] font-bold text-sm md:text-base font-display">
+                <div className="text-link font-bold text-sm md:text-base font-display">
                   NEESH AI // THE INNOVATION ECOSYSTEM
                 </div>
                 <div className="text-slate-400 text-xs font-sans">
@@ -168,7 +168,7 @@ export const CinematicEcosystemTrailer: React.FC = () => {
               <div className="flex items-center gap-3">
                 <button
                   onClick={() => soundFx.playSubBassDrop()}
-                  className="pointer-events-auto px-3 py-1.5 bg-slate-950/80 hover:bg-sky-950 border border-[#09daed]/40 rounded text-[#09daed] flex items-center gap-1.5 transition-colors font-mono"
+                  className="pointer-events-auto px-3 py-1.5 bg-slate-950/80 hover:bg-sky-950 border border-border rounded text-link flex items-center gap-1.5 transition-colors font-mono"
                 >
                   <Volume2 className="w-3.5 h-3.5" />
                   SUB-BASS DROP

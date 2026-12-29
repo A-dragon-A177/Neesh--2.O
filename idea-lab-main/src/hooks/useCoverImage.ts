@@ -41,12 +41,12 @@ export const useCoverImage = (projectId: string | undefined) => {
 
     // Allow high-res camera/phone photos and videos up to 200MB — compressImage optimizes them to ~200-500KB
     if (file.size > 200 * 1024 * 1024) {
-      toast.error("Image too large. Please upload an image under 200MB.");
+      toast.error("This picture is too big. The limit is 200 MB.");
       return;
     }
 
     if (!file.type.startsWith("image/")) {
-      toast.error("Please upload a valid image file.");
+      toast.error("Choose a picture file.");
       return;
     }
 
@@ -62,10 +62,10 @@ export const useCoverImage = (projectId: string | undefined) => {
       // Store URL in localStorage (not base64 anymore)
       localStorage.setItem(`cover-image-${projectId}`, url);
       setCoverImage(url);
-      toast.success("Cover image uploaded successfully!");
+      toast.success("Cover added.");
     } catch (error) {
       console.error("Upload error:", error);
-      toast.error("Failed to upload image. Please try again.");
+      toast.error("The picture did not upload. Please try again.");
     } finally {
       setUploading(false);
     }
@@ -76,7 +76,7 @@ export const useCoverImage = (projectId: string | undefined) => {
 
     setCoverImage(null);
     localStorage.removeItem(`cover-image-${projectId}`);
-    toast.success("Cover image removed.");
+    toast.success("Cover removed.");
   };
 
   return {

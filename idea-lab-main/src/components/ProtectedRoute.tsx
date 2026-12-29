@@ -18,8 +18,8 @@ interface ProtectedRouteProps {
     redirectTo?: string;
 }
 
-// Temporary preview toggle: set back to `false` when re-applying route authentication.
-export const BYPASS_AUTH_FOR_PREVIEW = true;
+// Preview toggle for the local dev server only. A built website or app always asks people to sign in.
+export const BYPASS_AUTH_FOR_PREVIEW = import.meta.env.DEV;
 
 export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ 
     children, 

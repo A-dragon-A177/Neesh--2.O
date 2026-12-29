@@ -3,14 +3,33 @@ import { supabase } from "@/integrations/supabase/client";
 const BUCKET_NAME = "blog-media";
 
 /**
- * Generates a unique storage path for a file.
- * Format: {projectId}/{type}/{timestamp}-{random}.{ext}
+ * Returns the authenticated Supabase user ID so storage paths always start
+ * with `{userId}/...` to satisfy `storage.objects` RLS policies.
  */
-function generatePath(projectId: string, file: File, type: "cover" | "image" | "video"): string {
+async function requireAuthUserId(fallbackUserId?: string): Promise<string> {
+  const { data } = await supabase.auth.getUser();
+  const uid = data?.user?.id || fallbackUserId;
+  if (!uid || uid === "user") {
+    throw new Error("Please sign in to upload files.");
+  }
+  return uid;
+}
+
+/**
+ * Generates a unique storage path for a file.
+ * Format: {userId}/{projectId}/{type}/{timestamp}-{random}.{ext}
+ * (Leading `{userId}` matches `blog_media_insert` RLS: foldername(name)[1] = auth.uid())
+ */
+function generatePath(
+  userId: string,
+  projectId: string,
+  file: File,
+  type: "cover" | "image" | "video"
+): string {
   const ext = file.name.split(".").pop()?.toLowerCase() || "bin";
   const timestamp = Date.now();
   const random = Math.random().toString(36).substring(2, 8);
-  return `${projectId}/${type}/${timestamp}-${random}.${ext}`;
+  return `${userId}/${projectId}/${type}/${timestamp}-${random}.${ext}`;
 }
 
 /**
@@ -25,7 +44,11 @@ export function isBase64(value: string | null | undefined): boolean {
  */
 export function isStorageUrl(value: string | null | undefined): boolean {
   if (!value) return false;
-  return value.includes("supabase.co/storage") || value.startsWith("https://");
+  return (
+    value.includes("supabase.co/storage") ||
+    value.includes("/storage/v1/object/") ||
+    value.startsWith("https://")
+  );
 }
 
 /**
@@ -52,7 +75,8 @@ export async function uploadToStorage(
   file: File,
   type: "cover" | "image" | "video"
 ): Promise<string> {
-  const path = generatePath(projectId, file, type);
+  const userId = await requireAuthUserId();
+  const path = generatePath(userId, projectId, file, type);
 
   const { error } = await supabase.storage
     .from(BUCKET_NAME)
@@ -149,8 +173,9 @@ export async function uploadAvatarToStorage(
   userId: string,
   file: File
 ): Promise<string> {
+  const authUserId = await requireAuthUserId(userId);
   const ext = file.name.split(".").pop()?.toLowerCase() || "webp";
-  const path = `avatars/${userId}-${Date.now()}.${ext}`;
+  const path = `${authUserId}/avatars/${authUserId}-${Date.now()}.${ext}`;
 
   const { error } = await supabase.storage
     .from(BUCKET_NAME)
@@ -178,8 +203,9 @@ export async function uploadLogoToStorage(
   userId: string,
   file: File
 ): Promise<string> {
+  const authUserId = await requireAuthUserId(userId);
   const ext = file.name.split(".").pop()?.toLowerCase() || "webp";
-  const path = `branding/${userId}-${Date.now()}.${ext}`;
+  const path = `${authUserId}/branding/${authUserId}-${Date.now()}.${ext}`;
 
   const { error } = await supabase.storage
     .from(BUCKET_NAME)

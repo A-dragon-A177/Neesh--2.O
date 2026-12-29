@@ -49,7 +49,7 @@ describe('Blog Sharing Integration', () => {
     renderPublicBlogWithRoute(validSlug)
 
     // Should show loading initially
-    expect(screen.getByText('Loading blog...')).toBeInTheDocument()
+    expect(screen.getByText('Loading')).toBeInTheDocument()
 
     // Should render blog preview after loading
     await waitFor(() => {
@@ -73,7 +73,7 @@ describe('Blog Sharing Integration', () => {
     renderPublicBlogWithRoute(invalidSlug)
 
     // Should show loading initially
-    expect(screen.getByText('Loading blog...')).toBeInTheDocument()
+    expect(screen.getByText('Loading')).toBeInTheDocument()
 
     // Should redirect to home after validation fails
     await waitFor(() => {
@@ -96,7 +96,7 @@ describe('Blog Sharing Integration', () => {
     renderPublicBlogWithRoute(validSlug)
 
     // Should show loading initially
-    expect(screen.getByText('Loading blog...')).toBeInTheDocument()
+    expect(screen.getByText('Loading')).toBeInTheDocument()
 
     // Should redirect to home when blog is not found
     await waitFor(() => {

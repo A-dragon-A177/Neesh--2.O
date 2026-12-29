@@ -96,7 +96,7 @@ export const useValidatedBuyers = (projectId: string | undefined) => {
       return response;
     } catch (err: any) {
       setData(prevSnapshot);
-      toast.error(err?.message || "Failed to update pilot cohort.");
+      toast.error(err?.message || "We could not save it. Please try again.");
       throw err;
     }
   };
@@ -125,7 +125,7 @@ export const useValidatedBuyers = (projectId: string | undefined) => {
       toast.success(decision === "ACCEPT" ? "Access request accepted!" : "Access request declined.");
       return res;
     } catch (err: any) {
-      toast.error(err?.message || "Failed to update access request.");
+      toast.error(err?.message || "We could not save it. Please try again.");
       throw err;
     }
   };
@@ -149,7 +149,7 @@ export const useValidatedBuyers = (projectId: string | undefined) => {
       );
       toast.success("Private lead note saved");
     } catch (err: any) {
-      toast.error(err?.message || "Failed to save note");
+      toast.error(err?.message || "We could not save your note.");
       throw err;
     }
   };
@@ -163,7 +163,7 @@ export const useValidatedBuyers = (projectId: string | undefined) => {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
     if (!res.ok) {
-      toast.error("Failed to export leads CSV");
+      toast.error("We could not make the file. Please try again.");
       return;
     }
     const blob = await res.blob();

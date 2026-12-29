@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Neesh</string>
+    <string name="title_activity_main">Neesh</string>
+    <string name="package_name">com.neeshglobal.app</string>
+    <string name="custom_url_scheme">com.neeshglobal.app</string>
+</resources>

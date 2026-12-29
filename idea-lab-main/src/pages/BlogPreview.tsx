@@ -1,8 +1,10 @@
-import { useParams, Link } from "react-router-dom";
+import { shareLink } from '@/lib/share';
+import { useParams, Link, useNavigate } from "react-router-dom";
+import { cn } from "@/lib/utils";
 import { getSpotlightTitle } from "@/lib/spotlightTitles";
 import { buildSectionsFromValidationAnswers, isExcludedDataSection } from "@/lib/spotlightSections";
 import { Button } from "@/components/ui/button";
-import { ChevronLeft, Image, Share2, Clock, Send, MessageCircle, Copy, Check, Link2, Loader2, Sparkles, Volume2, VolumeX, ArrowRight, Clapperboard, Play, Pause, X, Flame, Star, Upload, Mail, Lock, Eye, EyeOff, AlertCircle, PenLine, Heart, Bookmark, User } from "lucide-react";
+import { ChevronLeft, Image, Share2, Send, MessageCircle, Copy, Check, Loader2, Volume2, VolumeX, Play, Pause, X, Star, Eye, EyeOff, AlertCircle, Bookmark, User } from "lucide-react";
 import { NeeshLogo } from "@/components/NeeshLogo";
 import ReactMarkdown from 'react-markdown';
 import { useEffect, useState, useRef, useMemo, useCallback } from "react";
@@ -33,7 +35,6 @@ import MoreLikeThis from "@/components/project/MoreLikeThis";
 import BlogMetaTags from "@/components/BlogMetaTags";
 import { useAuth } from "@/hooks/useAuth";
 import { ReportButton } from "@/components/safety/ReportButton";
-import neeshLogo from "@/assets/neesh-logo.png";
 import { sanitizeSpotlightText } from "@/lib/sanitizeText";
 
 import {
@@ -82,6 +83,7 @@ interface BlogData {
   chatbot_name?: string;
   bot_avatar_url?: string;
   welcome_message?: string;
+  chatbotEnabled?: boolean;
   earlyAccessPrice?: number | null;
   interestTags?: Array<{ id: string; label: string; priority: number; color?: string }>;
 }
@@ -107,9 +109,12 @@ interface ChatMessage {
 interface BlogPreviewProps {
   publicId?: string;
   defaultView?: "pitch" | "blog";
+  /** Set when the page is shown inside a side panel. */
+  onBack?: () => void;
 }
 
-const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
+const BlogPreview = ({ publicId, defaultView, onBack }: BlogPreviewProps) => {
+  const navigate = useNavigate();
   const { id: paramId } = useParams();
   const id = publicId || paramId;
   const { getPublicBlog, getBlog } = useBlogs();
@@ -157,7 +162,7 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
         setInlineError(error.message || "Invalid email or password.");
       } else {
         toast({
-          title: "Signed In Successfully! 🎉",
+          title: "You are signed in",
           description: `Welcome, ${data?.user?.user_metadata?.full_name || data?.user?.email || "User"}! You can now interact and submit feedback.`,
         });
         setShowSignInGate(false);
@@ -219,9 +224,9 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
   const touchStartRef = useRef<number | null>(null);
 
   // Chatbot settings derived from blogData
-  const botName = blogData?.chatbot_name || 'Health Blog Assistant';
+  const botName = blogData?.chatbot_name || 'Assistant';
   const chatbotAvatar = blogData?.bot_avatar_url || defaultChatbotAvatar;
-  const initialWelcomeMessage = blogData?.welcome_message || "Hello! 👋 I'm here to help answer any questions you have about this blog post. Feel free to ask me anything!";
+  const initialWelcomeMessage = blogData?.welcome_message || "Hello. Ask me anything about this startup.";
   const [chatPopupOpen, setChatPopupOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadStartTime] = useState(() => Date.now());
@@ -953,6 +958,7 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
             elevatorPitchUrl: pitchUrl,
             elevatorPitchThumbnail: pitchThumbnail,
             elevatorPitchDuration: pitchDuration,
+            chatbotEnabled: Boolean((blog as any)?.chatbotEnabled),
             interestTags: (() => {
               const raw = blog?.interest_tags || (blog as any)?.interestTags;
               let tagsList: any[] | null = null;
@@ -985,8 +991,6 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
 
           if (defaultView) {
             setActiveView(defaultView);
-          } else if (pitchUrl) {
-            setActiveView("pitch");
           } else {
             setActiveView("blog");
           }
@@ -1255,38 +1259,19 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
   if (loading) {
     return (
       <div className="min-h-screen bg-background">
-        {/* Skeleton Hero */}
-        <div className="relative h-[80vh] overflow-hidden bg-gradient-to-br from-primary/10 via-accent/5 to-background">
-          <div className="absolute inset-0">
-            <div className="absolute w-64 h-64 rounded-full bg-primary/10 blur-3xl animate-pulse" style={{ top: '10%', left: '20%' }} />
-            <div className="absolute w-48 h-48 rounded-full bg-accent/15 blur-3xl animate-pulse" style={{ top: '40%', right: '15%', animationDelay: '1s' }} />
-          </div>
-          <div className="absolute inset-0 bg-gradient-to-t from-background via-background/60 to-transparent" />
-          <div className="absolute bottom-0 left-0 right-0 p-8 md:p-16">
-            <div className="max-w-5xl mx-auto space-y-4">
-              <div className="h-12 w-3/4 bg-muted/50 rounded-xl animate-pulse" />
-              <div className="h-8 w-1/2 bg-muted/30 rounded-lg animate-pulse" style={{ animationDelay: '200ms' }} />
-            </div>
-          </div>
-        </div>
-
-        {/* Skeleton Content */}
-        <div className="max-w-5xl mx-auto px-6 py-16 space-y-6">
-          {[1, 2, 3].map((i) => (
-            <div key={i} className="bg-card border border-border p-8 shadow-sm space-y-4" style={{ animationDelay: `${i * 150}ms` }}>
-              <div className="h-4 w-full bg-muted/40 rounded animate-pulse" />
-              <div className="h-4 w-5/6 bg-muted/30 rounded animate-pulse" style={{ animationDelay: '100ms' }} />
-              <div className="h-4 w-4/6 bg-muted/20 rounded animate-pulse" style={{ animationDelay: '200ms' }} />
-            </div>
-          ))}
+        <div className="mx-auto max-w-6xl animate-pulse space-y-4 px-4 py-20 sm:px-6">
+          <div className="h-56 rounded-3xl bg-muted" />
+          <div className="h-9 w-2/3 rounded-xl bg-muted" />
+          <div className="h-40 rounded-3xl border border-border bg-card shadow-sm" />
+          <div className="h-40 rounded-3xl border border-border bg-card shadow-sm" />
         </div>
 
         {/* Centered loading indicator */}
         <div className="fixed bottom-8 left-1/2 -translate-x-1/2 z-50">
-          <div className="flex items-center gap-3 px-5 py-3 rounded-full bg-card/90 backdrop-blur-xl border border-border/50 shadow-lg">
-            <Loader2 className="w-10 h-10 animate-spin text-primary" />
+          <div role="status" className="flex items-center gap-3 whitespace-nowrap rounded-full bg-card px-5 py-3 shadow-lg">
+            <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
             <span className="text-sm text-muted-foreground">
-              {slowLoad ? 'Almost there — waking up the servers...' : 'Loading blog...'}
+              {slowLoad ? 'Still loading, one moment' : 'Loading blog...'}
             </span>
           </div>
         </div>
@@ -1349,426 +1334,335 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
 
   const handleShare = async () => {
     if (!shareableUrl) return;
-    await navigator.clipboard.writeText(shareableUrl);
+    if (!(await shareLink(shareableUrl, blogData?.title))) return;
     setLinkCopied(true);
-    toast({
-      title: "Link copied!",
-      description: "Shareable blog URL has been copied to clipboard.",
-    });
     setTimeout(() => setLinkCopied(false), 2000);
   };
 
 
-  const scrollToSection = (sectionId: string) => {
-    const element = sectionRefs.current.get(sectionId);
-    if (element) {
-      element.scrollIntoView({ behavior: "smooth", block: "center" });
+  const toggleFollow = async () => {
+    if (!user) { setShowSignInGate(true); return; }
+    try {
+      if (followingStartup) {
+        await apiClient.delete(`/api/projects/${id}/follow`);
+        setFollowingStartup(false);
+      } else {
+        await apiClient.post(`/api/projects/${id}/follow`, {});
+        setFollowingStartup(true);
+      }
+    } catch {
+      toast({ title: "Could not update", description: "Please try again.", variant: "destructive" });
     }
   };
 
+  const toggleSave = async () => {
+    if (!user) { setShowSignInGate(true); return; }
+    try {
+      if (savedSpotlight) {
+        await apiClient.delete(`/api/bookmarks/SPOTLIGHT/${id}`);
+        setSavedSpotlight(false);
+      } else {
+        await apiClient.post('/api/bookmarks', { targetType: 'SPOTLIGHT', targetId: id });
+        setSavedSpotlight(true);
+      }
+    } catch {
+      toast({ title: "Could not save", description: "Please try again.", variant: "destructive" });
+    }
+  };
+
+  const openInterest = () => {
+    if (!user) { setShowSignInGate(true); return; }
+    userInteractedWithTagsRef.current = false;
+    setJustSubmitted(false);
+    setInterestModalOpen(true);
+  };
+
+  const isChatbotEnabled = Boolean(blogData?.chatbotEnabled);
+
+  const openChat = () => {
+    if (!isChatbotEnabled) return;
+    if (!user) { setShowSignInGate(true); return; }
+    setChatPopupOpen(true);
+  };
+
+  const requestAccess = async () => {
+    if (!user) { setShowSignInGate(true); return; }
+    if (!id) return;
+    setIsRequestingAccess(true);
+    try {
+      const res = await apiClient.post<{ accessStatus: "REQUESTED" | "ACCEPTED" }>(`/api/projects/${id}/request-access`, {});
+      const next = res?.accessStatus || "REQUESTED";
+      setAccessStatus(next);
+      toast({
+        title: next === "ACCEPTED" ? "You already have access" : "Request sent",
+        description: next === "ACCEPTED" ? "The founder has said yes." : "The founder will see it in their inbox.",
+      });
+    } catch (err: any) {
+      toast({ title: "Could not ask for access", description: err?.message || "Please try again.", variant: "destructive" });
+    } finally {
+      setIsRequestingAccess(false);
+    }
+  };
+
+  const goBack = () => {
+    if (onBack) onBack();
+    else if (window.history.state?.idx > 0) navigate(-1);
+    else navigate("/spotlight");
+  };
+
+  // Inside a side panel the page is narrow even on a desktop, so the wide layout stays off.
+  const wide = !onBack;
+  const hasPitch = Boolean(blogData?.elevatorPitchUrl);
+  const round = "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border bg-card text-icon transition-colors hover:border-link/40 hover:bg-tint";
+
+  const accessButton = (className: string) => (
+    <Button
+      size="lg"
+      disabled={isRequestingAccess || accessStatus !== "NONE"}
+      onClick={requestAccess}
+      className={cn(className, accessStatus !== "NONE" && "bg-secondary text-foreground disabled:opacity-100")}
+    >
+      {accessStatus === "ACCEPTED"
+        ? "You have access"
+        : accessStatus === "REQUESTED"
+          ? "Access requested"
+          : accessStatus === "DECLINED"
+            ? "Access not given"
+            : isRequestingAccess
+              ? "Asking"
+              : "Ask for access"}
+    </Button>
+  );
+  const interestButton = (className: string) => (
+    <Button size="lg" variant="secondary" onClick={openInterest} className={className}>
+      {hasSubmittedInterest ? "Interested" : "I'm interested"}
+    </Button>
+  );
+
+  const facts = [
+    { label: "Interested", value: String(neeshCount) },
+    ...(blogData?.elevatorPitchDuration ? [{ label: "Pitch", value: `${Math.round(blogData.elevatorPitchDuration)} sec` }] : []),
+    { label: "Read", value: `${readingTime} min` },
+  ];
+
   return (
-    <div className="min-h-screen bg-background">
-      {/* Meta tags for social sharing */}
+    <div className="min-h-screen bg-background text-foreground">
       <BlogMetaTags
         title={blogData?.title || "Untitled Blog"}
         description={blogData?.sections?.[0]?.content?.substring(0, 160) || "Read this blog on Neesh AI"}
         imageUrl={blogData?.coverImage || undefined}
         url={shareableUrl}
       />
-      {/* Reading Progress Bar */}
-      <div className="fixed top-0 left-0 right-0 z-[60] h-1">
-        <div
-          className="h-full bg-gradient-to-r from-primary via-accent to-primary transition-all duration-150 ease-out"
-          style={{ width: `${readingProgress}%` }}
-        />
-      </div>
 
-      {/* Floating Header */}
-      <header className="fixed top-1 left-0 right-0 z-50 bg-background/80 backdrop-blur-xl border-b border-border/30">
-        <div className="max-w-5xl mx-auto px-6 py-4 flex items-center justify-between">
-          <Link to={publicId ? "/" : "/dashboard"}>
-            <NeeshLogo size="sm" />
-          </Link>
-
-          <div className="flex items-center gap-3">
-            {blogData && (
-              <>
-                <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-muted/50 text-sm text-muted-foreground">
-                  <Clock className="w-3.5 h-3.5" />
-                  <span>{readingTime} min read</span>
-                </div>
-
-                {/* Shareable link with copy */}
-                <div className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-full bg-muted/50 border border-border/50">
-                  <Link2 className="w-3.5 h-3.5 text-muted-foreground" />
-                  <span className="text-xs text-muted-foreground max-w-[150px] truncate">
-                    {shareableUrl.replace(window.location.origin, '')}
-                  </span>
-                  <button
-                    onClick={handleShare}
-                    className="p-1 hover:bg-muted rounded transition-colors"
-                  >
-                    {linkCopied ? (
-                      <Check className="w-3.5 h-3.5 text-green-500" />
-                    ) : (
-                      <Copy className="w-3.5 h-3.5 text-muted-foreground" />
-                    )}
-                  </button>
-                </div>
-
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="rounded-full md:hidden"
-                  onClick={handleShare}
-                >
-                  {linkCopied ? <Check className="w-10 h-10 text-green-500" /> : <Share2 className="w-10 h-10" />}
-                </Button>
-
-                {publicId && id && (
-                  <div className="flex items-center gap-1.5">
-                    {blogData.ownerId && (
-                      <Link
-                        to={`/founder/${blogData.ownerId}`}
-                        className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-border/50 bg-muted/40 text-xs font-semibold hover:border-primary"
-                      >
-                        <User className="w-3 h-3" /> Founder
-                      </Link>
-                    )}
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        if (!user) { setShowSignInGate(true); return; }
-                        try {
-                          if (followingStartup) {
-                            await apiClient.delete(`/api/projects/${id}/follow`);
-                            setFollowingStartup(false);
-                          } else {
-                            await apiClient.post(`/api/projects/${id}/follow`, {});
-                            setFollowingStartup(true);
-                          }
-                        } catch { }
-                      }}
-                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-xs font-semibold transition-colors ${followingStartup ? 'bg-[#85CED1]/25 border-[#0E7C86] text-[#0E7C86]' : 'bg-muted/40 border-border/50'
-                        }`}
-                    >
-                      <Heart className={`w-3 h-3 ${followingStartup ? 'fill-[#0E7C86]' : ''}`} />
-                      <span className="hidden sm:inline">{followingStartup ? 'Following' : 'Follow'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        if (!user) { setShowSignInGate(true); return; }
-                        try {
-                          if (savedSpotlight) {
-                            await apiClient.delete(`/api/bookmarks/SPOTLIGHT/${id}`);
-                            setSavedSpotlight(false);
-                          } else {
-                            await apiClient.post('/api/bookmarks', { targetType: 'SPOTLIGHT', targetId: id });
-                            setSavedSpotlight(true);
-                          }
-                        } catch { }
-                      }}
-                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-xs font-semibold transition-colors ${savedSpotlight ? 'bg-[#85CED1]/25 border-[#0E7C86] text-[#0E7C86]' : 'bg-muted/40 border-border/50'
-                        }`}
-                    >
-                      <Bookmark className={`w-3 h-3 ${savedSpotlight ? 'fill-[#0E7C86]' : ''}`} />
-                      <span className="hidden sm:inline">{savedSpotlight ? 'Saved' : 'Save'}</span>
-                    </button>
-                    {id && <ReportButton targetType="SPOTLIGHT" targetId={id} compact={false} />}
-                  </div>
-                )}
-              </>
-            )}
-            {!publicId && (
+      <header className="sticky top-0 z-30 bg-background/95">
+        <div className="mx-auto flex h-16 max-w-6xl items-center gap-2 px-4 sm:px-6">
+          {publicId ? (
+            <button type="button" onClick={goBack} className="flex h-11 shrink-0 items-center gap-1 rounded-full bg-secondary pl-3 pr-5 text-sm font-semibold transition-colors hover:bg-secondary/70">
+              <ChevronLeft className="h-5 w-5" aria-hidden="true" /> Back
+            </button>
+          ) : (
+            <Button asChild variant="secondary">
               <Link to={`/project/${id}?tab=blog`}>
-                <Button variant="outline" className="rounded-2xl gap-2">
-                  <ChevronLeft className="w-10 h-10" />
-                  <span className="hidden sm:inline">Back to Editor</span>
-                </Button>
+                <ChevronLeft aria-hidden="true" /> Back to Editor
               </Link>
-            )}
-          </div>
+            </Button>
+          )}
+          <p className="min-w-0 flex-1 truncate text-center text-sm font-semibold">Spotlight</p>
+          {blogData && (
+            <>
+              {publicId && (
+                <button type="button" onClick={toggleSave} aria-pressed={savedSpotlight} aria-label={savedSpotlight ? "Remove saved Spotlight" : "Save Spotlight"} className={cn(round, savedSpotlight && "bg-tint text-link")}>
+                  <Bookmark className={cn("h-5 w-5", savedSpotlight && "fill-current")} aria-hidden="true" />
+                </button>
+              )}
+              <button type="button" onClick={handleShare} aria-label={linkCopied ? "Link copied" : "Copy the link"} className={round}>
+                {linkCopied ? <Check className="h-5 w-5" aria-hidden="true" /> : <Share2 className="h-5 w-5" aria-hidden="true" />}
+              </button>
+            </>
+          )}
         </div>
+        {wide && (
+          <div className="h-0.5">
+            <div className="h-full bg-link" style={{ width: `${readingProgress}%` }} />
+          </div>
+        )}
       </header>
 
-      {/* Floating Section Navigation */}
-      {blogData && blogData.sections.length > 0 && (
-        <nav className="fixed right-6 top-1/2 -translate-y-1/2 z-40 hidden lg:flex flex-col gap-3">
-          {blogData.sections.map((section, index) => (
-            <button
-              key={section.id}
-              onClick={() => scrollToSection(section.id)}
-              className="group relative flex items-center justify-end"
-              aria-label={`Go to ${section.title}`}
-            >
-              <span className="absolute right-6 px-2 py-1 rounded-lg bg-slate-900 text-white text-xs opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap shadow-md z-50 pointer-events-none">
-                {section.title || `Section ${index + 1}`}
-              </span>
-              <div
-                className={`w-2.5 h-2.5 rounded-full transition-all duration-300 ${activeSection === section.id
-                  ? "bg-accent scale-125 shadow-[0_0_12px_hsl(var(--accent))]"
-                  : "bg-muted-foreground/30 hover:bg-muted-foreground/50"
-                  }`}
-              />
-            </button>
-          ))}
-
-          {/* Comment Section dot */}
-          <button
-            onClick={() => commentSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
-            className="group relative flex items-center justify-end"
-            aria-label="Go to Comments"
-          >
-            <span className="absolute right-6 px-2 py-1 rounded-lg bg-slate-900 text-white text-xs opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap shadow-md z-50 pointer-events-none">
-              Comments
-            </span>
-            <div className="w-2.5 h-2.5 rounded-full transition-all duration-300 bg-muted-foreground/30 hover:bg-muted-foreground/50" />
-          </button>
-
-
-        </nav>
-      )}
-
       {blogData ? (
-        activeView === "pitch" ? (
-          /* Fulscreen Elevator Pitch / Cover Page Landing View */
-          <div className="fixed inset-0 z-40 bg-black flex items-center justify-center select-none">
-            {blogData.elevatorPitchUrl ? (
-              <div
+        activeView === "pitch" && hasPitch ? (
+          <div className="fixed inset-0 z-40 flex select-none items-center justify-center bg-black text-white">
+            <video
+              src={blogData.elevatorPitchUrl!}
+              poster={blogData.elevatorPitchThumbnail || undefined}
+              muted={pitchMuted}
+              autoPlay
+              loop
+              playsInline
+              preload="metadata"
+              ref={(el) => {
+                if (!el) return;
+                if (pitchPlaying) el.play().catch(() => { });
+                else el.pause();
+              }}
+              className="h-full w-full object-contain"
+            />
+            <button
+              type="button"
+              aria-label={pitchPlaying ? "Pause video" : "Play video"}
+              onClick={() => {
+                showPitchCenterIconTemporarily();
+                setPitchPlaying((p) => !p);
+              }}
+              className="absolute inset-0 flex items-center justify-center"
+            >
+              <span className={cn("flex h-16 w-16 items-center justify-center rounded-full bg-card text-foreground transition-opacity duration-200", pitchCenterIconVisible || !pitchPlaying ? "opacity-100" : "opacity-0")}>
+                {pitchPlaying ? <Pause className="h-7 w-7 fill-current" aria-hidden="true" /> : <Play className="ml-1 h-7 w-7 fill-current" aria-hidden="true" />}
+              </span>
+            </button>
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-black to-transparent" />
+            <div className="absolute inset-x-4 top-[calc(12px+env(safe-area-inset-top,0px))] flex justify-between">
+              <Button
+                variant="outline"
                 onClick={() => {
-                  showPitchCenterIconTemporarily();
-                  setPitchPlaying(p => !p);
-                  setPitchMuted(false);
+                  setActiveView("blog");
+                  setPitchPlaying(false);
                 }}
-                className="relative w-full h-full flex items-center justify-center cursor-pointer"
               >
-                <video
-                  src={blogData.elevatorPitchUrl}
-                  poster={blogData.elevatorPitchThumbnail || undefined}
-                  muted={pitchMuted}
-                  autoPlay
-                  loop
-                  playsInline
-                  preload="metadata"
-                  ref={el => {
-                    if (el) {
-                      try {
-                        el.playbackRate = 1.0;
-                        el.defaultPlaybackRate = 1.0;
-                      } catch { }
-                      if (pitchPlaying) el.play().catch(() => { });
-                      else el.pause();
-                    }
-                  }}
-                  className="w-full h-full object-contain"
-                />
-
-                {/* Centre play/pause icon: appears on tap and disappears after 2 seconds */}
-                <div
-                  className={`absolute inset-0 flex items-center justify-center z-20 pointer-events-none transition-all duration-300 ${pitchCenterIconVisible ? "opacity-100 scale-100" : "opacity-0 scale-90"
-                    }`}
-                >
-                  <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-white/95 text-cyan-600 backdrop-blur-md flex items-center justify-center border-2 border-cyan-400/80 shadow-[0_0_25px_rgba(9,218,237,0.4)]">
-                    {pitchPlaying
-                      ? <Play className="w-8 h-8 text-cyan-600 fill-cyan-500 ml-1" />
-                      : <Pause className="w-8 h-8 text-cyan-600 fill-cyan-500" />
-                    }
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="absolute inset-0 w-full h-full">
-                <img
-                  src={blogData.coverImage || "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?q=80&w=1000"}
-                  alt={blogData.title}
-                  className="w-full h-full object-cover opacity-60"
-                />
-                <div className="absolute inset-0 bg-gradient-to-br from-cyan-950/50 via-slate-900/90 to-teal-950/80 backdrop-blur-md" />
-              </div>
-            )}
-
-            {/* Dark gradient overlays */}
-            <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-transparent to-black/35 pointer-events-none" />
-            <div className="absolute inset-0 bg-gradient-to-r from-black/30 via-transparent to-black/55 pointer-events-none" />
-
-            {/* Mute toggle (only if video exists) */}
-            {blogData.elevatorPitchUrl && (
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setPitchMuted(!pitchMuted);
-                }}
-                className="absolute top-6 right-4 w-10 h-10 rounded-full bg-black/40 backdrop-blur-sm flex items-center justify-center border border-white/10 text-white hover:bg-white/10 transition-colors z-50 cursor-pointer"
-              >
-                {pitchMuted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
-              </button>
-            )}
-
-            {/* Content overlay */}
-            <div onClick={(e) => e.stopPropagation()} className="absolute bottom-12 left-6 right-6 z-50 space-y-4 font-sans">
-              <div>
-                <div className="flex items-center gap-3 flex-wrap">
-                  <span className="px-3.5 py-1 rounded-full text-xs font-bold bg-cyan-500/20 border border-cyan-400/40 text-cyan-300">
-                    {blogData.elevatorPitchUrl ? "🎬 Elevator Pitch" : "📖 Project Showcase"}
-                  </span>
-                  <button
-                    onClick={() => {
-                      if (!user) {
-                        setShowSignInGate(true);
-                        return;
-                      }
-                      userInteractedWithTagsRef.current = false;
-                      setInterestModalOpen(true);
-                    }}
-                    className="px-3.5 py-1 rounded-full text-xs font-extrabold bg-[#09daed]/20 border border-[#09daed]/50 text-[#09daed] flex items-center gap-1.5 shadow-[0_0_15px_rgba(9,218,237,0.35)] hover:bg-[#09daed]/30 transition-all cursor-pointer"
-                    title="Click to express interest / Neesh It"
-                  >
-                    <Flame className="w-4 h-4 text-[#09daed] fill-[#09daed] animate-pulse" />
-                    <span>Neeshed It:</span>
-                    <span className="text-white font-black">{neeshCount}</span>
-                  </button>
-                </div>
-                <h1 className="text-white font-extrabold text-3xl md:text-5xl mt-3 leading-tight drop-shadow-md font-display">
-                  {blogData.title}
-                </h1>
-              </div>
-
-              {blogData.sections?.[0]?.content && (
-                <p className="text-white/80 text-sm md:text-base max-w-xl leading-relaxed drop-shadow line-clamp-3 font-sans">
-                  {blogData.sections[0].content}
-                </p>
-              )}
-
-              <div className="flex flex-col sm:flex-row gap-3 pt-2">
+                <ChevronLeft aria-hidden="true" /> Back
+              </Button>
+              <Button variant="outline" onClick={() => setPitchMuted(!pitchMuted)}>
+                {pitchMuted ? <VolumeX aria-hidden="true" /> : <Volume2 aria-hidden="true" />}
+                {pitchMuted ? "Turn sound on" : "Mute"}
+              </Button>
+            </div>
+            <div className="absolute inset-x-4 bottom-[calc(16px+env(safe-area-inset-bottom,0px))] mx-auto max-w-xl">
+              <h1 className="text-2xl font-extrabold tracking-tight">{blogData.title}</h1>
+              <div className="mt-4 grid grid-cols-2 gap-2">
+                <Button size="lg" onClick={openInterest} className="px-4">
+                  {hasSubmittedInterest ? "Interested" : "I'm interested"}
+                </Button>
                 <Button
                   id="pitch-view-blog-btn"
+                  size="lg"
+                  variant="outline"
+                  className="px-4"
                   onClick={() => {
                     setActiveView("blog");
                     setPitchPlaying(false);
                   }}
-                  className="bg-gradient-to-r from-cyan-500 to-teal-600 hover:from-cyan-600 hover:to-teal-700 text-white font-bold px-8 py-6 rounded-2xl shadow-lg shadow-cyan-500/25 border border-cyan-400/30 flex items-center justify-center gap-2 group text-base font-display"
                 >
-                  View Full Spotlight & Details
-                  <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
+                  Read the page
                 </Button>
               </div>
             </div>
           </div>
         ) : (
-          /* Full Blog View */
-          <div
-            className="touch-pan-y"
-            onTouchStart={(e) => {
-              const touch = e.touches[0];
-              touchStartRef.current = touch.clientX;
-            }}
-            onTouchEnd={(e) => {
-              if (!touchStartRef.current) return;
-              const touchEnd = e.changedTouches[0].clientX;
-              if (touchEnd - touchStartRef.current > 100 && blogData.elevatorPitchUrl) {
-                setActiveView("pitch");
-              }
-              touchStartRef.current = null;
-            }}
-          >
-            {/* Hero Section - Smoothly Blended Cover Image */}
-            <div ref={heroRef} className={`relative overflow-hidden transition-all duration-300 ${blogData.coverImage && !coverImageBroken ? "min-h-[260px] max-h-[85vh] w-full flex items-center justify-center bg-gradient-to-b from-slate-100/70 via-background to-background dark:from-slate-900/60 dark:via-background dark:to-background py-4 sm:py-6" : "h-[180px] sm:h-[220px] md:h-[260px]"}`}>
-              {blogData.coverImage && !coverImageBroken ? (
-                <div className="relative w-full h-full flex justify-center items-center overflow-hidden">
-                  {/* Subtle blurred ambient background matching cover image colors */}
+          <div>
+            {/* Cover, fading into the page */}
+            <div ref={heroRef} className="mx-auto max-w-6xl">
+              {blogData.coverImage && !coverImageBroken && (
+                <div className={cn("relative h-[300px] overflow-hidden", wide && "lg:mx-6 lg:h-[400px] lg:rounded-t-3xl")}>
                   <img
                     src={blogData.coverImage}
                     alt=""
-                    className="absolute inset-0 w-full h-full object-cover blur-3xl opacity-35 scale-125 pointer-events-none"
-                  />
-                  {/* Top blend gradient */}
-                  <div className="absolute top-0 left-0 right-0 h-24 bg-gradient-to-b from-background/80 via-background/30 to-transparent z-20 pointer-events-none" />
-
-                  {/* Main Cover Image - full view uncropped with soft glow */}
-                  <img
-                    src={blogData.coverImage}
-                    alt="Cover"
-                    className="relative z-10 w-full h-auto max-h-[75vh] object-contain rounded-2xl shadow-xl mx-auto"
-                    loading="lazy"
+                    className="h-full w-full object-cover"
                     decoding="async"
                     onError={() => setCoverImageBroken(true)}
                   />
-
-                  {/* Bottom blend gradient - seamlessly fades into the spotlight content */}
-                  <div className="absolute bottom-0 left-0 right-0 h-32 sm:h-44 bg-gradient-to-t from-background via-background/70 to-transparent z-20 pointer-events-none" />
-                </div>
-              ) : (
-                <div className="absolute inset-0 bg-gradient-to-br from-primary/20 via-accent/10 to-background overflow-hidden">
-                  {/* Animated floating orbs */}
-                  <div className="absolute inset-0">
-                    <div
-                      className="absolute w-64 h-64 rounded-full bg-primary/10 blur-3xl animate-float"
-                      style={{ top: "10%", left: "20%", animationDelay: "0s" }}
-                    />
-                    <div
-                      className="absolute w-48 h-48 rounded-full bg-accent/15 blur-3xl animate-float"
-                      style={{ top: "40%", right: "15%", animationDelay: "2s" }}
-                    />
-                    <div
-                      className="absolute w-56 h-56 rounded-full bg-primary/8 blur-3xl animate-float"
-                      style={{ bottom: "20%", left: "30%", animationDelay: "4s" }}
-                    />
-                  </div>
-                  <div className="absolute inset-0 bg-gradient-to-t from-background via-background/60 to-transparent" />
+                  <div className="absolute inset-x-0 bottom-0 h-3/5 bg-gradient-to-t from-background to-transparent" />
                 </div>
               )}
-
-              {/* Title Content - PRESERVED */}
-              <div
-                className="absolute bottom-0 left-0 right-0 p-4 sm:p-8 md:p-12"
-                style={{
-                  transform: `translateY(${scrollY * 0.1}px)`,
-                  opacity: Math.max(0, 1 - scrollY / 400),
-                }}
-              >
-                <div className="max-w-5xl mx-auto">
-                  <h1 className="font-display text-2xl sm:text-4xl md:text-6xl font-bold text-foreground leading-tight drop-shadow-lg">
-                    {blogData.title || "Untitled Blog"}
-                  </h1>
+              <div className={cn("relative px-4 sm:px-6", blogData.coverImage && !coverImageBroken ? "-mt-14" : "pt-6")}>
+                <h1 className={cn("break-words text-[28px] font-extrabold leading-tight tracking-tight", wide && "lg:text-[40px]")}>
+                  {blogData.title || "Untitled Blog"}
+                </h1>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  {hasPitch && (
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        setActiveView("pitch");
+                        setPitchPlaying(true);
+                      }}
+                    >
+                      <Play className="fill-current" aria-hidden="true" /> Watch the pitch
+                    </Button>
+                  )}
+                  {publicId && (
+                    <Button variant="outline" aria-pressed={followingStartup} onClick={toggleFollow}>
+                      {followingStartup ? "Following" : "Follow"}
+                    </Button>
+                  )}
+                  {publicId && blogData.ownerId && (
+                    <Button asChild variant="outline">
+                      <Link to={`/founder/${blogData.ownerId}`}>Founder</Link>
+                    </Button>
+                  )}
+                  {publicId && id && <ReportButton targetType="SPOTLIGHT" targetId={id} compact={false} />}
                 </div>
-              </div>
-
-              {/* Scroll indicator */}
-              <div
-                className="absolute bottom-4 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1 text-muted-foreground"
-                style={{ opacity: Math.max(0, 1 - scrollY / 200) }}
-              >
-                <span className="text-[10px] uppercase tracking-widest">Scroll</span>
-                <div className="w-px h-5 bg-gradient-to-b from-muted-foreground/50 to-transparent animate-pulse" />
               </div>
             </div>
 
-            {/* Blog Content */}
-            <main ref={contentRef} className="relative bg-background">
-              <div className="max-w-5xl mx-auto px-6 py-16">
-                {/* Sections with glassmorphism and animations */}
+            <div className={cn("mx-auto grid max-w-6xl gap-4 px-4 py-6 sm:px-6", wide && "lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[auto_1fr] lg:gap-x-6")}>
+              <dl className={cn("grid min-w-0 gap-2", facts.length === 3 ? "grid-cols-3" : "grid-cols-2", wide && "lg:col-start-1")}>
+                {facts.map((f) => (
+                  <div key={f.label} className="rounded-2xl border border-border bg-card shadow-sm p-4">
+                    <dt className="text-[13px] text-muted-foreground">{f.label}</dt>
+                    <dd className="mt-1 text-lg font-bold tracking-tight text-link">{f.value}</dd>
+                  </div>
+                ))}
+              </dl>
+
+              <aside aria-label="Take part" className={cn("min-w-0", wide && "lg:col-start-2 lg:row-span-2 lg:row-start-1")}>
+                <div className={cn("space-y-4", wide && "lg:sticky lg:top-20")}>
+                  {accessStatus === "ACCEPTED" && (accessMessage || accessLink) && (
+                    <section id="founder-access-card" className="rounded-3xl border border-brand bg-brand-soft/40 p-5 text-brand-foreground sm:p-6">
+                      <h2 className="text-lg font-extrabold tracking-tight">The founder gave you access</h2>
+                      {accessMessage && <p className="mt-2 whitespace-pre-wrap break-words text-base">{accessMessage}</p>}
+                      {accessLink && (
+                        <a href={accessLink} target="_blank" rel="noopener noreferrer" className="mt-3 inline-block break-all text-sm font-semibold underline">
+                          {accessLink}
+                        </a>
+                      )}
+                    </section>
+                  )}
+                  {wide && (
+                    <section className="hero-card hidden space-y-2 rounded-3xl border border-link/25 p-6 lg:block">
+                      <h2 className="text-lg font-extrabold tracking-tight">Want to try it?</h2>
+                      <p className="pb-3 text-sm leading-relaxed text-muted-foreground">Ask the founder for access, or say how you would like to help.</p>
+                      {accessButton("w-full")}
+                      {interestButton("w-full")}
+                    </section>
+                  )}
+                  {isChatbotEnabled && (
+                    <button type="button" onClick={openChat} className="flex w-full items-center gap-4 rounded-3xl border border-border bg-card shadow-sm p-5 text-left transition-colors hover:bg-secondary">
+                      <img src={chatbotAvatar} alt="" className="h-12 w-12 shrink-0 object-contain" />
+                      <span className="min-w-0">
+                        <span className="block text-base font-bold">Ask the chatbot</span>
+                        <span className="block text-sm text-muted-foreground">Answers from this startup's page</span>
+                      </span>
+                    </button>
+                  )}
+                </div>
+              </aside>
+
+              <main ref={contentRef} className={cn("min-w-0", wide && "lg:col-start-1")}>
                 <div className="space-y-4">
-                  {blogData.sections.map((section, index) => (
+                  {blogData.sections.map((section) => (
                     <section
                       key={section.id}
                       ref={(el) => {
                         if (el) sectionRefs.current.set(section.id, el);
                       }}
                       data-section-id={section.id}
-                      className="relative transition-all duration-700 opacity-100 translate-y-0"
-                      style={{ transitionDelay: `${index * 100}ms` }}
                     >
-                      {/* Clean card styling - no glassmorphism per design system */}
-                      <div className="relative bg-card border border-border p-8 shadow-sm overflow-hidden">
-                        {/* Accent line */}
-                        <div className="absolute left-0 top-0 bottom-0 w-1 bg-primary" />
+                      <div className="rounded-3xl border border-border bg-card shadow-sm p-5 sm:p-8">
 
                         {section.type === "feedback" ? (
                           // Render Feedback Form
-                          <div className="pl-2 sm:pl-4 space-y-6">
+                          <div className="space-y-6">
                             <div>
-                              <h2 className="text-2xl md:text-3xl font-semibold text-foreground mb-2">
+                              <h2 className="mb-3 text-xl font-extrabold tracking-tight text-foreground">
                                 {section.feedbackTitle || section.title}
                               </h2>
                               {section.feedbackDescription && (
@@ -1776,8 +1670,8 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
                               )}
                             </div>
                             {hasSubmittedFeedback && (
-                              <div className="p-3 rounded-xl bg-primary/10 border border-primary/30 text-primary text-xs font-semibold text-center">
-                                ✨ You have already submitted feedback for this project. You can review and update your answers below.
+                              <div className="rounded-2xl bg-muted p-4 text-sm font-semibold">
+                                You have already sent feedback. You can change your answers below.
                               </div>
                             )}
                             <div className="space-y-6">
@@ -1849,24 +1743,24 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
                                                 key={star}
                                                 type="button"
                                                 onClick={() => updateFeedbackValue(field.id, String(star))}
-                                                className="group p-1.5 rounded-xl hover:scale-125 transition-all cursor-pointer focus:outline-none"
+                                                className="flex h-11 w-11 items-center justify-center rounded-full"
                                                 title={`${star} Star${star > 1 ? "s" : ""}`}
                                               >
                                                 <Star
                                                   className={`w-8 h-8 sm:w-9 sm:h-9 transition-colors ${num >= star
-                                                    ? "text-amber-400 fill-amber-400 drop-shadow-[0_0_12px_rgba(245,158,11,0.6)]"
-                                                    : "text-muted-foreground/30 hover:text-amber-300"
+                                                    ? "fill-foreground text-foreground"
+                                                    : "text-muted-foreground/60"
                                                     }`}
                                                 />
                                               </button>
                                             );
                                           })}
                                           {Number(val) > 0 && (
-                                            <span className="text-sm font-bold text-amber-500 ml-2 px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/20">
-                                              {Number(val) === 5 ? "⭐⭐⭐⭐⭐ Excellent! (5/5)" :
-                                                Number(val) === 4 ? "⭐⭐⭐⭐ Very Good (4/5)" :
-                                                  Number(val) === 3 ? "⭐⭐⭐ Good (3/5)" :
-                                                    Number(val) === 2 ? "⭐⭐ Fair (2/5)" : "⭐ Poor (1/5)"}
+                                            <span className="ml-2 text-sm font-semibold text-muted-foreground">
+                                              {Number(val) === 5 ? "5 of 5, Excellent" :
+                                                Number(val) === 4 ? "4 of 5, Very Good" :
+                                                  Number(val) === 3 ? "3 of 5, Good" :
+                                                    Number(val) === 2 ? "2 of 5, Fair" : "1 of 5, Poor"}
                                             </span>
                                           )}
                                         </div>
@@ -1888,7 +1782,7 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
                                               type="button"
                                               onClick={() => updateFeedbackValue(field.id, String(itemVal))}
                                               className={`min-w-[44px] h-11 px-3.5 rounded-xl font-bold transition-all border cursor-pointer ${val === String(itemVal)
-                                                ? "bg-primary text-primary-foreground border-primary scale-105 shadow-md"
+                                                ? "bg-link text-white border-link"
                                                 : "bg-muted/40 hover:bg-muted border-border text-foreground"
                                                 }`}
                                             >
@@ -2031,7 +1925,7 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
                               <Button
                                 onClick={handleFeedbackSubmit}
                                 disabled={submittingFeedback}
-                                className="w-full bg-primary text-primary-foreground hover:bg-primary/90 font-semibold py-3.5 rounded-xl gap-2 mt-6 text-base shadow-md cursor-pointer"
+                                className="mt-6 w-full"
                               >
                                 {submittingFeedback ? (
                                   <>
@@ -2050,11 +1944,11 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
                           // Image Section
                           <div>
                             {section.title && !section.title.startsWith("Image ") && (
-                              <h2 className="text-2xl md:text-3xl font-semibold text-foreground mb-4">
+                              <h2 className="mb-3 text-xl font-extrabold tracking-tight text-foreground">
                                 {section.title}
                               </h2>
                             )}
-                            <div className="mb-6 rounded-2xl overflow-hidden border border-border/50 shadow-md bg-slate-950/20 flex items-center justify-center p-2">
+                            <div className="mb-4 overflow-hidden rounded-2xl bg-muted">
                               <img
                                 src={section.imageUrl || section.content}
                                 alt={section.title || "Section image"}
@@ -2068,7 +1962,7 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
                               !section.content.startsWith("https://") &&
                               !section.content.startsWith("blob:") &&
                               !section.content.startsWith("data:") && (
-                                <p className="text-foreground/90 text-lg leading-relaxed whitespace-pre-wrap">
+                                <p className="whitespace-pre-wrap text-base leading-relaxed">
                                   {section.content}
                                 </p>
                               )}
@@ -2077,11 +1971,11 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
                           // Video Section
                           <div>
                             {section.title && !section.title.startsWith("Video ") && (
-                              <h2 className="text-2xl md:text-3xl font-semibold text-foreground mb-4">
+                              <h2 className="mb-3 text-xl font-extrabold tracking-tight text-foreground">
                                 {section.title}
                               </h2>
                             )}
-                            <div className="mb-6 rounded-2xl overflow-hidden border border-border/50 shadow-md bg-black flex items-center justify-center p-1">
+                            <div className="mb-4 overflow-hidden rounded-2xl bg-black">
                               <video
                                 src={section.videoUrl || section.content}
                                 controls
@@ -2096,14 +1990,14 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
                               !section.content.startsWith("https://") &&
                               !section.content.startsWith("blob:") &&
                               !section.content.startsWith("data:") && (
-                                <p className="text-foreground/90 text-lg leading-relaxed whitespace-pre-wrap">
+                                <p className="whitespace-pre-wrap text-base leading-relaxed">
                                   {section.content}
                                 </p>
                               )}
                           </div>
                         ) : (section.title.toLowerCase().includes("rate") && (section.title.toLowerCase().includes("experience") || section.title.toLowerCase().includes("how"))) || section.type === "rating" ? (
                           <div className="space-y-4">
-                            <h2 className="text-2xl md:text-3xl font-semibold text-foreground mb-2">
+                            <h2 className="mb-3 text-xl font-extrabold tracking-tight text-foreground">
                               {section.title}
                             </h2>
                             {section.content && <p className="text-muted-foreground">{section.content}</p>}
@@ -2116,24 +2010,24 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
                                       key={star}
                                       type="button"
                                       onClick={() => updateFeedbackValue(section.id || 'rating', String(star))}
-                                      className="group p-1.5 rounded-xl hover:scale-125 transition-all cursor-pointer focus:outline-none"
+                                      className="flex h-11 w-11 items-center justify-center rounded-full"
                                       title={`${star} Star${star > 1 ? "s" : ""}`}
                                     >
                                       <Star
                                         className={`w-9 h-9 transition-colors ${val >= star
-                                          ? "text-amber-400 fill-amber-400 drop-shadow-[0_0_12px_rgba(245,158,11,0.6)]"
-                                          : "text-muted-foreground/30 hover:text-amber-300"
+                                          ? "fill-foreground text-foreground"
+                                          : "text-muted-foreground/60"
                                           }`}
                                       />
                                     </button>
                                   );
                                 })}
                                 {Number(feedbackValues[section.id || 'rating']) > 0 && (
-                                  <span className="text-sm font-bold text-amber-500 ml-2 px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/20">
-                                    {Number(feedbackValues[section.id || 'rating']) === 5 ? "⭐⭐⭐⭐⭐ Excellent! (5/5)" :
-                                      Number(feedbackValues[section.id || 'rating']) === 4 ? "⭐⭐⭐⭐ Very Good (4/5)" :
-                                        Number(feedbackValues[section.id || 'rating']) === 3 ? "⭐⭐⭐ Good (3/5)" :
-                                          Number(feedbackValues[section.id || 'rating']) === 2 ? "⭐⭐ Fair (2/5)" : "⭐ Poor (1/5)"}
+                                  <span className="ml-2 text-sm font-semibold text-muted-foreground">
+                                    {Number(feedbackValues[section.id || 'rating']) === 5 ? "5 of 5, Excellent" :
+                                      Number(feedbackValues[section.id || 'rating']) === 4 ? "4 of 5, Very Good" :
+                                        Number(feedbackValues[section.id || 'rating']) === 3 ? "3 of 5, Good" :
+                                          Number(feedbackValues[section.id || 'rating']) === 2 ? "2 of 5, Fair" : "1 of 5, Poor"}
                                   </span>
                                 )}
                               </div>
@@ -2141,7 +2035,7 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
                           </div>
                         ) : (section.title.toLowerCase().includes("additional comments") || section.title.toLowerCase().includes("comments") || section.type === "long_text") ? (
                           <div className="space-y-3">
-                            <h2 className="text-2xl md:text-3xl font-semibold text-foreground mb-2">
+                            <h2 className="mb-3 text-xl font-extrabold tracking-tight text-foreground">
                               {section.title}
                             </h2>
                             <Textarea
@@ -2155,10 +2049,10 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
                         ) : (
                           // Standard Text/Content Section (render markdown cleanly so headings like ## Problem format properly)
                           <div>
-                            <h2 className="text-2xl md:text-3xl font-semibold text-foreground mb-4">
+                            <h2 className="mb-3 text-xl font-extrabold tracking-tight text-foreground">
                               {section.title}
                             </h2>
-                            <div className="text-foreground/90 text-base sm:text-lg leading-relaxed space-y-3 [&_h1]:text-2xl [&_h1]:font-bold [&_h1]:mt-4 [&_h1]:mb-2 [&_h2]:text-xl [&_h2]:font-bold [&_h2]:mt-5 [&_h2]:mb-2 [&_h3]:text-lg [&_h3]:font-semibold [&_h3]:mt-4 [&_h3]:mb-1.5 [&_p]:leading-relaxed [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_strong]:font-bold">
+                            <div className="break-words text-base leading-relaxed text-foreground space-y-3 [&_h1]:text-2xl [&_h1]:font-bold [&_h1]:mt-4 [&_h1]:mb-2 [&_h2]:text-xl [&_h2]:font-bold [&_h2]:mt-5 [&_h2]:mb-2 [&_h3]:text-lg [&_h3]:font-semibold [&_h3]:mt-4 [&_h3]:mb-1.5 [&_p]:leading-relaxed [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_strong]:font-bold">
                               <ReactMarkdown>{sanitizeSpotlightText(section.content)}</ReactMarkdown>
                             </div>
                           </div>
@@ -2174,103 +2068,6 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
                     <p className="text-sm mt-2">Go back to the editor to add content.</p>
                   </div>
                 )}
-              </div>
-
-              {/* Private Accepted Access Message & Link (H7 - visible only to accepted Explorer) */}
-              {accessStatus === "ACCEPTED" && (accessMessage || accessLink) && (
-                <div
-                  id="founder-access-card"
-                  className="max-w-3xl mx-auto px-4 sm:px-6 mb-6"
-                >
-                  <div className="rounded-2xl border-2 border-[#0E7C86] bg-[#E6F7F8]/70 p-4 sm:p-5 space-y-2 shadow-sm">
-                    <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[#0E7C86]">
-                      <span>Founder Access Granted</span>
-                    </div>
-                    {accessMessage && (
-                      <p className="text-sm sm:text-base text-slate-900 whitespace-pre-wrap break-words bg-white/90 rounded-xl p-3 border border-[#85CED1]/60">
-                        {accessMessage}
-                      </p>
-                    )}
-                    {accessLink && (
-                      <a
-                        href={accessLink}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 text-sm font-extrabold text-[#0E7C86] hover:underline break-all"
-                      >
-                        <Link2 className="w-4 h-4 shrink-0" />
-                        {accessLink}
-                      </a>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {/* Glowing Blue "I'm Interested" & "Ask for Access" CTA Row (H2 responsive) */}
-              <div className="max-w-5xl mx-auto px-3 sm:px-6 mb-10 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-center gap-3">
-                <Button
-                  onClick={() => {
-                    if (!user) {
-                      setShowSignInGate(true);
-                      return;
-                    }
-                    userInteractedWithTagsRef.current = false;
-                    setJustSubmitted(false);
-                    setInterestModalOpen(true);
-                  }}
-                  className="w-full sm:w-auto max-w-full min-h-[3.25rem] h-auto py-3 px-4 sm:px-8 rounded-2xl bg-gradient-to-r from-[#09daed] via-sky-400 to-blue-500 hover:from-[#08c8d9] hover:via-sky-500 hover:to-blue-600 text-slate-950 font-black shadow-[0_0_35px_rgba(9,218,237,0.55)] border-2 border-cyan-300 hover:scale-[1.02] active:scale-[0.98] transition-all duration-200 inline-flex flex-wrap items-center justify-center gap-2 sm:gap-3 group cursor-pointer"
-                >
-                  <span className="text-sm sm:text-base font-black tracking-tight">I'm Interested</span>
-                  <span className="text-xs px-3 py-1 rounded-full bg-slate-950 text-[#09daed] font-extrabold border border-[#09daed]/40 shadow-inner flex items-center gap-1 shrink-0 whitespace-nowrap">
-                    <Flame className="w-3.5 h-3.5 text-[#09daed] fill-[#09daed]" />
-                    <span>{neeshCount} Neeshed</span>
-                  </span>
-                </Button>
-
-                <Button
-                  variant="outline"
-                  disabled={isRequestingAccess || accessStatus === "REQUESTED" || accessStatus === "ACCEPTED" || accessStatus === "DECLINED"}
-                  onClick={async () => {
-                    if (!user) {
-                      setShowSignInGate(true);
-                      return;
-                    }
-                    if (!id) return;
-                    setIsRequestingAccess(true);
-                    try {
-                      const res = await apiClient.post<{ accessStatus: "REQUESTED" | "ACCEPTED" }>(
-                        `/api/projects/${id}/request-access`,
-                        {}
-                      );
-                      const next = res?.accessStatus || "REQUESTED";
-                      setAccessStatus(next);
-                      toast({
-                        title: next === "ACCEPTED" ? "Access already approved" : "Access request sent!",
-                        description: "The founder will review your request in their Audience Inbox.",
-                      });
-                    } catch (err: any) {
-                      toast({
-                        title: "Could not request access",
-                        description: err?.message || "Please try again.",
-                        variant: "destructive",
-                      });
-                    } finally {
-                      setIsRequestingAccess(false);
-                    }
-                  }}
-                  className="w-full sm:w-auto max-w-full min-h-[3.25rem] h-auto py-3 px-5 rounded-2xl border-2 border-[#0E7C86] text-[#0E7C86] hover:bg-[#0E7C86]/10 font-extrabold text-sm sm:text-base cursor-pointer"
-                >
-                  {accessStatus === "ACCEPTED"
-                    ? "Access Approved ✓"
-                    : accessStatus === "REQUESTED"
-                      ? "Access Requested"
-                      : accessStatus === "DECLINED"
-                        ? "Access Declined"
-                        : isRequestingAccess
-                          ? "Requesting..."
-                          : "Ask for Access"}
-                </Button>
-              </div>
 
               {/* Interest Tags Selection Modal */}
               <Dialog open={interestModalOpen} onOpenChange={(open) => {
@@ -2279,38 +2076,32 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
                   setJustSubmitted(false);
                 }
               }}>
-                <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto rounded-3xl p-6 md:p-8 bg-card border border-[#09daed]/30 shadow-[0_0_40px_rgba(9,218,237,0.15)]">
+                <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
                   <DialogHeader className="space-y-2">
-                    <div className="w-12 h-12 rounded-2xl bg-[#09daed]/10 border border-[#09daed]/25 flex items-center justify-center text-[#09daed] text-xl font-bold mx-auto mb-1 shadow-[0_0_15px_rgba(9,218,237,0.2)]">
-                      ✨
-                    </div>
-                    <DialogTitle className="text-center text-xl md:text-2xl font-bold text-foreground">
-                      How are you interested in this project?
+                    <DialogTitle className="pr-12 text-left text-2xl font-bold tracking-tight">
+                      How would you like to help?
                     </DialogTitle>
-                    <DialogDescription className="text-center text-sm text-muted-foreground">
-                      Select an interest area or specify your own custom feedback.
+                    <DialogDescription className="text-left text-base text-muted-foreground">
+                      The founder sees your answer.
                     </DialogDescription>
                   </DialogHeader>
 
                   {justSubmitted ? (
                     <div className="py-8 text-center space-y-4">
-                      <div className="w-16 h-16 rounded-full bg-[#09daed]/20 text-[#09daed] flex items-center justify-center mx-auto text-3xl shadow-[0_0_20px_rgba(9,218,237,0.3)]">
-                        {isUpdateSubmission ? "✅" : "🎉"}
-                      </div>
                       <h4 className="text-lg font-bold text-foreground">
-                        {isUpdateSubmission ? "Interest Choice Updated!" : "Interest Submitted!"}
+                        {isUpdateSubmission ? "Answer updated" : "The founder knows"}
                       </h4>
                       <p className="text-sm text-muted-foreground">
                         {isUpdateSubmission
-                          ? "Your interest tag selection has been updated and saved to the founder's dashboard."
-                          : "Your interest has been recorded and sent directly to the founder's dashboard."}
+                          ? "Your new answer is saved."
+                          : "Your answer went to the founder."}
                       </p>
                       <Button
                         onClick={() => {
                           setJustSubmitted(false);
                           setInterestModalOpen(false);
                         }}
-                        className="bg-gradient-to-r from-[#09daed] to-blue-500 text-slate-950 font-bold px-6 py-2.5 rounded-xl shadow-[0_0_15px_rgba(9,218,237,0.4)]"
+                        className="min-w-32"
                       >
                         Done
                       </Button>
@@ -2318,14 +2109,13 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
                   ) : (
                     <div className="space-y-4 py-2">
                       {hasSubmittedInterest && (
-                        <div className="p-3 rounded-xl bg-[#09daed]/10 border border-[#09daed]/30 text-[#09daed] text-xs font-semibold text-center flex items-center justify-center gap-1.5">
-                          <Sparkles className="w-3.5 h-3.5" />
+                        <div className="p-3 rounded-xl bg-tint border border-border text-link text-xs font-semibold text-center flex items-center justify-center gap-1.5">
                           You have already expressed interest in this project.
                         </div>
                       )}
 
                       {/* Tags List */}
-                      <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1">
+                      <div className="space-y-2.5 ">
                         {displayInterestTags.map((tag, idx) => {
                           const isSelected = selectedTagId === tag.id || (selectedTag && selectedTag.id === tag.id);
 
@@ -2340,18 +2130,18 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
                                 setOtherInterestText("");
                               }}
                               className={`w-full text-left p-4 rounded-2xl border-2 transition-all flex items-center justify-between group ${isSelected
-                                ? "border-[#09daed] bg-[#09daed]/10 shadow-[0_0_18px_rgba(9,218,237,0.25)] text-foreground"
-                                : "border-border/60 hover:border-[#09daed]/40 hover:bg-[#09daed]/5 bg-muted/20 text-foreground"
+                                ? "border-link bg-tint text-foreground"
+                                : "border-border bg-card text-foreground hover:border-link/40"
                                 }`}
                             >
                               <div className="flex items-center gap-3">
-                                <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all ${isSelected ? "border-[#09daed] bg-[#09daed] text-black" : "border-muted-foreground/40 bg-background group-hover:border-[#09daed]/60"
+                                <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all ${isSelected ? "border-link bg-link text-white" : "border-muted-foreground/40 bg-background group-hover:border-foreground/25"
                                   }`}>
                                   {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
                                 </div>
                                 <span className="font-semibold text-foreground text-sm sm:text-base">{tag.label}</span>
                               </div>
-                              {isSelected && <span className="text-xs font-bold text-[#09daed]">Selected</span>}
+                              {isSelected && <span className="sr-only">Selected</span>}
                             </button>
                           );
                         })}
@@ -2365,33 +2155,32 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
                             setSelectedTagId("other");
                           }}
                           className={`w-full text-left p-4 rounded-2xl border-2 transition-all flex items-center justify-between group ${selectedTagId === "other"
-                            ? "border-[#09daed] bg-[#09daed]/10 shadow-[0_0_18px_rgba(9,218,237,0.25)] text-foreground"
-                            : "border-border/60 hover:border-[#09daed]/40 hover:bg-[#09daed]/5 bg-muted/20 text-foreground"
+                            ? "border-link bg-tint text-foreground"
+                            : "border-border bg-card text-foreground hover:border-link/40"
                             }`}
                         >
                           <div className="flex items-center gap-3">
-                            <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all ${selectedTagId === "other" ? "border-[#09daed] bg-[#09daed] text-black" : "border-muted-foreground/40 bg-background group-hover:border-[#09daed]/60"
+                            <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all ${selectedTagId === "other" ? "border-link bg-link text-white" : "border-muted-foreground/40 bg-background group-hover:border-foreground/25"
                               }`}>
                               {selectedTagId === "other" && <Check className="w-3.5 h-3.5 stroke-[3]" />}
                             </div>
-                            <span className="font-semibold text-foreground text-sm sm:text-base">Other (Specify below)</span>
+                            <span className="font-semibold text-foreground text-sm sm:text-base">Something else</span>
                           </div>
-                          {selectedTagId === "other" && <span className="text-xs font-bold text-[#09daed]">Selected</span>}
+                          {selectedTagId === "other" && <span className="sr-only">Selected</span>}
                         </button>
 
                         {/* Other Text Box */}
                         {selectedTagId === "other" && (
                           <div className="pt-2 pb-1 space-y-2 animate-in fade-in duration-200">
-                            <label className="text-xs font-bold text-[#09daed] flex items-center gap-1.5">
-                              <PenLine className="w-3.5 h-3.5" />
-                              Specify how you'd like to collaborate or express interest:
+                            <label className="text-sm font-semibold">
+                              Tell the founder in your own words
                             </label>
                             <Textarea
                               autoFocus
                               value={otherInterestText}
                               onChange={(e) => setOtherInterestText(e.target.value)}
-                              placeholder="e.g. Willing to offer mentorship, strategic partnership, pilot testing, investment..."
-                              className="bg-background text-foreground border-2 border-[#09daed]/50 focus:border-[#09daed] focus:ring-2 focus:ring-[#09daed]/20 rounded-xl min-h-[95px] text-sm leading-relaxed"
+                              placeholder="For example, I can test it in my clinic"
+                              className="min-h-[96px]"
                             />
                           </div>
                         )}
@@ -2406,14 +2195,15 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
                             (!selectedTag && selectedTagId !== "other") ||
                             (selectedTagId === "other" && !otherInterestText.trim())
                           }
-                          className="w-full bg-gradient-to-r from-[#09daed] via-sky-400 to-blue-500 hover:from-[#08c8d9] hover:via-sky-500 hover:to-blue-600 text-slate-950 font-bold text-base py-6 rounded-2xl shadow-[0_0_25px_rgba(9,218,237,0.4)] disabled:opacity-50 disabled:pointer-events-none transition-all hover:scale-[1.01] active:scale-[0.99]"
+                          size="lg"
+                          className="w-full"
                         >
                           {isSubmittingInterest ? (
                             <Loader2 className="w-5 h-5 animate-spin" />
                           ) : hasSubmittedInterest ? (
-                            "Update Interest Choice"
+                            "Update my answer"
                           ) : (
-                            "Confirm & Submit Interest"
+                            "Send to the founder"
                           )}
                         </Button>
                       </div>
@@ -2423,7 +2213,7 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
               </Dialog>
 
               {/* Comment Section */}
-              <div ref={commentSectionRef}>
+              <div ref={commentSectionRef} className="mt-4">
                 {id && <CommentSection projectId={id} onRequireSignIn={() => setShowSignInGate(true)} user={user} />}
               </div>
 
@@ -2431,8 +2221,8 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
 
 
               {/* Branding Footer */}
-              <footer className="border-t border-border/30 mt-12 py-8">
-                <div className="max-w-5xl mx-auto px-6 text-center">
+              <footer className="py-8">
+                <div className="text-center">
                   {branding?.showNeeshBranding !== false ? (
                     <div className="flex items-center justify-center gap-2 opacity-60 hover:opacity-100 transition-opacity">
                       <span className="text-xs text-muted-foreground">Powered by</span>
@@ -2462,10 +2252,24 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
                   )}
                 </div>
               </footer>
-            </main>
+              </main>
+            </div>
+
+            {/* Always in reach on a phone and in a side panel */}
+            <div className={cn("sticky bottom-0 z-20 bg-gradient-to-t from-background via-background to-transparent px-4 pb-[calc(12px+env(safe-area-inset-bottom,0px))] pt-6", wide && "lg:hidden")}>
+              <div className="mx-auto flex max-w-2xl gap-2">
+                {isChatbotEnabled && (
+                  <button type="button" onClick={openChat} aria-label="Ask the chatbot" className={cn(round, "h-12 w-12 bg-card shadow-md hover:bg-secondary")}>
+                    <MessageCircle className="h-5 w-5" aria-hidden="true" />
+                  </button>
+                )}
+                {interestButton("flex-1 bg-card px-3 shadow-md")}
+                {accessButton("flex-1 px-3 shadow-md")}
+              </div>
+            </div>
           </div>
         )) : (
-        <main className="pt-24 max-w-3xl mx-auto px-6 py-12">
+        <main className="mx-auto max-w-3xl px-4 py-12">
           <div className="text-center py-20">
             <div className="w-20 h-20 rounded-3xl bg-muted/50 flex items-center justify-center mx-auto mb-6">
               <Image className="w-10 h-10 text-muted-foreground" />
@@ -2486,37 +2290,32 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
       )}
 
       {/* Floating Chatbot FAB + Popup Chat Panel */}
-      {blogData && (
+      {blogData && isChatbotEnabled && (
         <>
           {/* Floating Chat Popup Panel */}
           {chatPopupOpen && (
-            <div className="fixed bottom-24 right-6 z-[100] w-[380px] max-w-[calc(100vw-2rem)] animate-in slide-in-from-bottom-4 fade-in duration-300">
-              <div className="relative bg-card/95 backdrop-blur-xl border border-border/40 rounded-2xl shadow-2xl overflow-hidden flex flex-col" style={{ height: '520px' }}>
-                {/* Decorative glow */}
-                <div className="absolute -top-16 -right-16 w-32 h-32 bg-accent/15 rounded-full blur-3xl pointer-events-none" />
-                <div className="absolute -bottom-16 -left-16 w-32 h-32 bg-primary/15 rounded-full blur-3xl pointer-events-none" />
+            <div role="dialog" aria-label={botName} onKeyDown={(e) => e.key === "Escape" && setChatPopupOpen(false)} className="fixed inset-x-0 bottom-0 z-[100] animate-in slide-in-from-bottom-4 fade-in duration-200 sm:inset-x-auto sm:bottom-6 sm:right-6 sm:w-[400px]">
+              <div className="relative flex h-[85dvh] flex-col overflow-hidden rounded-t-3xl bg-card shadow-2xl sm:h-[min(600px,calc(100dvh-48px))] sm:rounded-3xl">
 
                 {/* Header */}
                 <div className="relative flex items-center gap-3 px-5 py-4 border-b border-border/30 shrink-0">
                   <div className="relative">
-                    <div className="w-10 h-10 drop-shadow-[0_0_12px_hsl(var(--accent)/0.3)]">
-                      <img src={chatbotAvatar} alt="AI Assistant" className="w-full h-full object-contain" />
+                    <div className="w-10 h-10">
+                      <img src={chatbotAvatar} alt="" className="w-full h-full object-contain" />
                     </div>
-                    <div className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-green-500 rounded-full border-[1.5px] border-card" />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <h3 className="font-display text-sm font-bold text-foreground flex items-center gap-1.5 truncate">
-                      <MessageCircle className="w-4 h-4 text-accent shrink-0" />
+                    <h3 className="truncate text-base font-bold text-foreground">
                       {botName}
                     </h3>
-                    <p className="text-xs text-muted-foreground">Ask me anything about this project</p>
+                    <p className="text-[13px] text-muted-foreground">Answers from this startup's page</p>
                   </div>
                   <button
                     onClick={() => setChatPopupOpen(false)}
-                    className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-muted/60 transition-colors text-muted-foreground hover:text-foreground"
+                    className="flex h-11 w-11 items-center justify-center rounded-full bg-secondary"
                     aria-label="Close chat"
                   >
-                    <X className="w-4 h-4" />
+                    <X className="h-5 w-5" aria-hidden="true" />
                   </button>
                 </div>
 
@@ -2527,7 +2326,7 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
                       <button
                         key={faq.id}
                         onClick={() => handleSendMessage(faq.question)}
-                        className="px-3 py-1.5 rounded-full bg-muted/40 hover:bg-muted text-xs text-foreground border border-border/40 transition-all hover:scale-105"
+                        className="min-h-11 rounded-2xl bg-muted px-4 py-2 text-left text-sm text-foreground transition-colors hover:bg-secondary"
                       >
                         {faq.question}
                       </button>
@@ -2538,7 +2337,7 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
                 {/* Chat Messages */}
                 <div
                   ref={chatContainerRef}
-                  className="relative flex-1 overflow-y-auto px-4 py-3 space-y-3 scrollbar-thin scrollbar-thumb-muted scrollbar-track-transparent"
+                  className="chat-bg relative flex-1 overflow-y-auto px-4 py-4 space-y-3 scrollbar-thin scrollbar-thumb-muted scrollbar-track-transparent"
                 >
                   {chatMessages.map((msg) => (
                     <div
@@ -2546,9 +2345,9 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
                       className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
                     >
                       <div
-                        className={`max-w-[85%] rounded-xl px-3.5 py-2.5 ${msg.role === "user"
-                          ? "bg-primary text-primary-foreground rounded-br-sm"
-                          : "bg-muted/80 text-foreground border border-border/50 rounded-bl-sm shadow-sm"
+                        className={`max-w-[85%] rounded-3xl px-4 py-3 ${msg.role === "user"
+                          ? "rounded-br-lg bg-link text-white"
+                          : "rounded-bl-lg bg-card text-foreground"
                           }`}
                       >
                         {msg.role === "user" ? (
@@ -2561,7 +2360,7 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
                               </ReactMarkdown>
                             </div>
                             {msg.sources && msg.sources.length > 0 && (
-                              <div className="pt-1.5 border-t border-border/40 text-[11px] text-muted-foreground space-y-0.5">
+                              <div className="pt-1.5 border-t border-border/40 text-[13px] text-muted-foreground space-y-0.5">
                                 <div className="font-semibold text-foreground/80">Sources:</div>
                                 {msg.sources.map((src) => (
                                   <div key={`${msg.id}-${src.index}`} className="truncate">
@@ -2592,7 +2391,7 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
                                       toast({ title: "Could not send", description: e?.message || "Please try again.", variant: "destructive" });
                                     }
                                   }}
-                                  className="h-7 text-xs"
+                                  className="h-11 shrink-0"
                                 >
                                   {msg.sentToFounder ? "Sent to founder" : "Send this question to the founder"}
                                 </Button>
@@ -2607,7 +2406,7 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
                   {/* Typing indicator */}
                   {isTyping && (
                     <div className="flex justify-start">
-                      <div className="bg-muted/80 rounded-xl rounded-bl-sm px-3.5 py-2.5">
+                      <div className="rounded-3xl rounded-bl-lg bg-card px-4 py-3.5">
                         <div className="flex gap-1.5">
                           <div className="w-1.5 h-1.5 rounded-full bg-muted-foreground/60 animate-bounce" style={{ animationDelay: "0ms" }} />
                           <div className="w-1.5 h-1.5 rounded-full bg-muted-foreground/60 animate-bounce" style={{ animationDelay: "150ms" }} />
@@ -2633,14 +2432,17 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
                         handleSendMessage(chatInput);
                       }
                     }}
-                    placeholder="Type your question..."
-                    className="flex-1 h-9 text-sm rounded-lg bg-muted/40 border-border/40 focus:border-accent"
+                    aria-label="Your question"
+                    autoFocus={Boolean(user)}
+                    placeholder="Type your question"
+                    className="flex-1"
                   />
                   <Button
                     onClick={() => handleSendMessage(chatInput)}
                     disabled={!chatInput.trim() || isTyping}
-                    size="sm"
-                    className="rounded-lg h-9 px-3 bg-gradient-to-r from-primary to-accent hover:opacity-90 transition-opacity"
+                    size="icon"
+                    aria-label="Send"
+                    className="h-12 w-12 shrink-0 md:h-12 md:w-12"
                   >
                     <Send className="w-4 h-4" />
                   </Button>
@@ -2648,67 +2450,24 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
               </div>
             </div>
           )}
-
-          {/* FAB Icon */}
-          <button
-            onClick={() => {
-              if (!user) {
-                setShowSignInGate(true);
-                return;
-              }
-              setChatPopupOpen(prev => !prev);
-            }}
-            className={`group fixed bottom-6 right-6 z-[101] flex items-center gap-0 hover:gap-3 transition-all duration-300 ${chatPopupOpen ? '' : ''}`}
-            aria-label="Chat with AI"
-          >
-            {/* Tooltip bubble — hidden when popup is open */}
-            {!chatPopupOpen && (
-              <span className="max-w-0 overflow-hidden group-hover:max-w-[150px] transition-all duration-300 whitespace-nowrap bg-card border border-border/50 text-foreground text-sm font-medium px-0 group-hover:px-3 py-2 rounded-full shadow-lg opacity-0 group-hover:opacity-100">
-                Any help ??
-              </span>
-            )}
-            {/* Avatar circle */}
-            <div className={`w-14 h-14 transition-all duration-200 drop-shadow-[0_0_20px_rgba(9,218,237,0.7)] ${chatPopupOpen ? 'scale-90' : 'hover:scale-110'}`}>
-              <img src={chatbotAvatar} alt="AI Assistant" className="w-full h-full object-contain" />
-            </div>
-          </button>
         </>
       )}
 
-      {/* Sign-In Gate Modal */}
-      {showSignInGate && (
-        <div className="fixed inset-0 z-[120] flex items-center justify-center p-4">
-          {/* Backdrop */}
-          <div
-            className="absolute inset-0 bg-black/60 backdrop-blur-sm transition-opacity"
-            onClick={() => setShowSignInGate(false)}
-          />
-
-          {/* Modal Dialog Card */}
-          <div className="relative w-full max-w-md overflow-hidden bg-white/95 dark:bg-slate-900/95 border border-slate-200/50 dark:border-slate-800/50 shadow-2xl rounded-3xl p-6 sm:p-8 backdrop-blur-2xl text-center space-y-4 max-h-[90vh] overflow-y-auto">
-            {/* Glow Background */}
-            <div className="absolute -inset-1 rounded-3xl bg-gradient-to-r from-cyan-500/10 to-blue-500/10 blur-xl pointer-events-none" />
-
-            <div className="relative space-y-2 flex flex-col items-center">
-              <div className="w-16 h-16 flex items-center justify-center mx-auto mb-1">
-                <img
-                  src={neeshLogo}
-                  alt="Neesh AI Logo"
-                  className="h-14 w-auto object-contain drop-shadow-md"
-                />
-              </div>
-              <h3 className="text-xl font-bold text-slate-900 dark:text-slate-50">Sign In to Continue</h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                Sign in to give feedback, rate sections, or talk to the AI Assistant. Your profile details will auto-populate into your feedback.
-              </p>
-            </div>
-
+      <Dialog open={showSignInGate} onOpenChange={setShowSignInGate}>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="pr-12 text-left text-2xl font-bold tracking-tight">Sign in to take part</DialogTitle>
+            <DialogDescription className="text-left text-base text-muted-foreground">
+              Ask for access, talk to the chatbot or leave feedback.
+            </DialogDescription>
+          </DialogHeader>
+          <div>
             {/* OAuth Buttons */}
             <div className="space-y-2 relative z-10">
               <Button
                 type="button"
                 onClick={() => handleSignIn('google')}
-                className="w-full flex items-center justify-center gap-3 bg-white hover:bg-slate-50 text-slate-900 border border-slate-200 h-10 rounded-xl text-xs font-semibold shadow-sm transition-all"
+                className="w-full border-0 bg-secondary text-foreground hover:bg-secondary/70"
               >
                 <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
                   <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
@@ -2722,7 +2481,7 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
               <Button
                 type="button"
                 onClick={() => handleSignIn('github')}
-                className="w-full flex items-center justify-center gap-3 bg-zinc-900 hover:bg-zinc-800 text-white h-10 rounded-xl text-xs font-semibold shadow-sm transition-all"
+                className="w-full bg-foreground text-background hover:bg-foreground/90"
               >
                 <svg className="w-4 h-4 shrink-0 fill-current" viewBox="0 0 24 24">
                   <path d="M12 2A10 10 0 0 0 2 12c0 4.42 2.87 8.17 6.84 9.5.5.08.66-.23.66-.5v-1.69c-2.77.6-3.36-1.34-3.36-1.34-.46-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.87 1.52 2.34 1.07 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.55-1.11-4.55-4.92 0-1.11.38-2 1.03-2.71-.1-.25-.45-1.29.1-2.64 0 0 .84-.27 2.75 1.02.79-.22 1.65-.33 2.5-.33.85 0 1.71.11 2.5.33 1.91-1.29 2.75-1.02 2.75-1.02.55 1.35.2 2.39.1 2.64.65.71 1.03 1.6 1.03 2.71 0 3.82-2.34 4.66-4.57 4.91.36.31.69.92.69 1.85V21c0 .27.16.59.67.5C19.14 20.16 22 16.42 22 12A10 10 0 0 0 12 2z" />
@@ -2732,28 +2491,29 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
             </div>
 
             {/* Divider */}
-            <div className="relative flex items-center justify-center my-1">
-              <div className="border-t border-slate-200 dark:border-slate-800 w-full" />
-              <span className="bg-white dark:bg-slate-900 px-3 text-[10px] font-extrabold text-slate-400 uppercase tracking-wider absolute">
-                or sign in with email
+            <div className="relative my-4 flex items-center justify-center">
+              <div className="border-t border-border w-full" />
+              <span className="absolute bg-card px-3 text-[13px] text-muted-foreground">
+                or use your email
               </span>
             </div>
 
             {/* Inline Email & Password Form */}
             <form onSubmit={handleInlinePasswordSignIn} className="space-y-3 text-left relative z-10">
               {inlineError && (
-                <div className="flex items-center gap-2 p-2.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/50 text-red-600 dark:text-red-400 text-xs">
-                  <AlertCircle className="w-4 h-4 shrink-0 text-red-500" />
+                <div className="flex items-center gap-2 rounded-2xl border border-destructive/40 bg-destructive/5 p-4 text-sm font-semibold text-destructive" role="alert">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
                   <span>{inlineError}</span>
                 </div>
               )}
 
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                  <Mail className="w-3.5 h-3.5 text-slate-400" />
-                  Email Address
+                <label htmlFor="gate-email" className="text-sm font-semibold">
+                  Email
                 </label>
                 <Input
+                  id="gate-email"
+                  autoComplete="email"
                   type="email"
                   placeholder="name@example.com"
                   value={inlineEmail}
@@ -2761,18 +2521,18 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
                     setInlineEmail(e.target.value);
                     if (inlineError) setInlineError(null);
                   }}
-                  className="h-10 rounded-xl text-xs"
                   required
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                  <Lock className="w-3.5 h-3.5 text-slate-400" />
+                <label htmlFor="gate-password" className="text-sm font-semibold">
                   Password
                 </label>
                 <div className="relative">
                   <Input
+                    id="gate-password"
+                    autoComplete="current-password"
                     type={showInlinePassword ? "text" : "password"}
                     placeholder="Enter your password"
                     value={inlinePassword}
@@ -2780,13 +2540,14 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
                       setInlinePassword(e.target.value);
                       if (inlineError) setInlineError(null);
                     }}
-                    className="h-10 rounded-xl text-xs pr-10"
+                    className="pr-14"
                     required
                   />
                   <button
                     type="button"
+                    aria-label={showInlinePassword ? "Hide password" : "Show password"}
                     onClick={() => setShowInlinePassword(!showInlinePassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                    className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground"
                   >
                     {showInlinePassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
@@ -2796,50 +2557,39 @@ const BlogPreview = ({ publicId, defaultView }: BlogPreviewProps) => {
               <Button
                 type="submit"
                 disabled={inlineSubmitting}
-                className="w-full h-10 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 text-white font-semibold text-xs shadow-md hover:opacity-95 transition-opacity"
+                size="lg"
+                className="w-full"
               >
                 {inlineSubmitting ? (
                   <span className="flex items-center gap-2">
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    Validating credentials...
+                    Signing in
                   </span>
                 ) : (
-                  "Sign In & Access Spotlight"
+                  "Sign in"
                 )}
               </Button>
             </form>
 
-            <div className="pt-1 flex flex-col items-center gap-1.5">
-              <p className="text-xs text-slate-500">
-                Don't have an account yet?{" "}
-                <Link
-                  to={`/signup?returnTo=${encodeURIComponent(window.location.href.split('#')[0])}`}
-                  onClick={() => {
-                    try {
-                      sessionStorage.setItem('post_login_redirect', window.location.href.split('#')[0]);
-                    } catch { }
-                    setShowSignInGate(false);
-                  }}
-                  className="text-cyan-600 dark:text-cyan-400 font-bold hover:underline"
-                >
-                  Create Account
-                </Link>
-              </p>
-
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => setShowSignInGate(false)}
-                className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 text-xs py-1 h-auto"
+            <p className="mt-4 text-center text-sm text-muted-foreground">
+              New here?{" "}
+              <Link
+                to={`/signup?returnTo=${encodeURIComponent(window.location.href.split('#')[0])}`}
+                onClick={() => {
+                  try {
+                    sessionStorage.setItem('post_login_redirect', window.location.href.split('#')[0]);
+                  } catch { }
+                  setShowSignInGate(false);
+                }}
+                className="font-semibold text-link hover:underline"
               >
-                Skip for now — View Spotlight
-              </Button>
-            </div>
+                Create an account
+              </Link>
+            </p>
           </div>
-        </div>
-      )}
+        </DialogContent>
+      </Dialog>
 
-      {/* End of preview page */}
     </div>
   );
 };

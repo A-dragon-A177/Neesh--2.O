@@ -1,7 +1,8 @@
 import { useState, useCallback, useEffect, useRef } from "react";
-import { X, Loader2, Send, ChevronRight } from "lucide-react";
+import { ChevronRight, Layers, Loader2, Send, X } from "lucide-react";
+import { BusyLabel, Field } from "@/components/auth/AuthParts";
+import { Chip, Eyebrow } from "@/components/feed/FeedParts";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -15,6 +16,7 @@ import { BASIC_DOMAINS, ADVANCED_DOMAINS } from "@/lib/domains";
 import { type CreateProjectInput, type Project, type UpdateProjectInput } from "@/hooks/useProjects";
 import { type UpdateBlogInput } from "@/hooks/useBlogs";
 import { generateBlogCustomFields } from "@/lib/spotlightSections";
+import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { motion, AnimatePresence } from "framer-motion";
 import chatbotAvatar from "@/assets/chatbot-avatar.png";
@@ -45,9 +47,9 @@ const CHAT_QUESTIONS: ChatQuestion[] = [
   {
     id: "problem_story",
     agentMessage:
-      "Let's start with the problem you're solving. Describe a real situation where someone experienced this problem — what went wrong?",
+      "Let's start with the problem you're solving. Describe a real situation where someone had this problem. What went wrong?",
     placeholder:
-      "Describe the problem in brief — paint a real scenario with specific details about who faced it and how it impacted them...",
+      "Describe the problem in brief. Paint a real scenario with specific details about who faced it and how it impacted them...",
     sectionTitle: "The Problem",
   },
   {
@@ -55,7 +57,7 @@ const CHAT_QUESTIONS: ChatQuestion[] = [
     agentMessage:
       "Great insight! Now, what are you building and how does it solve this problem differently?",
     placeholder:
-      "Explain your solution and what makes it different — describe the key features and why existing alternatives fall short...",
+      "Explain your solution and what makes it different. Describe the key features and why existing alternatives fall short...",
     sectionTitle: "What We're Building",
   },
   {
@@ -63,7 +65,7 @@ const CHAT_QUESTIONS: ChatQuestion[] = [
     agentMessage:
       "Who is your primary target customer? Describe your ideal customer profile.",
     placeholder:
-      "Describe your ideal customer — their age, role, industry, pain points, and why they would use your solution...",
+      "Describe your ideal customer: their age, role, industry, pain points, and why they would use your solution...",
     sectionTitle: "Who It's For",
   },
   {
@@ -71,7 +73,7 @@ const CHAT_QUESTIONS: ChatQuestion[] = [
     agentMessage:
       "What's the one surprising fact or insight that would immediately grab your customer's attention?",
     placeholder:
-      "Write a compelling hook — a surprising stat, bold claim, or relatable insight that grabs attention instantly...",
+      "Write a compelling hook: a surprising stat, bold claim, or relatable insight that grabs attention instantly...",
     sectionTitle: "The Hook",
   },
   {
@@ -79,7 +81,7 @@ const CHAT_QUESTIONS: ChatQuestion[] = [
     agentMessage:
       "What personal experience, observation, or event motivated you to build this startup?",
     placeholder:
-      "Share your founder story — the personal experience, frustration, or 'aha moment' that led you to start building this...",
+      "Share your founder story: the personal experience, frustration, or 'aha moment' that led you to start building this...",
     sectionTitle: "The Founder's Story",
   },
   {
@@ -87,15 +89,15 @@ const CHAT_QUESTIONS: ChatQuestion[] = [
     agentMessage:
       "If your startup succeeds, what meaningful change will it create over the next few years?",
     placeholder:
-      "Describe your long-term vision — the meaningful change your startup will create in the industry and for your customers...",
+      "Describe your long-term vision: the meaningful change your startup will create in the industry and for your customers...",
     sectionTitle: "Our Vision",
   },
   {
     id: "call_to_action",
     agentMessage:
-      "One more thing — what kind of feedback or action do you want from readers? (Waitlist, feedback, etc.)",
+      "One more thing: what kind of feedback or action do you want from readers? (Waitlist, feedback, etc.)",
     placeholder:
-      "Write a clear call to action — tell readers exactly how they can support, join your waitlist, or give feedback...",
+      "Write a clear call to action. Tell readers exactly how they can support, join your waitlist, or give feedback...",
     sectionTitle: "Get Involved",
   },
 ];
@@ -135,7 +137,6 @@ const CreateProjectWizard = ({
   const [projectName, setProjectName] = useState("");
   const [oneLineDesc, setOneLineDesc] = useState("");
   const [industry, setIndustry] = useState("");
-  const [showAdvancedIndustries, setShowAdvancedIndustries] = useState(false);
   const [startupStage, setStartupStage] = useState("");
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -341,7 +342,7 @@ const CreateProjectWizard = ({
 
       // Direct creation at Prototype / Beta with Users / Launched -> skip Q&A and open Spotlight Editor directly
       if (!fromSpark && !isEarlyStage) {
-        toast.success("Spotlight created! Opening the Spotlight Editor...");
+        toast.success("Spotlight ready. Opening it now.");
         onProjectCreated(proj, { openEditor: true });
         return;
       }
@@ -361,7 +362,7 @@ const CreateProjectWizard = ({
       ]);
       setStep("chat");
     } catch {
-      toast.error(project ? "Failed to update Spotlight" : "Failed to create Spotlight");
+      toast.error(project ? "We could not save it. Please try again." : "We could not make your Spotlight. Please try again.");
     } finally {
       setIsCreating(false);
     }
@@ -413,7 +414,7 @@ const CreateProjectWizard = ({
       }
     } catch (err) {
       console.error("[CreateProjectWizard] Save error:", err);
-      toast.error("Failed to save answer.");
+      toast.error("We could not save your answer.");
     } finally {
       setIsSaving(false);
     }
@@ -432,276 +433,164 @@ const CreateProjectWizard = ({
     }
   };
 
+  const newLabel = (
+    <Eyebrow icon={Layers} boxed>
+      New Spotlight
+    </Eyebrow>
+  );
+
+  const closeButton = (
+    <button type="button" onClick={handleClose} aria-label="Close" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border bg-card hover:bg-muted">
+      <X className="h-5 w-5" aria-hidden="true" />
+    </button>
+  );
+
   const renderBasicInfoView = () => (
-    <div className="flex flex-col h-full bg-gradient-to-br from-white via-cyan-50/10 to-violet-50/10 px-4 sm:px-8 py-6 sm:py-10 scroll-smooth overflow-y-auto">
-      <div className="absolute top-0 left-0 w-full h-full overflow-hidden pointer-events-none z-0">
-        <div className="absolute -top-24 -left-24 w-64 h-64 bg-cyan-400/20 rounded-full blur-[80px]" />
-        <div className="absolute -bottom-24 -right-24 w-64 h-64 bg-violet-400/20 rounded-full blur-[80px]" />
-      </div>
-
-      <div className="relative z-10 flex flex-col h-full max-w-lg mx-auto w-full justify-center space-y-6 sm:space-y-8">
-        <button
-          type="button"
-          onClick={handleClose}
-          aria-label="Close"
-          className="absolute top-0 right-0 w-9 h-9 rounded-full flex items-center justify-center hover:bg-gray-100 transition-colors"
-        >
-          <X className="w-5 h-5 text-gray-500" />
-        </button>
-
-        <div className="space-y-2 sm:space-y-3 text-center">
-          <div className="inline-flex items-center justify-center w-16 h-16 sm:w-24 sm:h-24 rounded-[1.5rem] sm:rounded-[2rem] bg-gradient-to-tr from-cyan-50/50 to-blue-50/50 shadow-xl shadow-cyan-500/20 mb-1 sm:mb-3 border border-white p-1 shrink-0 overflow-hidden mx-auto">
-            <img src={chatbotAvatar} alt="Neesh AI Bot" className="w-full h-full object-contain scale-x-[-1]" />
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-gray-900 to-gray-600 tracking-tight">
-            Create Spotlight
+    <>
+      <header className="hero-card flex items-start justify-between gap-4 border-b border-border px-5 py-5 sm:px-8 sm:py-6">
+        <div>
+          {newLabel}
+          <h1 className="mt-3 text-2xl font-extrabold tracking-tight sm:text-3xl">
+            Add Your <span className="text-link">Startup</span>
           </h1>
-          <p className="text-gray-500 text-xs sm:text-sm font-medium">
-            Idea &amp; Pre-MVP startups answer guided Spotlight story questions. Prototype, Beta, and Launched startups jump straight into the Spotlight Editor.
+          <p className="mt-1 text-[15px] text-muted-foreground">Early ideas get a few questions. Others go straight to the editor.</p>
+        </div>
+        {closeButton}
+      </header>
+      <form
+        className="flex flex-1 flex-col gap-5 overflow-y-auto p-5 sm:p-8"
+        onSubmit={(e) => {
+          e.preventDefault();
+          handleBasicInfoSubmit();
+        }}
+      >
+        <Field label="Name" value={projectName} onChange={(e) => setProjectName(e.target.value)} placeholder="Your startup" />
+        <Field label="One line about it" value={oneLineDesc} onChange={(e) => setOneLineDesc(e.target.value)} placeholder="What do you do, and for whom?" />
+        <div>
+          <p id="wizard-field" className="mb-2 text-sm font-semibold">
+            Field
           </p>
+          <Select onValueChange={setIndustry} value={industry}>
+            <SelectTrigger aria-labelledby="wizard-field" className="h-12 rounded-xl text-base">
+              <SelectValue placeholder="Choose a field" />
+            </SelectTrigger>
+            <SelectContent position="popper" className="z-[9999] max-h-72">
+              <SelectGroup>
+                <SelectLabel>Main</SelectLabel>
+                {BASIC_INDUSTRIES.map((ind) => (
+                  <SelectItem key={ind} value={ind}>
+                    {ind}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+              <SelectGroup>
+                <SelectLabel>Advanced</SelectLabel>
+                {ADVANCED_INDUSTRIES.map((ind) => (
+                  <SelectItem key={ind} value={ind}>
+                    {ind}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+              <SelectItem value="Other">Other</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
-
-        <div className="space-y-4 sm:space-y-5 bg-white/60 backdrop-blur-xl border border-white/80 p-4 sm:p-6 rounded-2xl sm:rounded-3xl shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
-          <div className="space-y-1.5">
-            <label className="text-xs font-bold text-gray-700 ml-1 uppercase tracking-wider">Startup Name</label>
-            <Input
-              value={projectName}
-              onChange={(e) => setProjectName(e.target.value)}
-              placeholder="e.g., Neesh AI"
-              className="h-11 sm:h-12 text-sm text-gray-900 font-medium rounded-xl sm:rounded-2xl border-gray-200 bg-white focus:bg-white transition-all focus:ring-2 focus:ring-cyan-500/20 shadow-sm"
-            />
+        <fieldset>
+          <legend className="mb-2 text-sm font-semibold">How far are you?</legend>
+          <div className="flex flex-wrap gap-2">
+            {STARTUP_STAGES.map((s) => (
+              <Chip key={s.value} tone="lime" selected={startupStage === s.value} onClick={() => setStartupStage(s.value)}>
+                {s.label}
+              </Chip>
+            ))}
           </div>
-          <div className="space-y-1.5">
-            <label className="text-xs font-bold text-gray-700 ml-1 uppercase tracking-wider">Description</label>
-            <Input
-              value={oneLineDesc}
-              onChange={(e) => setOneLineDesc(e.target.value)}
-              placeholder="Describe what you do in one line..."
-              className="h-11 sm:h-12 text-sm text-gray-900 font-medium rounded-xl sm:rounded-2xl border-gray-200 bg-white focus:bg-white transition-all focus:ring-2 focus:ring-cyan-500/20 shadow-sm"
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-3 sm:gap-4">
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-gray-700 ml-1 uppercase tracking-wider">Industry</label>
-              <Select onValueChange={setIndustry} value={industry}>
-                <SelectTrigger className="h-11 sm:h-12 rounded-xl sm:rounded-2xl border-gray-200 bg-white text-gray-900 font-medium focus:bg-white shadow-sm focus:ring-2 focus:ring-cyan-500/20">
-                  <SelectValue placeholder="Select industry" />
-                </SelectTrigger>
-                <SelectContent position="popper" className="z-[9999] max-h-72 bg-white text-gray-900 border border-gray-200 shadow-xl rounded-xl">
-                  <SelectGroup>
-                    <SelectLabel className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-                      Basic Domains
-                    </SelectLabel>
-                    {BASIC_INDUSTRIES.map((ind) => (
-                      <SelectItem
-                        key={ind}
-                        value={ind}
-                        className="cursor-pointer text-gray-900 hover:bg-cyan-50 focus:bg-cyan-50 focus:text-cyan-900 font-medium"
-                      >
-                        {ind}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
+        </fieldset>
+        <Button type="submit" size="lg" disabled={isCreating} className="mt-auto w-full">
+          <BusyLabel busy={isCreating} busyText="Creating...">
+            {startupStage && !EARLY_QA_STAGES.has(startupStage) ? "Open the editor" : "Next"} <ChevronRight aria-hidden="true" />
+          </BusyLabel>
+        </Button>
+      </form>
+    </>
+  );
 
-                  <div className="px-2 py-1.5 border-t border-slate-100 mt-1">
-                    <button
-                      type="button"
-                      onPointerDown={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        setShowAdvancedIndustries((prev) => !prev);
-                      }}
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        setShowAdvancedIndustries((prev) => !prev);
-                      }}
-                      className="w-full text-left px-2 py-1.5 rounded-md text-xs font-bold text-[#0E7C86] hover:bg-[#85CED1]/15 flex items-center justify-between transition-colors"
-                    >
-                      <span>{showAdvancedIndustries ? "Hide Advanced Domains" : "+ Advanced Domains (5)"}</span>
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#85CED1]/20">
-                        {showAdvancedIndustries ? "Open" : "Show"}
-                      </span>
-                    </button>
-                  </div>
-
-                  {showAdvancedIndustries && (
-                    <SelectGroup>
-                      <SelectLabel className="text-[10px] font-extrabold uppercase tracking-wider text-[#0E7C86]">
-                        Advanced &amp; Frontier Domains
-                      </SelectLabel>
-                      {ADVANCED_INDUSTRIES.map((ind) => (
-                        <SelectItem
-                          key={ind}
-                          value={ind}
-                          className="cursor-pointer text-gray-900 hover:bg-cyan-50 focus:bg-cyan-50 focus:text-cyan-900 font-medium"
-                        >
-                          {ind}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  )}
-
-                  <SelectGroup>
-                    <SelectItem
-                      value="Other"
-                      className="cursor-pointer text-gray-900 hover:bg-cyan-50 focus:bg-cyan-50 focus:text-cyan-900 font-medium border-t border-slate-100 mt-1"
-                    >
-                      Other
-                    </SelectItem>
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-gray-700 ml-1 uppercase tracking-wider">Stage</label>
-              <Select onValueChange={setStartupStage} value={startupStage}>
-                <SelectTrigger className="h-11 sm:h-12 rounded-xl sm:rounded-2xl border-gray-200 bg-white text-gray-900 font-medium focus:bg-white shadow-sm focus:ring-2 focus:ring-cyan-500/20">
-                  <SelectValue placeholder="Select stage" />
-                </SelectTrigger>
-                <SelectContent position="popper" className="z-[9999] max-h-64 bg-white text-gray-900 border border-gray-200 shadow-xl rounded-xl">
-                  {STARTUP_STAGES.map((s) => (
-                    <SelectItem
-                      key={s.value}
-                      value={s.value}
-                      className="cursor-pointer text-gray-900 hover:bg-cyan-50 focus:bg-cyan-50 focus:text-cyan-900 font-medium"
-                    >
-                      {s.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          <Button
-            onClick={handleBasicInfoSubmit}
-            disabled={isCreating}
-            className="w-full h-12 sm:h-14 text-sm sm:text-base font-bold rounded-xl sm:rounded-2xl gap-2 mt-2 bg-gradient-to-r from-[hsl(190,85%,38%)] to-[hsl(186,93%,48%)] hover:opacity-95 text-white shadow-lg shadow-cyan-500/20 hover:-translate-y-0.5 transition-all"
-          >
-            {isCreating ? (
-              <>
-                <Loader2 className="w-5 h-5 animate-spin" /> Creating...
-              </>
-            ) : startupStage && !EARLY_QA_STAGES.has(startupStage) ? (
-              <>
-                Open Spotlight Editor <ChevronRight className="w-5 h-5" />
-              </>
-            ) : (
-              <>
-                Continue to Spotlight Questions <ChevronRight className="w-5 h-5" />
-              </>
-            )}
-          </Button>
-        </div>
-      </div>
-    </div>
+  const botFace = (
+    <img src={chatbotAvatar} alt="" className="h-10 w-10 shrink-0 rounded-full border border-link/25 bg-tint object-contain p-0.5" />
   );
 
   const renderChatView = () => (
     <>
-      <div className="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4 bg-white/60 backdrop-blur-md border-b border-gray-100 z-20 shrink-0 shadow-sm">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 sm:w-14 sm:h-14 rounded-xl sm:rounded-2xl bg-gradient-to-tr from-cyan-50/50 to-blue-50/50 flex items-center justify-center shadow-md border border-white p-0.5 shrink-0">
-            <img src={chatbotAvatar} alt="Neesh AI Bot" className="w-full h-full object-contain scale-x-[-1]" />
-          </div>
-          <div>
-            <h2 className="text-base sm:text-lg font-bold text-gray-900 tracking-tight leading-tight">
-              Spotlight Story Builder
-            </h2>
-            <div className="flex items-center gap-1.5 mt-0.5">
-              <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              <span className="text-[11px] sm:text-xs text-gray-600 font-medium uppercase tracking-wider">
-                Question {questionIndex + 1} of {CHAT_QUESTIONS.length}
-                {currentQuestion ? ` · ${currentQuestion.sectionTitle}` : ""}
-              </span>
-            </div>
-          </div>
+      <header className="flex items-center justify-between gap-4 border-b border-border px-4 py-3 sm:px-6">
+        <div className="min-w-0">
+          <h2 className="text-lg font-extrabold tracking-tight">Tell your story</h2>
+          <p className="text-sm text-muted-foreground">
+            Question {questionIndex + 1} of {CHAT_QUESTIONS.length}
+            {currentQuestion ? `, ${currentQuestion.sectionTitle}` : ""}
+          </p>
         </div>
-        <button
-          onClick={handleClose}
-          className="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center hover:bg-gray-100 transition-colors"
-        >
-          <X className="w-5 h-5 text-gray-500" />
-        </button>
+        {closeButton}
+      </header>
+      <div className="h-1.5 w-full shrink-0 bg-muted">
+        <div className="h-full rounded-r-full bg-brand transition-[width] duration-300" style={{ width: `${((questionIndex + 1) / CHAT_QUESTIONS.length) * 100}%` }} />
       </div>
 
-      <div className="w-full h-1 bg-gray-100 shrink-0">
-        <motion.div
-          className="h-full bg-gradient-to-r from-cyan-400 to-blue-500 shadow-[0_0_10px_rgba(6,182,212,0.5)]"
-          initial={{ width: 0 }}
-          animate={{ width: `${((questionIndex + 1) / CHAT_QUESTIONS.length) * 100}%` }}
-          transition={{ duration: 0.4 }}
-        />
-      </div>
-
-      <div className="flex-1 overflow-y-auto px-3 sm:px-6 py-4 sm:py-6 space-y-4 sm:space-y-5 scroll-smooth z-10">
+      <div className="flex-1 space-y-4 overflow-y-auto px-4 py-5 sm:px-6">
         <AnimatePresence mode="popLayout">
           {messages.map((msg) => (
             <motion.div
               key={msg.id}
-              initial={{ opacity: 0, y: 15, scale: 0.95 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              transition={{ duration: 0.25 }}
-              className={`flex ${msg.sender === "user" ? "justify-end" : "justify-start"}`}
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              className={cn("flex gap-3", msg.sender === "user" ? "justify-end" : "justify-start")}
             >
-              {msg.sender === "agent" && (
-                <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-full flex-shrink-0 flex items-center justify-center mr-2 sm:mr-3 bg-gradient-to-tr from-cyan-50/50 to-blue-50/50 border border-white shadow-sm overflow-hidden p-0.5">
-                  <img src={chatbotAvatar} alt="Bot" className="w-full h-full object-contain scale-x-[-1]" />
-                </div>
-              )}
-              <div
-                className={`max-w-[88%] sm:max-w-[85%] px-4 sm:px-5 py-3 sm:py-3.5 text-sm sm:text-[15px] leading-relaxed tracking-tight mt-0.5 ${
-                  msg.sender === "user"
-                    ? "text-white rounded-[18px] sm:rounded-[20px] rounded-br-sm bg-gradient-to-tr from-[hsl(190,85%,38%)] to-[hsl(186,93%,48%)] shadow-md shadow-cyan-500/10"
-                    : "text-gray-800 rounded-[18px] sm:rounded-[20px] rounded-bl-sm bg-white/80 backdrop-blur-xl border border-gray-100 shadow-sm"
-                }`}
+              {msg.sender === "agent" && botFace}
+              <p
+                className={cn(
+                  "max-w-[85%] whitespace-pre-line break-words rounded-2xl px-4 py-3 text-base leading-relaxed",
+                  msg.sender === "user" ? "rounded-br-sm bg-foreground text-background" : "rounded-bl-sm border border-border bg-tint/60",
+                )}
               >
                 {msg.text}
-              </div>
+              </p>
             </motion.div>
           ))}
         </AnimatePresence>
         {isAgentTyping && (
-          <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="flex justify-start">
-            <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-full flex-shrink-0 flex items-center justify-center mr-2 sm:mr-3 bg-gradient-to-tr from-cyan-50/50 to-blue-50/50 border border-white shadow-sm overflow-hidden p-0.5">
-              <img src={chatbotAvatar} alt="Bot" className="w-full h-full object-contain scale-x-[-1]" />
-            </div>
-            <div className="px-4 py-2.5 rounded-[18px] rounded-bl-sm bg-white/80 backdrop-blur-xl border border-gray-100 shadow-sm mt-0.5">
-              <div className="flex gap-1.5">
-                <div className="w-2 h-2 rounded-full bg-cyan-400 animate-bounce" style={{ animationDelay: "0ms" }} />
-                <div className="w-2 h-2 rounded-full bg-cyan-400 animate-bounce" style={{ animationDelay: "150ms" }} />
-                <div className="w-2 h-2 rounded-full bg-cyan-400 animate-bounce" style={{ animationDelay: "300ms" }} />
-              </div>
-            </div>
-          </motion.div>
+          <div role="status" className="flex items-center gap-3">
+            {botFace}
+            <span className="flex gap-1.5 rounded-2xl border border-border bg-tint/60 px-4 py-4">
+              <span className="sr-only">Writing</span>
+              {[0, 150, 300].map((d) => (
+                <span key={d} aria-hidden="true" className="h-2 w-2 animate-bounce rounded-full bg-icon" style={{ animationDelay: `${d}ms` }} />
+              ))}
+            </span>
+          </div>
         )}
         <div ref={chatEndRef} className="h-2" />
       </div>
 
       {currentQuestion && !isAgentTyping && (
-        <div className="px-3 sm:px-6 pb-3 sm:pb-6 pt-2 z-30 shrink-0 bg-white/80 backdrop-blur-md border-t border-gray-100">
-          <div className="flex flex-col gap-0 bg-white backdrop-blur-2xl p-1.5 sm:p-2 rounded-2xl sm:rounded-[1.5rem] border border-gray-200 shadow-md focus-within:border-cyan-400 transition-all duration-300">
-            <div className="flex items-end gap-2">
-              <textarea
-                ref={inputRef}
-                value={chatInput}
-                disabled={isSaving}
-                onChange={(e) => setChatInput(e.target.value)}
-                onKeyDown={handleKeyDown}
-                placeholder={currentQuestion.placeholder}
-                rows={2}
-                className="flex-1 px-3 sm:px-4 py-2 sm:py-2.5 text-xs sm:text-[14px] text-gray-800 bg-transparent resize-none focus:outline-none placeholder:text-gray-400/70 max-h-28 sm:max-h-40 disabled:opacity-50"
-              />
-              <button
-                onClick={handleTextSubmit}
-                disabled={isSaving || !chatInput.trim()}
-                className="w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center flex-shrink-0 bg-gradient-to-tr from-gray-900 to-gray-800 hover:from-cyan-500 hover:to-blue-500 text-white shadow-md transition-all duration-300 disabled:opacity-40 active:scale-95 mb-0.5 mr-0.5"
-              >
-                {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4 ml-0.5" />}
-              </button>
-            </div>
+        <div className="shrink-0 space-y-2 border-t border-border p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6">
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            {currentQuestion.placeholder}
+          </p>
+          <div className="flex items-end gap-2">
+            <textarea
+              ref={inputRef}
+              aria-label="Your answer"
+              value={chatInput}
+              disabled={isSaving}
+              onChange={(e) => setChatInput(e.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder={currentQuestion.placeholder}
+              rows={2}
+              className="max-h-40 min-h-[72px] flex-1 resize-none rounded-xl border border-input bg-card px-4 py-2.5 text-base leading-relaxed placeholder:text-muted-foreground disabled:opacity-50"
+            />
+            <Button size="icon" aria-label="Send" onClick={handleTextSubmit} disabled={isSaving || !chatInput.trim()}>
+              {isSaving ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Send aria-hidden="true" />}
+            </Button>
           </div>
         </div>
       )}
@@ -710,19 +599,17 @@ const CreateProjectWizard = ({
 
   return (
     <div className="fixed inset-0 z-[200] flex items-center justify-center p-0 md:p-6">
+      <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 bg-black/50" onClick={handleClose} />
       <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        className="absolute inset-0 bg-black/50 backdrop-blur-sm"
-        onClick={handleClose}
-      />
-      <motion.div
-        initial={{ opacity: 0, scale: 0.95 }}
-        animate={{ opacity: 1, scale: 1 }}
-        exit={{ opacity: 0, scale: 0.95 }}
-        transition={{ type: "spring", damping: 25, stiffness: 220 }}
-        className="relative w-full md:w-[760px] h-[100dvh] md:h-[88vh] md:max-h-[820px] bg-white backdrop-blur-3xl border-0 md:border md:border-white/80 shadow-2xl rounded-none md:rounded-[2.5rem] flex flex-col overflow-hidden z-10"
+        role="dialog"
+        aria-modal="true"
+        aria-label="New Spotlight"
+        onKeyDown={(e) => e.key === "Escape" && handleClose()}
+        initial={{ opacity: 0, y: 16 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, y: 16 }}
+        transition={{ duration: 0.22, ease: "easeOut" }}
+        className="relative z-10 flex h-[100dvh] w-full flex-col overflow-hidden bg-card text-foreground shadow-2xl md:h-[88vh] md:max-h-[760px] md:w-[680px] md:rounded-3xl md:border md:border-border"
       >
         {step === "basic_info" ? renderBasicInfoView() : renderChatView()}
       </motion.div>

@@ -5,7 +5,7 @@ const GRADE_STYLE: Record<string, string> = {
   NEW: "bg-slate-100 text-slate-700 border-slate-200",
   SCOUT: "bg-slate-100 text-slate-700 border-slate-200",
   SEED: "bg-emerald-50 text-emerald-700 border-emerald-200",
-  RISING: "bg-[#85CED1]/20 text-[#0E7C86] border-[#85CED1]",
+  RISING: "bg-tint text-link border-border",
   PRO: "bg-sky-50 text-sky-700 border-sky-200",
 };
 
@@ -19,7 +19,7 @@ const GRADE_DESC: Record<string, string> = {
 
 export default function PioneerGradeSection() {
   return (
-    <section className="relative bg-white py-20 px-4 overflow-hidden border-b border-[#85CED1]/30">
+    <section className="relative bg-white py-20 px-4 overflow-hidden border-b border-border">
       <div className="max-w-4xl mx-auto relative z-10">
         <motion.div
           initial={{ opacity: 0, y: 24 }}
@@ -28,7 +28,7 @@ export default function PioneerGradeSection() {
           transition={{ duration: 0.5 }}
           className="text-center mb-12"
         >
-          <span className="inline-flex items-center gap-2 px-3 py-1 border border-[#85CED1] bg-[#85CED1]/15 text-xs font-bold tracking-widest text-[#0E7C86] uppercase mb-4 rounded-sm">
+          <span className="inline-flex items-center gap-2 px-3 py-1 border border-border bg-tint text-xs font-bold tracking-widest text-link uppercase mb-4 rounded-sm">
             Explorer grade ladder
           </span>
           <h2 className="text-3xl md:text-4xl font-extrabold text-slate-950 tracking-tight">
@@ -47,7 +47,7 @@ export default function PioneerGradeSection() {
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
               transition={{ duration: 0.4, delay: i * 0.07 }}
-              className="rounded-sm border border-slate-200 hover:border-[#85CED1] bg-white p-5 flex flex-col gap-3 shadow-sm hover:shadow-[0_8px_24px_rgba(133,206,209,0.2)] transition-all"
+              className="rounded-sm border border-slate-200 hover:border-foreground/25 bg-white p-5 flex flex-col gap-3 shadow-sm hover:shadow-md transition-all"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className={`px-2.5 py-1 rounded-sm border text-xs font-bold ${GRADE_STYLE[row.grade] || GRADE_STYLE.NEW}`}>

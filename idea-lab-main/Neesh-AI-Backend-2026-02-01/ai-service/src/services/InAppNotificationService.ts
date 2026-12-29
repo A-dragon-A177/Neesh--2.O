@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { supabase } from '../config/supabase';
+import { PushService } from './PushService';
 
 export type EmailPrefCategory =
   | 'comments_replies'
@@ -38,6 +39,8 @@ const MANDATORY_TYPES = new Set<string>([
   'APPEAL_DECIDED',
   'COMPLAINT_PAUSED',
   'IDENTITY_MATCH_REVIEW',
+  'CONTENT_HIDDEN',
+  'CONTENT_RESTORED',
 ]);
 
 const TYPE_TO_CATEGORY: Record<string, EmailPrefCategory> = {
@@ -61,6 +64,16 @@ const TYPE_TO_CATEGORY: Record<string, EmailPrefCategory> = {
   SHOWCASE_CONSENT_REQUEST: 'huddles_updates',
   PIONEER_GRADE_UPGRADED: 'grade_changes',
   HUDDLE_OFFER_CLOSED_GRADE_DROP: 'grade_changes',
+  // Kinds used by in-app notifications
+  EXPLORER_RESPONSE: 'reviews_ratings',
+  RATING_RECEIVED: 'reviews_ratings',
+  SPOTLIGHT_UNLOCKED: 'reviews_ratings',
+  SPOTLIGHT_QUESTION: 'comments_replies',
+  SPOTLIGHT_QUESTION_ANSWERED: 'comments_replies',
+  NEW_LEAD: 'leads_access',
+  SPARK_INVITE: 'leads_access',
+  HUDDLE: 'huddles_updates',
+  GRADE_CHANGED: 'grade_changes',
 };
 
 export interface NotifyInput {
@@ -97,8 +110,15 @@ export class InAppNotificationService {
         dedup_key: input.dedupKey ? String(input.dedupKey).slice(0, 200) : null,
       });
 
-      if (error && error.code !== '23505') {
-        console.warn('[InAppNotificationService] insert warning:', error.message);
+      if (error) {
+        if (error.code !== '23505') console.warn('[InAppNotificationService] insert warning:', error.message);
+        return;
+      }
+
+      // New notification: also send it to the person's phone, if they did not turn this kind off.
+      if (process.env.FIREBASE_SERVICE_ACCOUNT) {
+        const { allowed } = await this.isEmailAllowedForType(input.userId, String(input.kind));
+        if (allowed) void PushService.send(input.userId, input);
       }
     } catch (err: any) {
       console.warn('[InAppNotificationService] non-blocking notify error:', err?.message || err);

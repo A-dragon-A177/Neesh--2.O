@@ -31,31 +31,30 @@ import { FounderTrustAdminTab } from "@/components/huddles/FounderTrustAdminTab"
 import { AdminSafetyQueuesTab } from "@/components/safety/AdminSafetyQueuesTab";
 import { HUDDLE_COPY } from "@/components/huddles/copy";
 import { toast } from "sonner";
-import {
-  Users,
-  ShieldCheck,
-  Ticket,
-  LogOut,
-  Plus,
-  Trash2,
-  Copy,
-  Loader2,
-  Crown,
-  Calendar,
-  Mail,
-  Briefcase,
-  FolderOpen,
-  Clock,
-  UserCheck,
-  UserX,
-  Eye,
-  EyeOff,
-  DollarSign,
-  ChevronDown,
-  Award,
-  CheckCircle2,
-  XCircle,
-} from "lucide-react";
+import { AlertTriangle, Award, BadgeCheck, Briefcase, ChevronDown, Copy, Flag, Loader2, LogOut, Plus, Scale, ShieldAlert, ShieldCheck, Ticket, Trash2, UserCheck, Users } from "lucide-react";
+import { Field, PasswordField } from "@/components/auth/AuthParts";
+import { Avatar, CardSkeletons, Chip, ChipRow, Notice, PageHero, SectionTitle, Tag } from "@/components/feed/FeedParts";
+import { panel } from "@/components/PublicPage";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+
+const card = "rounded-3xl border border-border bg-card p-5 shadow-sm";
+
+/** "SENIOR_SCOUT" becomes "Senior scout". */
+const gradeName = (code?: string | null) => (code ? code.charAt(0) + code.slice(1).toLowerCase().replace(/_/g, " ") : "None");
+
+function Facts({ items }: { items: [string, string | number][] }) {
+  return (
+    <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-[15px]">
+      {items.map(([label, value]) => (
+        <div key={label} className="min-w-0">
+          <dt className="text-sm text-muted-foreground">{label}</dt>
+          <dd className="break-words font-bold">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
 
 // ─── Helpers ───
 function daysSince(dateStr: string | null): number {
@@ -65,8 +64,8 @@ function daysSince(dateStr: string | null): number {
   return Math.floor((now.getTime() - d.getTime()) / (1000 * 60 * 60 * 24));
 }
 function formatDate(dateStr: string | null): string {
-  if (!dateStr) return "N/A";
-  return new Date(dateStr).toLocaleDateString("en-US", {
+  if (!dateStr) return "Unknown";
+  return new Date(dateStr).toLocaleDateString("en-IN", {
     year: "numeric",
     month: "short",
     day: "numeric",
@@ -104,7 +103,7 @@ const AdminDashboard = () => {
   const [roleUsername, setRoleUsername] = useState("");
   const [rolePassword, setRolePassword] = useState("");
   const [roleDisplayName, setRoleDisplayName] = useState("");
-  const [showRolePassword, setShowRolePassword] = useState(false);
+  
   const [creatingRole, setCreatingRole] = useState(false);
 
   // Coupon form
@@ -157,7 +156,7 @@ const AdminDashboard = () => {
       setCoupons(c);
     } catch (err) {
       console.error("Failed to load admin data:", err);
-      toast.error("Failed to load admin data");
+      toast.error("We could not load the admin lists.");
     } finally {
       setLoadingData(false);
     }
@@ -176,7 +175,7 @@ const AdminDashboard = () => {
       setGradeReviews(reviews);
       setWarningAlerts(alertsRes.alerts || []);
     } catch {
-      toast.error("Failed to load grade reviews");
+      toast.error("We could not load the grades.");
     }
   };
 
@@ -186,7 +185,7 @@ const AdminDashboard = () => {
       setSeniorGrants(res.grants || []);
       setSeniorGrantCap({ count: res.count || 0, maxLifetimeGrants: res.maxLifetimeGrants || 15 });
     } catch {
-      toast.error("Failed to load Senior Lane grants");
+      toast.error("We could not load Senior Lane.");
     }
   };
 
@@ -195,7 +194,7 @@ const AdminDashboard = () => {
       const res = await getAdminThreats();
       setThreats(res.threats || []);
     } catch {
-      toast.error("Failed to load threat reports");
+      toast.error("We could not load the rating reports.");
     }
   };
 
@@ -215,20 +214,20 @@ const AdminDashboard = () => {
 
   const handleCreateRole = async () => {
     if (!roleUsername || !rolePassword) {
-      toast.error("Username and password are required");
+      toast.error("Add an email and a password.");
       return;
     }
     setCreatingRole(true);
     try {
       await createAdminRole(roleUsername, rolePassword, roleDisplayName || roleUsername);
-      toast.success("Admin role created!");
+      toast.success("Admin added.");
       setRoleUsername("");
       setRolePassword("");
       setRoleDisplayName("");
       const r = await getAdminRoles();
       setRoles(r);
     } catch (err: any) {
-      toast.error(err.message || "Failed to create role");
+      toast.error(err.message || "We could not add the admin.");
     } finally {
       setCreatingRole(false);
     }
@@ -237,16 +236,16 @@ const AdminDashboard = () => {
   const handleDeleteRole = async (id: string) => {
     try {
       await deleteAdminRole(id);
-      toast.success("Role deleted");
+      toast.success("Admin removed.");
       setRoles((prev) => prev.filter((r) => r.id !== id));
     } catch (err: any) {
-      toast.error(err.message || "Failed to delete role");
+      toast.error(err.message || "We could not remove the admin.");
     }
   };
 
   const handleCreateCoupon = async () => {
     if (!couponCode || !couponName || !couponDiscount) {
-      toast.error("Code, name, and discount are required");
+      toast.error("Add a code, a name and a discount.");
       return;
     }
     setCreatingCoupon(true);
@@ -258,7 +257,7 @@ const AdminDashboard = () => {
         expiryDate: couponExpiry ? new Date(couponExpiry).toISOString() : null,
         maxUses: parseInt(couponMaxUses) || 9999,
       });
-      toast.success("Coupon created!");
+      toast.success("Coupon added.");
       setCouponCode("");
       setCouponName("");
       setCouponDiscount("");
@@ -267,7 +266,7 @@ const AdminDashboard = () => {
       const c = await getAdminCoupons();
       setCoupons(c);
     } catch (err: any) {
-      toast.error(err.message || "Failed to create coupon");
+      toast.error(err.message || "We could not add the coupon.");
     } finally {
       setCreatingCoupon(false);
     }
@@ -276,10 +275,10 @@ const AdminDashboard = () => {
   const handleDeleteCoupon = async (id: string) => {
     try {
       await deleteAdminCoupon(id);
-      toast.success("Coupon deleted");
+      toast.success("Coupon deleted.");
       setCoupons((prev) => prev.filter((c) => c.id !== id));
     } catch (err: any) {
-      toast.error(err.message || "Failed to delete coupon");
+      toast.error(err.message || "We could not delete the coupon.");
     }
   };
 
@@ -294,7 +293,7 @@ const AdminDashboard = () => {
       );
       setGradeReviews((prev) => prev.filter((r) => r.id !== queueId));
     } catch (err: any) {
-      toast.error(err.message || "Failed to approve grade decision");
+      toast.error(err.message || "We could not save your decision.");
     } finally {
       setApprovingId(null);
     }
@@ -303,16 +302,16 @@ const AdminDashboard = () => {
   const handleRejectGrade = async (queueId: string) => {
     const reason = (rejectReasons[queueId] || "").trim();
     if (!reason) {
-      toast.error("Please enter a rejection reason");
+      toast.error("Write why you say no.");
       return;
     }
     setRejectingId(queueId);
     try {
       await rejectGradeReview(queueId, reason);
-      toast.success("Grade review rejected (14-day cooldown applied)");
+      toast.success("Rejected. They can be checked again after 14 days.");
       setGradeReviews((prev) => prev.filter((r) => r.id !== queueId));
     } catch (err: any) {
-      toast.error(err.message || "Failed to reject grade review");
+      toast.error(err.message || "We could not save your decision.");
     } finally {
       setRejectingId(null);
     }
@@ -320,11 +319,11 @@ const AdminDashboard = () => {
 
   const handleGrantSeniorLane = async () => {
     if (!slExplorerId.trim() || !slRole.trim() || !slCompany.trim()) {
-      toast.error("Explorer ID, role, and company are required");
+      toast.error("Fill in the ID, the job and the company.");
       return;
     }
     if (!slLinkedinChecked || !slWorkEmailChecked) {
-      toast.error("Both LinkedIn and work email checks must be confirmed");
+      toast.error("Tick both checks first.");
       return;
     }
     setGrantingSl(true);
@@ -336,7 +335,7 @@ const AdminDashboard = () => {
         linkedinCheckedAt: nowIso,
         workEmailCheckedAt: nowIso,
       });
-      toast.success("Senior Lane granted");
+      toast.success("Senior Lane given.");
       setSlExplorerId("");
       setSlRole("");
       setSlCompany("");
@@ -344,7 +343,7 @@ const AdminDashboard = () => {
       setSlWorkEmailChecked(false);
       await loadSeniorLane();
     } catch (err: any) {
-      toast.error(err.message || "Failed granting Senior Lane");
+      toast.error(err.message || "We could not save it.");
     } finally {
       setGrantingSl(false);
     }
@@ -354,10 +353,10 @@ const AdminDashboard = () => {
     setDecidingThreatId(reportId);
     try {
       await decideAdminThreat(reportId, decision, threatNotes[reportId] || "");
-      toast.success(decision === "UPHELD" ? "Threat upheld (rating stays excluded)" : "Threat dismissed (rating restored)");
+      toast.success(decision === "UPHELD" ? "Saved. The rating does not count." : "Saved. The rating counts again.");
       setThreats((prev) => prev.filter((t) => t.id !== reportId));
     } catch (err: any) {
-      toast.error(err.message || "Failed deciding threat report");
+      toast.error(err.message || "We could not save your decision.");
     } finally {
       setDecidingThreatId(null);
     }
@@ -365,7 +364,7 @@ const AdminDashboard = () => {
 
   const copyCoupon = (code: string) => {
     navigator.clipboard.writeText(code);
-    toast.success(`Coupon code "${code}" copied to clipboard!`);
+    toast.success("Code copied.");
   };
 
   // Stats
@@ -375,1092 +374,388 @@ const AdminDashboard = () => {
 
   if (authLoading || !isAdmin) {
     return (
-      <div className="admin-bg min-h-screen flex items-center justify-center">
-        <Loader2 className="w-10 h-10 animate-spin text-cyan-400" />
+      <div role="status" className="flex min-h-screen items-center justify-center bg-background">
+        <Loader2 className="h-10 w-10 animate-spin text-link" aria-hidden="true" />
+        <span className="sr-only">Loading</span>
       </div>
     );
   }
 
+  const tabs = [
+    { id: "users", label: "People", icon: Users },
+    { id: "roles", label: "Admins", icon: ShieldCheck },
+    { id: "coupons", label: "Coupons", icon: Ticket },
+    { id: "founder-trust", label: "Founder trust", icon: UserCheck },
+    { id: "safety-queues", label: "Safety", icon: ShieldAlert },
+    { id: "grade-reviews", label: "Grades", icon: Award, count: gradeReviews.length },
+    { id: "senior-lane", label: "Senior Lane", icon: Briefcase },
+    { id: "threat-reports", label: "Rating reports", icon: Flag, count: threats.length },
+    ...(isHuddlesEnabled()
+      ? [
+          { id: "huddle-disputes", label: `${HUDDLE_COPY.huddle} disputes`, icon: Scale },
+          { id: "huddle-roles", label: "Job checks", icon: BadgeCheck },
+          { id: "huddle-flags", label: "Fraud flags", icon: AlertTriangle },
+        ]
+      : []),
+  ] as { id: typeof activeTab; label: string; icon: typeof Users; count?: number }[];
+
   return (
-    <>
-      {/* Inline styles for the futuristic dark theme */}
-      <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700;900&family=Inter:wght@300;400;500;600;700&display=swap');
+    <div className="min-h-screen bg-background text-foreground">
+      <main className="mx-auto w-full max-w-7xl px-4 pb-20 pt-6 sm:px-6 lg:px-8">
+        <PageHero icon={ShieldCheck} label="Admin" title="Neesh" accent="Control" text={`Signed in as ${adminName || "Admin"}`}>
+          <Button variant="outline" onClick={handleLogout}>
+            <LogOut className="text-icon" aria-hidden="true" /> Sign out
+          </Button>
+        </PageHero>
 
-        .admin-bg {
-          background: #05070a;
-          min-height: 100vh;
-          position: relative;
-          overflow-x: hidden;
-          font-family: 'Inter', sans-serif;
-        }
-
-        .admin-bg::before {
-          content: '';
-          position: fixed;
-          inset: 0;
-          background:
-            radial-gradient(ellipse at 20% 50%, rgba(0, 255, 255, 0.04) 0%, transparent 60%),
-            radial-gradient(ellipse at 80% 20%, rgba(120, 0, 255, 0.05) 0%, transparent 60%),
-            radial-gradient(ellipse at 50% 90%, rgba(0, 200, 255, 0.03) 0%, transparent 60%);
-          pointer-events: none;
-          z-index: 0;
-        }
-
-        /* Animated grid background */
-        .admin-bg::after {
-          content: '';
-          position: fixed;
-          inset: 0;
-          background-image:
-            linear-gradient(rgba(0, 255, 255, 0.03) 1px, transparent 1px),
-            linear-gradient(90deg, rgba(0, 255, 255, 0.03) 1px, transparent 1px);
-          background-size: 60px 60px;
-          animation: gridMove 20s linear infinite;
-          pointer-events: none;
-          z-index: 0;
-        }
-
-        @keyframes gridMove {
-          0% { transform: perspective(500px) rotateX(60deg) translateY(0); }
-          100% { transform: perspective(500px) rotateX(60deg) translateY(60px); }
-        }
-
-        .admin-content {
-          position: relative;
-          z-index: 1;
-        }
-
-        .font-orbitron { font-family: 'Orbitron', monospace; }
-
-        /* Glassmorphism card */
-        .glass-card {
-          background: rgba(10, 15, 30, 0.7);
-          backdrop-filter: blur(20px);
-          border: 1px solid rgba(0, 255, 255, 0.1);
-          border-radius: 16px;
-          transition: all 0.35s cubic-bezier(.4,0,.2,1);
-          position: relative;
-          overflow: hidden;
-        }
-
-        .glass-card::before {
-          content: '';
-          position: absolute;
-          top: 0; left: 0; right: 0;
-          height: 1px;
-          background: linear-gradient(90deg, transparent, rgba(0, 255, 255, 0.4), transparent);
-        }
-
-        .glass-card:hover {
-          border-color: rgba(0, 255, 255, 0.25);
-          box-shadow: 0 0 30px rgba(0, 255, 255, 0.08);
-          transform: translateY(-2px);
-        }
-
-        /* User card states */
-        .user-card-active {
-          border-color: rgba(0, 255, 150, 0.25);
-          box-shadow: 0 0 20px rgba(0, 255, 150, 0.06), inset 0 0 40px rgba(0, 255, 150, 0.02);
-        }
-        .user-card-active::before {
-          background: linear-gradient(90deg, transparent, rgba(0, 255, 150, 0.5), transparent);
-        }
-        .user-card-active:hover {
-          border-color: rgba(0, 255, 150, 0.45);
-          box-shadow: 0 0 40px rgba(0, 255, 150, 0.12);
-        }
-
-        .user-card-inactive {
-          border-color: rgba(255, 50, 50, 0.25);
-          box-shadow: 0 0 20px rgba(255, 50, 50, 0.06), inset 0 0 40px rgba(255, 50, 50, 0.02);
-        }
-        .user-card-inactive::before {
-          background: linear-gradient(90deg, transparent, rgba(255, 50, 50, 0.5), transparent);
-        }
-        .user-card-inactive:hover {
-          border-color: rgba(255, 50, 50, 0.45);
-          box-shadow: 0 0 40px rgba(255, 50, 50, 0.12);
-        }
-
-        /* Stats card */
-        .stat-card {
-          background: rgba(10, 15, 30, 0.6);
-          backdrop-filter: blur(20px);
-          border: 1px solid rgba(0, 255, 255, 0.12);
-          border-radius: 16px;
-          padding: 24px;
-          text-align: center;
-          position: relative;
-          overflow: hidden;
-          transition: all 0.35s ease;
-        }
-        .stat-card::before {
-          content: '';
-          position: absolute;
-          top: 0; left: 0; right: 0;
-          height: 2px;
-          background: linear-gradient(90deg, transparent, var(--stat-color), transparent);
-        }
-        .stat-card:hover {
-          transform: translateY(-4px) scale(1.02);
-          box-shadow: 0 8px 32px rgba(0, 255, 255, 0.1);
-        }
-
-        /* Tab button */
-        .tab-btn {
-          padding: 12px 24px;
-          border-radius: 12px;
-          font-weight: 600;
-          font-size: 14px;
-          transition: all 0.3s ease;
-          border: 1px solid transparent;
-          display: flex;
-          align-items: center;
-          gap: 8px;
-          cursor: pointer;
-          background: rgba(255,255,255,0.03);
-          color: rgba(255,255,255,0.5);
-        }
-        .tab-btn:hover {
-          background: rgba(0, 255, 255, 0.06);
-          color: rgba(255,255,255,0.8);
-        }
-        .tab-btn.active {
-          background: rgba(0, 255, 255, 0.1);
-          border-color: rgba(0, 255, 255, 0.3);
-          color: #00ffff;
-          box-shadow: 0 0 20px rgba(0, 255, 255, 0.1);
-        }
-
-        /* Form input */
-        .admin-input {
-          background: rgba(255, 255, 255, 0.04);
-          border: 1px solid rgba(255, 255, 255, 0.1);
-          border-radius: 10px;
-          padding: 10px 14px;
-          color: #e0e0e0;
-          font-size: 14px;
-          width: 100%;
-          transition: all 0.3s ease;
-          outline: none;
-          font-family: 'Inter', sans-serif;
-        }
-        .admin-input:focus {
-          border-color: rgba(0, 255, 255, 0.4);
-          box-shadow: 0 0 16px rgba(0, 255, 255, 0.1);
-          background: rgba(255, 255, 255, 0.06);
-        }
-        .admin-input::placeholder {
-          color: rgba(255,255,255,0.25);
-        }
-
-        /* Action button */
-        .btn-neon {
-          background: linear-gradient(135deg, rgba(0, 255, 255, 0.15), rgba(120, 0, 255, 0.15));
-          border: 1px solid rgba(0, 255, 255, 0.3);
-          color: #00ffff;
-          padding: 10px 20px;
-          border-radius: 10px;
-          font-weight: 600;
-          font-size: 14px;
-          cursor: pointer;
-          transition: all 0.3s ease;
-          display: flex;
-          align-items: center;
-          gap: 8px;
-          font-family: 'Inter', sans-serif;
-        }
-        .btn-neon:hover {
-          background: linear-gradient(135deg, rgba(0, 255, 255, 0.25), rgba(120, 0, 255, 0.25));
-          box-shadow: 0 0 24px rgba(0, 255, 255, 0.15);
-          transform: translateY(-1px);
-        }
-        .btn-neon:disabled {
-          opacity: 0.5;
-          cursor: not-allowed;
-          transform: none;
-        }
-
-        .btn-danger {
-          background: rgba(255, 50, 50, 0.1);
-          border: 1px solid rgba(255, 50, 50, 0.3);
-          color: #ff5555;
-          padding: 8px 12px;
-          border-radius: 8px;
-          cursor: pointer;
-          transition: all 0.3s ease;
-          display: flex;
-          align-items: center;
-          gap: 4px;
-          font-size: 13px;
-        }
-        .btn-danger:hover {
-          background: rgba(255, 50, 50, 0.2);
-          box-shadow: 0 0 16px rgba(255, 50, 50, 0.1);
-        }
-
-        .btn-copy {
-          background: rgba(0, 200, 255, 0.08);
-          border: 1px solid rgba(0, 200, 255, 0.2);
-          color: #00c8ff;
-          padding: 8px 12px;
-          border-radius: 8px;
-          cursor: pointer;
-          transition: all 0.3s ease;
-          display: flex;
-          align-items: center;
-          gap: 4px;
-          font-size: 13px;
-        }
-        .btn-copy:hover {
-          background: rgba(0, 200, 255, 0.15);
-          box-shadow: 0 0 12px rgba(0, 200, 255, 0.1);
-        }
-
-        /* Subscription badge */
-        .sub-badge {
-          position: absolute;
-          top: 12px;
-          right: 12px;
-          background: linear-gradient(135deg, #f59e0b, #ef4444);
-          color: #fff;
-          font-size: 11px;
-          font-weight: 700;
-          padding: 4px 10px;
-          border-radius: 20px;
-          text-transform: uppercase;
-          letter-spacing: 0.5px;
-          box-shadow: 0 0 12px rgba(245, 158, 11, 0.3);
-        }
-
-        .sub-badge.free {
-          background: linear-gradient(135deg, rgba(100, 116, 139, 0.6), rgba(71, 85, 105, 0.6));
-          box-shadow: none;
-        }
-
-        /* Scrollbar */
-        .admin-bg ::-webkit-scrollbar {
-          width: 6px;
-        }
-        .admin-bg ::-webkit-scrollbar-track {
-          background: rgba(0,0,0,0.2);
-        }
-        .admin-bg ::-webkit-scrollbar-thumb {
-          background: rgba(0, 255, 255, 0.2);
-          border-radius: 3px;
-        }
-
-        /* Floating orbs */
-        .orb {
-          position: fixed;
-          border-radius: 50%;
-          filter: blur(80px);
-          opacity: 0.4;
-          pointer-events: none;
-          z-index: 0;
-          animation: orbFloat 12s ease-in-out infinite alternate;
-        }
-        @keyframes orbFloat {
-          0% { transform: translate(0, 0) scale(1); }
-          50% { transform: translate(30px, -20px) scale(1.1); }
-          100% { transform: translate(-20px, 15px) scale(0.95); }
-        }
-
-        @keyframes fadeInUp {
-          from { opacity: 0; transform: translateY(20px); }
-          to { opacity: 1; transform: translateY(0); }
-        }
-        .animate-fade-in-up {
-          animation: fadeInUp 0.5s ease-out forwards;
-        }
-
-        @keyframes pulse-glow {
-          0%, 100% { box-shadow: 0 0 20px rgba(0, 255, 255, 0.1); }
-          50% { box-shadow: 0 0 40px rgba(0, 255, 255, 0.2); }
-        }
-      `}</style>
-
-      <div className="admin-bg">
-        {/* Floating orbs */}
-        <div className="orb" style={{ width: 300, height: 300, background: 'rgba(0, 255, 255, 0.08)', top: '10%', left: '5%' }} />
-        <div className="orb" style={{ width: 200, height: 200, background: 'rgba(120, 0, 255, 0.08)', top: '60%', right: '10%', animationDelay: '3s' }} />
-        <div className="orb" style={{ width: 250, height: 250, background: 'rgba(0, 200, 255, 0.06)', bottom: '10%', left: '40%', animationDelay: '6s' }} />
-
-        <div className="admin-content px-4 sm:px-6 lg:px-8 py-6 max-w-[1600px] mx-auto">
-          {/* ─── Header ─── */}
-          <header className="flex flex-col sm:flex-row items-start sm:items-center justify-between mb-8 gap-4 animate-fade-in-up">
-            <div>
-              <h1 className="font-orbitron text-2xl sm:text-3xl font-bold text-white tracking-wider">
-                <span style={{ color: '#00ffff' }}>NEESH</span> AI
-                <span className="block text-sm font-normal text-gray-400 mt-1 tracking-normal" style={{ fontFamily: 'Inter' }}>
-                  Admin Control Center
-                </span>
-              </h1>
+        <dl className="mb-6 grid grid-cols-3 gap-3">
+          {[
+            { label: "People", value: totalUsers },
+            { label: "Active this week", value: activeUsers },
+            { label: "Not active", value: inactiveUsers },
+          ].map((s) => (
+            <div key={s.label} className="flex flex-col-reverse justify-end rounded-2xl border border-border bg-card p-4 shadow-sm">
+              <dt className="text-sm text-muted-foreground">{s.label}</dt>
+              <dd className="text-2xl font-extrabold tracking-tight text-link sm:text-3xl">{s.value}</dd>
             </div>
-            <div className="flex items-center gap-4">
-              <div className="flex items-center gap-2 px-4 py-2 rounded-xl" style={{ background: 'rgba(0,255,255,0.06)', border: '1px solid rgba(0,255,255,0.15)' }}>
-                <Crown className="w-4 h-4" style={{ color: '#00ffff' }} />
-                <span className="text-sm font-medium text-gray-300">{adminName || "Admin"}</span>
-              </div>
-              <button onClick={handleLogout} className="btn-danger" title="Logout">
-                <LogOut className="w-4 h-4" /> Logout
-              </button>
-            </div>
-          </header>
+          ))}
+        </dl>
 
-          {/* ─── Stats ─── */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8 animate-fade-in-up" style={{ animationDelay: '0.1s' }}>
-            <div className="stat-card" style={{ "--stat-color": "#00ffff" } as React.CSSProperties}>
-              <div className="flex items-center justify-center gap-2 mb-2">
-                <Users className="w-5 h-5" style={{ color: '#00ffff' }} />
-                <span className="text-xs uppercase tracking-widest text-gray-400">Total Users</span>
-              </div>
-              <p className="font-orbitron text-4xl font-bold text-white">{totalUsers}</p>
-            </div>
-            <div className="stat-card" style={{ "--stat-color": "#00ff96" } as React.CSSProperties}>
-              <div className="flex items-center justify-center gap-2 mb-2">
-                <UserCheck className="w-5 h-5" style={{ color: '#00ff96' }} />
-                <span className="text-xs uppercase tracking-widest text-gray-400">Active Users</span>
-              </div>
-              <p className="font-orbitron text-4xl font-bold" style={{ color: '#00ff96' }}>{activeUsers}</p>
-            </div>
-            <div className="stat-card" style={{ "--stat-color": "#ff5555" } as React.CSSProperties}>
-              <div className="flex items-center justify-center gap-2 mb-2">
-                <UserX className="w-5 h-5" style={{ color: '#ff5555' }} />
-                <span className="text-xs uppercase tracking-widest text-gray-400">Inactive (&gt;7 days)</span>
-              </div>
-              <p className="font-orbitron text-4xl font-bold" style={{ color: '#ff5555' }}>{inactiveUsers}</p>
-            </div>
-          </div>
+        <ChipRow label="Admin sections" className="mb-6">
+          {tabs.map(({ id, label, icon: Icon, count }) => (
+            <Chip key={id} selected={activeTab === id} onClick={() => setActiveTab(id)}>
+              <Icon className="h-4 w-4" aria-hidden="true" /> {label}
+              {count ? <span className="rounded-md bg-brand px-1.5 text-sm font-bold text-brand-foreground">{count}</span> : null}
+            </Chip>
+          ))}
+        </ChipRow>
 
-          {/* ─── Tabs ─── */}
-          <div className="flex flex-wrap gap-2 mb-6 animate-fade-in-up" style={{ animationDelay: '0.2s' }}>
-            <button className={`tab-btn ${activeTab === "users" ? "active" : ""}`} onClick={() => setActiveTab("users")}>
-              <Users className="w-4 h-4" /> Users
-            </button>
-            <button className={`tab-btn ${activeTab === "roles" ? "active" : ""}`} onClick={() => setActiveTab("roles")}>
-              <ShieldCheck className="w-4 h-4" /> Admin Roles
-            </button>
-            <button className={`tab-btn ${activeTab === "coupons" ? "active" : ""}`} onClick={() => setActiveTab("coupons")}>
-              <Ticket className="w-4 h-4" /> Coupon Codes
-            </button>
-            <button className={`tab-btn ${activeTab === "founder-trust" ? "active" : ""}`} onClick={() => setActiveTab("founder-trust")}>
-              <UserCheck className="w-4 h-4" /> Founder Trust
-            </button>
-            <button className={`tab-btn ${activeTab === "safety-queues" ? "active" : ""}`} onClick={() => setActiveTab("safety-queues")}>
-              <ShieldCheck className="w-4 h-4" /> Safety Queues
-            </button>
-            <button className={`tab-btn ${activeTab === "grade-reviews" ? "active" : ""}`} onClick={() => setActiveTab("grade-reviews")}>
-              <Award className="w-4 h-4" /> Grade Reviews
-              {gradeReviews.length > 0 && (
-                <span style={{ background: 'rgba(251,191,36,0.15)', color: '#fbbf24', border: '1px solid rgba(251,191,36,0.3)', borderRadius: '12px', padding: '1px 7px', fontSize: '11px', fontWeight: 700 }}>
-                  {gradeReviews.length}
-                </span>
-              )}
-            </button>
-            <button className={`tab-btn ${activeTab === "senior-lane" ? "active" : ""}`} onClick={() => setActiveTab("senior-lane")}>
-              <Briefcase className="w-4 h-4" /> Senior Lane
-            </button>
-            <button className={`tab-btn ${activeTab === "threat-reports" ? "active" : ""}`} onClick={() => setActiveTab("threat-reports")}>
-              <ShieldCheck className="w-4 h-4" /> Threat Reports
-              {threats.length > 0 && (
-                <span style={{ background: 'rgba(239,68,68,0.15)', color: '#f87171', border: '1px solid rgba(239,68,68,0.3)', borderRadius: '12px', padding: '1px 7px', fontSize: '11px', fontWeight: 700 }}>
-                  {threats.length}
-                </span>
-              )}
-            </button>
-            {isHuddlesEnabled() && (
-              <>
-                <button
-                  className={`tab-btn ${activeTab === "huddle-disputes" ? "active" : ""}`}
-                  onClick={() => setActiveTab("huddle-disputes")}
-                >
-                  {HUDDLE_COPY.huddles} Disputes
-                </button>
-                <button
-                  className={`tab-btn ${activeTab === "huddle-roles" ? "active" : ""}`}
-                  onClick={() => setActiveTab("huddle-roles")}
-                >
-                  Role Checks
-                </button>
-                <button
-                  className={`tab-btn ${activeTab === "huddle-flags" ? "active" : ""}`}
-                  onClick={() => setActiveTab("huddle-flags")}
-                >
-                  Fraud Flags
-                </button>
-              </>
-            )}
-          </div>
-
-          {/* ─── Content ─── */}
-          {loadingData ? (
-            <div className="flex items-center justify-center py-20">
-              <Loader2 className="w-10 h-10 animate-spin" style={{ color: '#00ffff' }} />
-            </div>
-          ) : (
-            <>
-              {/* ═══ Users Tab ═══ */}
-              {activeTab === "users" && (
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 animate-fade-in-up" style={{ animationDelay: '0.3s' }}>
+        {loadingData ? (
+          <CardSkeletons count={3} label="Loading" className="grid gap-4 space-y-0 md:grid-cols-2 xl:grid-cols-3" />
+        ) : (
+          <>
+            {activeTab === "users" &&
+              (users.length === 0 ? (
+                <Notice title="Nobody here yet" text="New people show up here after they sign up." />
+              ) : (
+                <ul className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
                   {users.map((user) => {
                     const inactive = daysSince(user.updatedAt) > 7;
                     const isExpanded = expandedUserId === user.id;
+                    const left = user.subscriptionExpiresAt && user.subscriptionPlan !== "Free" ? Math.max(0, Math.ceil((new Date(user.subscriptionExpiresAt).getTime() - Date.now()) / 86400000)) : null;
                     return (
-                      <div
-                        key={user.id}
-                        className={`glass-card p-5 relative cursor-pointer ${inactive ? "user-card-inactive" : "user-card-active"}`}
-                        onClick={() => setExpandedUserId(isExpanded ? null : user.id)}
-                      >
-                        {/* Subscription badge */}
-                        <div className={`sub-badge ${user.subscriptionPlan === "Free" ? "free" : ""}`}>
-                          {user.subscriptionPlan}
-                        </div>
-
-                        {/* Avatar + Name */}
-                        <div className="flex items-center gap-3 mb-4 pr-20">
-                          <div
-                            className="w-11 h-11 rounded-full flex items-center justify-center text-white text-lg font-bold shrink-0"
-                            style={{
-                              background: inactive
-                                ? "linear-gradient(135deg, rgba(255,50,50,0.25), rgba(200,0,0,0.15))"
-                                : "linear-gradient(135deg, rgba(0,255,150,0.25), rgba(0,200,255,0.15))",
-                              border: `1px solid ${inactive ? 'rgba(255,50,50,0.3)' : 'rgba(0,255,150,0.3)'}`,
-                            }}
-                          >
-                            {(user.name || user.email || "?")[0].toUpperCase()}
-                          </div>
-                          <div className="min-w-0">
-                            <h3 className="text-white font-semibold text-sm truncate">
-                              {user.name || "Unnamed User"}
-                            </h3>
-                            <div className="flex items-center gap-1 text-gray-400 text-xs">
-                              <Mail className="w-3 h-3 shrink-0" />
-                              <span className="truncate">{user.email}</span>
-                            </div>
+                      <li key={user.id} className={card}>
+                        <div className="flex items-start gap-3">
+                          <Avatar name={user.name || user.email || "?"} className="h-11 w-11 shrink-0" />
+                          <div className="min-w-0 flex-1">
+                            <h2 className="break-words font-extrabold">{user.name || "No name"}</h2>
+                            <p className="break-all text-sm text-muted-foreground">{user.email}</p>
                           </div>
                         </div>
-
-                        {/* Details grid */}
-                        <div className="grid grid-cols-2 gap-3 text-xs">
-                          <div className="flex items-center gap-1.5 text-gray-400">
-                            <Calendar className="w-3.5 h-3.5 shrink-0" style={{ color: '#00c8ff' }} />
-                            <div>
-                              <span className="block text-gray-500 text-[10px] uppercase tracking-wider">Joined</span>
-                              <span className="text-gray-300">{formatDate(user.createdAt)}</span>
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-1.5 text-gray-400">
-                            <Clock className="w-3.5 h-3.5 shrink-0" style={{ color: inactive ? '#ff5555' : '#00ff96' }} />
-                            <div>
-                              <span className="block text-gray-500 text-[10px] uppercase tracking-wider">Last Active</span>
-                              <span style={{ color: inactive ? '#ff5555' : '#00ff96' }}>{formatDate(user.updatedAt)}</span>
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-1.5 text-gray-400">
-                            <FolderOpen className="w-3.5 h-3.5 shrink-0" style={{ color: '#a78bfa' }} />
-                            <div>
-                              <span className="block text-gray-500 text-[10px] uppercase tracking-wider">Projects</span>
-                              <span className="text-gray-300">{user.projectCount}</span>
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-1.5 text-gray-400">
-                            <Briefcase className="w-3.5 h-3.5 shrink-0" style={{ color: '#fbbf24' }} />
-                            <div>
-                              <span className="block text-gray-500 text-[10px] uppercase tracking-wider">Occupation</span>
-                              <span className="text-gray-300 truncate block max-w-[100px]">{user.occupation || "N/A"}</span>
-                            </div>
-                          </div>
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          <Tag tone={inactive ? "grey" : "lime"}>{inactive ? "Not active" : "Active"}</Tag>
+                          <Tag tone={user.subscriptionPlan === "Free" ? "grey" : "blue"}>{user.subscriptionPlan}</Tag>
                         </div>
-
-                        {/* Expand indicator */}
-                        <div className="flex items-center justify-center mt-3">
-                          <ChevronDown
-                            className={`w-4 h-4 text-gray-500 transition-transform duration-300 ${isExpanded ? 'rotate-180' : ''}`}
-                          />
-                        </div>
-
-                        {/* ══ Expandable subscription/payment details ══ */}
-                        <div
-                          className={`overflow-hidden transition-all duration-400 ease-in-out ${isExpanded ? 'max-h-[400px] opacity-100 mt-4' : 'max-h-0 opacity-0'}`}
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <div className="pt-3" style={{ borderTop: '1px solid rgba(255,255,255,0.08)' }}>
-                            <h4 className="font-orbitron text-[10px] font-semibold uppercase tracking-widest mb-3" style={{ color: '#00c8ff' }}>
-                              Subscription & Payment
-                            </h4>
-
-                            <div className="grid grid-cols-2 gap-3 text-xs">
-                              <div className="flex items-center gap-1.5 text-gray-400">
-                                <Crown className="w-3.5 h-3.5 shrink-0" style={{ color: '#f59e0b' }} />
-                                <div>
-                                  <span className="block text-gray-500 text-[10px] uppercase tracking-wider">Plan</span>
-                                  <span className="text-gray-300 font-semibold">{user.subscriptionPlan}</span>
-                                </div>
-                              </div>
-                              <div className="flex items-center gap-1.5 text-gray-400">
-                                <DollarSign className="w-3.5 h-3.5 shrink-0" style={{ color: '#22c55e' }} />
-                                <div>
-                                  <span className="block text-gray-500 text-[10px] uppercase tracking-wider">Payment</span>
-                                  <span className="text-gray-300">
-                                    {user.paymentAmount != null ? `$${user.paymentAmount.toFixed(2)}` : 'N/A'}
-                                  </span>
-                                </div>
-                              </div>
-                              <div className="flex items-center gap-1.5 text-gray-400">
-                                <Ticket className="w-3.5 h-3.5 shrink-0" style={{ color: '#818cf8' }} />
-                                <div>
-                                  <span className="block text-gray-500 text-[10px] uppercase tracking-wider">Coupon Used</span>
-                                  <span className="text-gray-300">{user.couponUsed || 'None'}</span>
-                                </div>
-                              </div>
-                              <div className="flex items-center gap-1.5 text-gray-400">
-                                <Calendar className="w-3.5 h-3.5 shrink-0" style={{ color: '#06b6d4' }} />
-                                <div>
-                                  <span className="block text-gray-500 text-[10px] uppercase tracking-wider">Payment Date</span>
-                                  <span className="text-gray-300">{user.paymentDate ? formatDate(user.paymentDate) : 'N/A'}</span>
-                                </div>
-                              </div>
-                            </div>
-
-                            {/* Subscription Expiry Timer */}
-                            {user.subscriptionExpiresAt && user.subscriptionPlan !== "Free" && (() => {
-                              const expiresAt = new Date(user.subscriptionExpiresAt);
-                              const now = new Date();
-                              const diffMs = expiresAt.getTime() - now.getTime();
-                              const daysLeft = diffMs > 0 ? Math.ceil(diffMs / (1000 * 60 * 60 * 24)) : 0;
-                              const timerColor = daysLeft <= 5 ? '#ff5555' : daysLeft <= 10 ? '#fbbf24' : '#00ff96';
-                              return (
-                                <div className="mt-3 pt-3 flex items-center gap-2" style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}>
-                                  <Clock className="w-3.5 h-3.5 shrink-0" style={{ color: timerColor }} />
-                                  <div>
-                                    <span className="block text-gray-500 text-[10px] uppercase tracking-wider">Subscription Timer</span>
-                                    <span className="text-xs font-semibold" style={{ color: timerColor }}>
-                                      {daysLeft > 0 ? `⏳ Expires in ${daysLeft} day${daysLeft !== 1 ? 's' : ''}` : '⚠️ Subscription expired'}
-                                    </span>
-                                  </div>
-                                </div>
-                              );
-                            })()}
-
-                            {/* Promoted Blogs & Tags */}
-                            {(user.promotedBlogCount > 0 || (user.promotionTags && user.promotionTags.length > 0)) && (
-                              <div className="mt-3 pt-3" style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}>
-                                <div className="flex items-center gap-1.5 text-gray-400 text-xs mb-2">
-                                  <span style={{ color: '#f472b6' }}>📢</span>
-                                  <span className="text-gray-500 text-[10px] uppercase tracking-wider">Advertised Blogs</span>
-                                  <span className="text-gray-300 font-semibold">{user.promotedBlogCount}</span>
-                                </div>
-                                {user.promotionTags && user.promotionTags.length > 0 && (
-                                  <div className="flex flex-wrap gap-1">
-                                    {user.promotionTags.map((tag: string) => (
-                                      <span
-                                        key={tag}
-                                        className="text-[10px] px-2 py-0.5 rounded-full font-medium"
-                                        style={{
-                                          background: 'rgba(0, 255, 255, 0.08)',
-                                          border: '1px solid rgba(0, 255, 255, 0.2)',
-                                          color: '#00e5ff',
-                                        }}
-                                      >
-                                        {tag}
-                                      </span>
-                                    ))}
-                                  </div>
-                                )}
-                              </div>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* Status indicator bar */}
-                        <div
-                          className="absolute bottom-0 left-0 right-0 h-[2px]"
-                          style={{
-                            background: inactive
-                              ? "linear-gradient(90deg, transparent, #ff5555, transparent)"
-                              : "linear-gradient(90deg, transparent, #00ff96, transparent)",
-                          }}
+                        <Facts
+                          items={[
+                            ["Joined", formatDate(user.createdAt)],
+                            ["Last seen", formatDate(user.updatedAt)],
+                            ["Startups", user.projectCount],
+                            ["Work", user.occupation || "Not given"],
+                          ]}
                         />
-                      </div>
-                    );
-                  })}
-                  {users.length === 0 && (
-                    <div className="col-span-full text-center py-16 text-gray-500">No users found.</div>
-                  )}
-                </div>
-              )}
-
-              {/* ═══ Roles Tab ═══ */}
-              {activeTab === "roles" && (
-                <div className="animate-fade-in-up" style={{ animationDelay: '0.3s' }}>
-                  {/* Create role form */}
-                  <div className="glass-card p-6 mb-6">
-                    <h3 className="font-orbitron text-sm font-semibold mb-4" style={{ color: '#00ffff' }}>
-                      CREATE NEW ADMIN ROLE
-                    </h3>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
-                      <input
-                        className="admin-input"
-                        placeholder="Username (email)"
-                        value={roleUsername}
-                        onChange={(e) => setRoleUsername(e.target.value)}
-                      />
-                      <div className="relative">
-                        <input
-                          className="admin-input pr-10"
-                          type={showRolePassword ? "text" : "password"}
-                          placeholder="Password"
-                          value={rolePassword}
-                          onChange={(e) => setRolePassword(e.target.value)}
-                        />
-                        <button
-                          type="button"
-                          className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-200"
-                          onClick={() => setShowRolePassword(!showRolePassword)}
-                        >
-                          {showRolePassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                        </button>
-                      </div>
-                      <input
-                        className="admin-input"
-                        placeholder="Display Name"
-                        value={roleDisplayName}
-                        onChange={(e) => setRoleDisplayName(e.target.value)}
-                      />
-                    </div>
-                    <button className="btn-neon" onClick={handleCreateRole} disabled={creatingRole}>
-                      {creatingRole ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
-                      Create Role
-                    </button>
-                  </div>
-
-                  {/* Roles list */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                    {roles.map((role) => (
-                      <div key={role.id} className="glass-card p-5 flex items-center justify-between">
-                        <div>
-                          <div className="flex items-center gap-2 mb-1">
-                            <ShieldCheck className="w-4 h-4" style={{ color: '#00ffff' }} />
-                            <span className="text-white font-semibold text-sm">{role.displayName}</span>
-                          </div>
-                          <p className="text-gray-400 text-xs">{role.username}</p>
-                          <p className="text-gray-500 text-[10px] mt-1">Created: {formatDate(role.createdAt)}</p>
-                        </div>
-                        <button className="btn-danger" onClick={() => handleDeleteRole(role.id)} title="Delete role">
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    ))}
-                    {roles.length === 0 && (
-                      <div className="col-span-full text-center py-12 text-gray-500">No admin roles created yet.</div>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {/* ═══ Coupons Tab ═══ */}
-              {activeTab === "coupons" && (
-                <div className="animate-fade-in-up" style={{ animationDelay: '0.3s' }}>
-                  {/* Create coupon form */}
-                  <div className="glass-card p-6 mb-6">
-                    <h3 className="font-orbitron text-sm font-semibold mb-4" style={{ color: '#00ffff' }}>
-                      CREATE NEW COUPON CODE
-                    </h3>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mb-4">
-                      <input
-                        className="admin-input"
-                        placeholder="Coupon Code (e.g. LAUNCH50)"
-                        value={couponCode}
-                        onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
-                      />
-                      <input
-                        className="admin-input"
-                        placeholder="Occasion / Name"
-                        value={couponName}
-                        onChange={(e) => setCouponName(e.target.value)}
-                      />
-                      <input
-                        className="admin-input"
-                        type="number"
-                        placeholder="Discount %"
-                        min="1"
-                        max="100"
-                        value={couponDiscount}
-                        onChange={(e) => setCouponDiscount(e.target.value)}
-                      />
-                      <input
-                        className="admin-input"
-                        type="datetime-local"
-                        placeholder="Expiry Date"
-                        value={couponExpiry}
-                        onChange={(e) => setCouponExpiry(e.target.value)}
-                      />
-                      <input
-                        className="admin-input"
-                        type="number"
-                        placeholder="Max Uses"
-                        min="1"
-                        value={couponMaxUses}
-                        onChange={(e) => setCouponMaxUses(e.target.value)}
-                      />
-                    </div>
-                    <button className="btn-neon" onClick={handleCreateCoupon} disabled={creatingCoupon}>
-                      {creatingCoupon ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
-                      Create Coupon
-                    </button>
-                  </div>
-
-                  {/* Coupons list */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                    {coupons.map((coupon) => (
-                      <div key={coupon.id} className="glass-card p-5 relative">
-                        {/* Validity indicator */}
-                        <div
-                          className="absolute top-3 right-3 px-2 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider"
-                          style={{
-                            background: coupon.valid ? 'rgba(0,255,150,0.1)' : 'rgba(255,50,50,0.1)',
-                            color: coupon.valid ? '#00ff96' : '#ff5555',
-                            border: `1px solid ${coupon.valid ? 'rgba(0,255,150,0.3)' : 'rgba(255,50,50,0.3)'}`,
-                          }}
-                        >
-                          {coupon.valid ? "Active" : "Expired"}
-                        </div>
-
-                        <div className="mb-3">
-                          <div className="flex items-center gap-2">
-                            <Ticket className="w-4 h-4" style={{ color: '#fbbf24' }} />
-                            <span className="text-white font-semibold text-sm">{coupon.name}</span>
-                          </div>
-                          <div
-                            className="font-orbitron text-lg font-bold mt-2 px-3 py-2 rounded-lg inline-block"
-                            style={{
-                              background: 'rgba(0,255,255,0.06)',
-                              border: '1px solid rgba(0,255,255,0.15)',
-                              color: '#00ffff',
-                              letterSpacing: '2px',
-                            }}
-                          >
-                            {coupon.code}
-                          </div>
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-2 text-xs text-gray-400 mb-4">
-                          <div>
-                            <span className="text-gray-500 text-[10px] uppercase block">Discount</span>
-                            <span className="text-green-400 font-bold">{coupon.discountPercentage}% OFF</span>
-                          </div>
-                          <div>
-                            <span className="text-gray-500 text-[10px] uppercase block">Uses</span>
-                            <span className="text-gray-300">{coupon.usedCount} / {coupon.maxUses}</span>
-                          </div>
-                          <div>
-                            <span className="text-gray-500 text-[10px] uppercase block">Expires</span>
-                            <span className="text-gray-300">{coupon.expiryDate ? formatDate(coupon.expiryDate) : "Never"}</span>
-                          </div>
-                          <div>
-                            <span className="text-gray-500 text-[10px] uppercase block">Created</span>
-                            <span className="text-gray-300">{formatDate(coupon.createdAt)}</span>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-2">
-                          <button className="btn-copy" onClick={() => copyCoupon(coupon.code)}>
-                            <Copy className="w-3.5 h-3.5" /> Copy Code
-                          </button>
-                          <button className="btn-danger" onClick={() => handleDeleteCoupon(coupon.id)}>
-                            <Trash2 className="w-3.5 h-3.5" /> Delete
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                    {coupons.length === 0 && (
-                      <div className="col-span-full text-center py-12 text-gray-500">No coupon codes created yet.</div>
-                    )}
-                  </div>
-                </div>
-              )}
-              {activeTab === "founder-trust" && (
-                <div className="animate-fade-in-up" style={{ animationDelay: '0.3s' }}>
-                  <FounderTrustAdminTab />
-                </div>
-              )}
-              {activeTab === "safety-queues" && (
-                <div className="animate-fade-in-up" style={{ animationDelay: '0.3s' }}>
-                  <AdminSafetyQueuesTab />
-                </div>
-              )}
-              {isHuddlesEnabled() &&
-                (activeTab === "huddle-disputes" ||
-                  activeTab === "huddle-roles" ||
-                  activeTab === "huddle-flags") && (
-                  <div className="animate-fade-in-up" style={{ animationDelay: '0.3s' }}>
-                    <AdminHuddlesTabs activeSubTab={activeTab} />
-                  </div>
-                )}
-              {/* ═══ Grade Reviews Tab ═══ */}
-              {activeTab === "grade-reviews" && (
-                <div className="animate-fade-in-up space-y-5" style={{ animationDelay: '0.3s' }}>
-                  {warningAlerts.length > 0 && (
-                    <div className="glass-card p-4" style={{ borderColor: 'rgba(239,68,68,0.45)', background: 'rgba(239,68,68,0.08)' }}>
-                      <h4 className="text-red-300 font-semibold text-xs uppercase tracking-wider mb-2">
-                        Warning Email Delivery Alerts ({warningAlerts.length})
-                      </h4>
-                      <ul className="space-y-1 text-xs text-red-200">
-                        {warningAlerts.map((a) => (
-                          <li key={a.explorer_id}>
-                            @{a.explorer_profiles?.username || a.explorer_id} ({a.explorer_profiles?.pioneer_grade || 'Explorer'}): {a.last_email_error || 'Retry pending'}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-
-                  {gradeReviews.length === 0 ? (
-                    <div className="text-center py-16 text-gray-500">No pioneers pending grade review.</div>
-                  ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-                      {gradeReviews.map((review) => {
-                        const isDemotion = review.review_type === "DEMOTION";
-                        const typeLabel =
-                          isDemotion
-                            ? "DEMOTION"
-                            : review.review_type === "SENIOR_LANE_PROMOTION"
-                              ? "Senior Lane Promotion"
-                              : "Promotion";
-                        const badgeColors = isDemotion
-                          ? { bg: "rgba(239,68,68,0.16)", color: "#f87171", border: "1px solid rgba(239,68,68,0.45)" }
-                          : review.review_type === "SENIOR_LANE_PROMOTION"
-                            ? { bg: "rgba(168,85,247,0.16)", color: "#c084fc", border: "1px solid rgba(168,85,247,0.4)" }
-                            : { bg: "rgba(251,191,36,0.12)", color: "#fbbf24", border: "1px solid rgba(251,191,36,0.35)" };
-
-                        return (
-                          <div
-                            key={review.id}
-                            className="glass-card p-5 relative"
-                            style={isDemotion ? { borderColor: "rgba(239,68,68,0.5)", background: "rgba(127,29,29,0.14)" } : undefined}
-                          >
-                            <div className="flex items-center justify-between gap-2 mb-3">
-                              <span
-                                className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider"
-                                style={{ background: badgeColors.bg, color: badgeColors.color, border: badgeColors.border }}
-                              >
-                                {typeLabel}
-                              </span>
-                              <span
-                                className="flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider"
-                                style={{ background: "rgba(255,255,255,0.06)", color: isDemotion ? "#fca5a5" : "#e2e8f0" }}
-                              >
-                                <Award className="w-3 h-3" /> {review.current_grade} → {review.next_grade}
-                              </span>
-                            </div>
-
-                            <div className="mb-4">
-                              <h3 className="text-white font-semibold text-sm">{review.display_name}</h3>
-                              <p className="text-gray-400 text-xs mt-0.5">@{review.username} · {review.domain_name}</p>
-                            </div>
-
-                            <div className="grid grid-cols-5 gap-2 mb-4 text-xs">
-                              <div className="text-center px-1.5 py-1.5 rounded-lg" style={{ background: 'rgba(255,255,255,0.03)' }}>
-                                <span className="block text-gray-500 text-[9px] uppercase tracking-wider mb-0.5">Signatures</span>
-                                <span className="font-bold text-white">{review.counted_signatures ?? review.verified_interaction_count ?? 0}</span>
-                              </div>
-                              <div className="text-center px-1.5 py-1.5 rounded-lg" style={{ background: 'rgba(255,255,255,0.03)' }}>
-                                <span className="block text-gray-500 text-[9px] uppercase tracking-wider mb-0.5">Huddles</span>
-                                <span className="font-bold text-white">{review.counted_huddles ?? 0}</span>
-                              </div>
-                              <div className="text-center px-1.5 py-1.5 rounded-lg" style={{ background: 'rgba(255,255,255,0.03)' }}>
-                                <span className="block text-gray-500 text-[9px] uppercase tracking-wider mb-0.5">Rating</span>
-                                <span className="font-bold text-white">{Number(review.avg_founder_rating ?? 0).toFixed(2)}</span>
-                              </div>
-                              <div className="text-center px-1.5 py-1.5 rounded-lg" style={{ background: 'rgba(255,255,255,0.03)' }}>
-                                <span className="block text-gray-500 text-[9px] uppercase tracking-wider mb-0.5">Days</span>
-                                <span className="font-bold text-white">{review.days_since_joined ?? 0}</span>
-                              </div>
-                              <div className="text-center px-1.5 py-1.5 rounded-lg" style={{ background: 'rgba(255,255,255,0.03)' }}>
-                                <span className="block text-gray-500 text-[9px] uppercase tracking-wider mb-0.5">Streak</span>
-                                <span className="font-bold" style={{ color: '#00ffff' }}>{review.streak ?? 0}</span>
-                              </div>
-                            </div>
-
-                            {Array.isArray(review.sample_signatures) && review.sample_signatures.length > 0 && (
-                              <div className="mb-3 p-2.5 rounded-lg space-y-1.5" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)' }}>
-                                <span className="block text-[10px] font-bold uppercase tracking-wider text-gray-400">
-                                  Sample Counted Signatures ({review.sample_signatures.length})
-                                </span>
-                                {review.sample_signatures.slice(0, 5).map((sig, idx) => (
-                                  <p key={sig.tapId || idx} className="text-xs text-gray-200 leading-snug">
-                                    • &ldquo;{sig.changeNote}&rdquo;
-                                  </p>
+                        <Button variant="outline" className="mt-4" aria-expanded={isExpanded} onClick={() => setExpandedUserId(isExpanded ? null : user.id)}>
+                          Payments <ChevronDown className={cn("text-icon transition-transform", isExpanded && "rotate-180")} aria-hidden="true" />
+                        </Button>
+                        {isExpanded && (
+                          <>
+                            <Facts
+                              items={[
+                                ["Paid", user.paymentAmount != null ? `$${user.paymentAmount.toFixed(2)}` : "Nothing"],
+                                ["Paid on", user.paymentDate ? formatDate(user.paymentDate) : "Never"],
+                                ["Coupon", user.couponUsed || "None"],
+                                ["Plan ends", left === null ? "No end date" : left > 0 ? `In ${left} day${left === 1 ? "" : "s"}` : "Ended"],
+                                ["Promoted posts", user.promotedBlogCount],
+                              ]}
+                            />
+                            {user.promotionTags && user.promotionTags.length > 0 && (
+                              <div className="mt-3 flex flex-wrap gap-2">
+                                {user.promotionTags.map((tag: string) => (
+                                  <Tag key={tag} tone="blue">
+                                    {tag}
+                                  </Tag>
                                 ))}
                               </div>
                             )}
+                          </>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              ))}
 
-                            <div className="mb-3">
-                              <input
-                                type="text"
-                                value={rejectReasons[review.id] || ""}
-                                onChange={(e) => setRejectReasons((prev) => ({ ...prev, [review.id]: e.target.value }))}
-                                placeholder="Reason required if rejecting..."
-                                className="w-full rounded-lg px-3 py-1.5 text-xs bg-black/40 border border-white/10 text-white placeholder-gray-500"
-                              />
-                            </div>
-
-                            <div className="flex gap-2 mt-1">
-                              <button
-                                className="btn-neon flex-1 justify-center"
-                                style={{ padding: '8px 12px', fontSize: '13px' }}
-                                onClick={() => handleApproveGrade(review.id, review.review_type)}
-                                disabled={approvingId === review.id || rejectingId === review.id}
-                              >
-                                {approvingId === review.id
-                                  ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                  : <CheckCircle2 className="w-3.5 h-3.5" />}
-                                {isDemotion ? "Approve Demotion" : "Approve"}
-                              </button>
-                              <button
-                                className="btn-danger flex-1 justify-center"
-                                style={{ padding: '8px 12px', fontSize: '13px' }}
-                                onClick={() => handleRejectGrade(review.id)}
-                                disabled={approvingId === review.id || rejectingId === review.id}
-                              >
-                                {rejectingId === review.id
-                                  ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                  : <XCircle className="w-3.5 h-3.5" />}
-                                Reject
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* ═══ Senior Lane Tab ═══ */}
-              {activeTab === "senior-lane" && (
-                <div className="animate-fade-in-up space-y-6" style={{ animationDelay: '0.3s' }}>
-                  <div className="glass-card p-5 space-y-4">
-                    <div className="flex items-center justify-between">
-                      <h3 className="text-white font-semibold text-sm">Grant Senior Lane (Internal Admin Only)</h3>
-                      <span className="text-xs font-bold text-cyan-300">
-                        {seniorGrantCap.count} / {seniorGrantCap.maxLifetimeGrants} grants used
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                      <input
-                        type="text"
-                        placeholder="Explorer Profile UUID"
-                        value={slExplorerId}
-                        onChange={(e) => setSlExplorerId(e.target.value)}
-                        className="rounded-lg px-3 py-2 text-xs bg-black/40 border border-white/10 text-white"
-                      />
-                      <input
-                        type="text"
-                        placeholder="Verified Role Title"
-                        value={slRole}
-                        onChange={(e) => setSlRole(e.target.value)}
-                        className="rounded-lg px-3 py-2 text-xs bg-black/40 border border-white/10 text-white"
-                      />
-                      <input
-                        type="text"
-                        placeholder="Verified Company"
-                        value={slCompany}
-                        onChange={(e) => setSlCompany(e.target.value)}
-                        className="rounded-lg px-3 py-2 text-xs bg-black/40 border border-white/10 text-white"
-                      />
-                    </div>
-                    <div className="flex flex-wrap gap-6 text-xs text-gray-300">
-                      <label className="inline-flex items-center gap-2">
-                        <input type="checkbox" checked={slLinkedinChecked} onChange={(e) => setSlLinkedinChecked(e.target.checked)} />
-                        LinkedIn profile manually verified
-                      </label>
-                      <label className="inline-flex items-center gap-2">
-                        <input type="checkbox" checked={slWorkEmailChecked} onChange={(e) => setSlWorkEmailChecked(e.target.checked)} />
-                        Work email verified
-                      </label>
-                    </div>
-                    <button
-                      className="btn-neon"
-                      style={{ padding: '8px 16px', fontSize: '13px' }}
-                      onClick={handleGrantSeniorLane}
-                      disabled={grantingSl}
-                    >
-                      {grantingSl ? "Granting..." : "Grant Senior Lane"}
-                    </button>
+            {activeTab === "roles" && (
+              <div className="space-y-6">
+                <form
+                  className={panel}
+                  aria-labelledby="new-admin"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    handleCreateRole();
+                  }}
+                >
+                  <SectionTitle icon={Plus} id="new-admin">
+                    Add an admin
+                  </SectionTitle>
+                  <div className="my-5 grid gap-5 md:grid-cols-3">
+                    <Field label="Email" type="email" autoComplete="off" value={roleUsername} onChange={(e) => setRoleUsername(e.target.value)} />
+                    <PasswordField label="Password" autoComplete="new-password" value={rolePassword} onChange={(e) => setRolePassword(e.target.value)} />
+                    <Field label="Name" autoComplete="off" value={roleDisplayName} onChange={(e) => setRoleDisplayName(e.target.value)} />
                   </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {seniorGrants.map((g) => (
-                      <div key={g.id} className="glass-card p-4 text-xs space-y-1">
-                        <div className="flex justify-between font-semibold text-white">
-                          <span>@{g.explorer_profiles?.username || g.explorer_id}</span>
-                          <span className="text-cyan-300">{g.used_at ? "Used" : "Active"}</span>
+                  <Button type="submit" disabled={creatingRole}>
+                    {creatingRole ? "Adding..." : "Add admin"}
+                  </Button>
+                </form>
+                {roles.length === 0 ? (
+                  <Notice title="No other admins" text="Add one above when you need help." />
+                ) : (
+                  <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                    {roles.map((role) => (
+                      <li key={role.id} className={cn(card, "flex items-center justify-between gap-3")}>
+                        <div className="min-w-0">
+                          <h2 className="break-words font-extrabold">{role.displayName}</h2>
+                          <p className="break-all text-sm text-muted-foreground">{role.username}</p>
+                          <p className="text-sm text-muted-foreground">Added {formatDate(role.createdAt)}</p>
                         </div>
-                        <p className="text-gray-300">{g.role} at {g.company}</p>
-                        <p className="text-gray-500">Current grade: {g.explorer_profiles?.pioneer_grade || "N/A"}</p>
-                      </div>
+                        <Button variant="ghost" size="icon" className="text-destructive" aria-label={`Remove ${role.displayName}`} onClick={() => handleDeleteRole(role.id)}>
+                          <Trash2 aria-hidden="true" />
+                        </Button>
+                      </li>
                     ))}
-                  </div>
-                </div>
-              )}
+                  </ul>
+                )}
+              </div>
+            )}
 
-              {/* ═══ Threat Reports Tab ═══ */}
-              {activeTab === "threat-reports" && (
-                <div className="animate-fade-in-up space-y-4" style={{ animationDelay: '0.3s' }}>
-                  {threats.length === 0 ? (
-                    <div className="text-center py-16 text-gray-500">No pending rating threat reports.</div>
-                  ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                      {threats.map((tr) => (
-                        <div key={tr.id} className="glass-card p-5 space-y-3 text-xs">
-                          <div className="flex justify-between items-center">
-                            <span className="font-semibold text-white">
-                              @{tr.explorer_profiles?.username || tr.explorer_id}
-                            </span>
-                            <span className="px-2 py-0.5 rounded bg-red-500/20 text-red-300 font-bold">
-                              {tr.source_type}
-                            </span>
-                          </div>
-                          <p className="text-gray-300">Reported reason: {tr.reason}</p>
-                          <input
-                            type="text"
-                            value={threatNotes[tr.id] || ""}
-                            onChange={(e) => setThreatNotes((prev) => ({ ...prev, [tr.id]: e.target.value }))}
-                            placeholder="Optional decision note..."
-                            className="w-full rounded-lg px-3 py-1.5 bg-black/40 border border-white/10 text-white"
-                          />
-                          <div className="flex gap-2">
-                            <button
-                              className="btn-danger flex-1 justify-center"
-                              style={{ padding: '7px 12px', fontSize: '12px' }}
-                              disabled={decidingThreatId === tr.id}
-                              onClick={() => handleDecideThreat(tr.id, "UPHELD")}
-                            >
-                              Uphold (Keep Excluded)
-                            </button>
-                            <button
-                              className="btn-neon flex-1 justify-center"
-                              style={{ padding: '7px 12px', fontSize: '12px' }}
-                              disabled={decidingThreatId === tr.id}
-                              onClick={() => handleDecideThreat(tr.id, "DISMISSED")}
-                            >
-                              Dismiss (Restore Rating)
-                            </button>
-                          </div>
+            {activeTab === "coupons" && (
+              <div className="space-y-6">
+                <form
+                  className={panel}
+                  aria-labelledby="new-coupon"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    handleCreateCoupon();
+                  }}
+                >
+                  <SectionTitle icon={Plus} id="new-coupon">
+                    Add a coupon
+                  </SectionTitle>
+                  <div className="my-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                    <Field label="Code" placeholder="LAUNCH50" value={couponCode} onChange={(e) => setCouponCode(e.target.value.toUpperCase())} />
+                    <Field label="Name" value={couponName} onChange={(e) => setCouponName(e.target.value)} />
+                    <Field label="Discount, %" type="number" min="1" max="100" value={couponDiscount} onChange={(e) => setCouponDiscount(e.target.value)} />
+                    <Field label="Ends on" type="datetime-local" value={couponExpiry} onChange={(e) => setCouponExpiry(e.target.value)} />
+                    <Field label="How many times it works" type="number" min="1" value={couponMaxUses} onChange={(e) => setCouponMaxUses(e.target.value)} />
+                  </div>
+                  <Button type="submit" disabled={creatingCoupon}>
+                    {creatingCoupon ? "Adding..." : "Add coupon"}
+                  </Button>
+                </form>
+                {coupons.length === 0 ? (
+                  <Notice title="No coupons yet" text="Add one above." />
+                ) : (
+                  <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                    {coupons.map((coupon) => (
+                      <li key={coupon.id} className={card}>
+                        <div className="flex items-start justify-between gap-3">
+                          <h2 className="break-words font-extrabold">{coupon.name}</h2>
+                          <Tag tone={coupon.valid ? "lime" : "grey"}>{coupon.valid ? "Works" : "Ended"}</Tag>
                         </div>
+                        <p className="mt-2 break-all text-xl font-extrabold tracking-wide text-link">{coupon.code}</p>
+                        <Facts
+                          items={[
+                            ["Discount", `${coupon.discountPercentage}%`],
+                            ["Used", `${coupon.usedCount} of ${coupon.maxUses}`],
+                            ["Ends", coupon.expiryDate ? formatDate(coupon.expiryDate) : "Never"],
+                            ["Added", formatDate(coupon.createdAt)],
+                          ]}
+                        />
+                        <div className="mt-4 flex flex-wrap gap-2">
+                          <Button variant="outline" onClick={() => copyCoupon(coupon.code)}>
+                            <Copy className="text-icon" aria-hidden="true" /> Copy
+                          </Button>
+                          <Button variant="ghost" className="text-destructive" onClick={() => handleDeleteCoupon(coupon.id)}>
+                            <Trash2 aria-hidden="true" /> Delete
+                          </Button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+
+            {activeTab === "founder-trust" && <FounderTrustAdminTab />}
+            {activeTab === "safety-queues" && <AdminSafetyQueuesTab />}
+            {isHuddlesEnabled() && (activeTab === "huddle-disputes" || activeTab === "huddle-roles" || activeTab === "huddle-flags") && <AdminHuddlesTabs activeSubTab={activeTab} />}
+
+            {activeTab === "grade-reviews" && (
+              <div className="space-y-6">
+                {warningAlerts.length > 0 && (
+                  <section className="rounded-3xl border border-warning bg-warning/10 p-5" aria-labelledby="mail-problems">
+                    <h2 id="mail-problems" className="font-extrabold">
+                      Warning emails that did not go out ({warningAlerts.length})
+                    </h2>
+                    <ul className="mt-2 space-y-1 text-[15px]">
+                      {warningAlerts.map((a) => (
+                        <li key={a.explorer_id} className="break-words">
+                          @{a.explorer_profiles?.username || a.explorer_id}: {a.last_email_error || "We will try again"}
+                        </li>
                       ))}
-                    </div>
-                  )}
-                </div>
-              )}
-            </>
-          )}
-        </div>
-      </div>
-    </>
+                    </ul>
+                  </section>
+                )}
+                {gradeReviews.length === 0 ? (
+                  <Notice title="Nothing to check" text="Grade changes that need your yes show up here." />
+                ) : (
+                  <ul className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
+                    {gradeReviews.map((review) => {
+                      const isDemotion = review.review_type === "DEMOTION";
+                      const busy = approvingId === review.id || rejectingId === review.id;
+                      return (
+                        <li key={review.id} className={cn(card, isDemotion && "border-destructive/50")}>
+                          <div className="flex flex-wrap gap-2">
+                            <Tag tone={isDemotion ? "grey" : "lime"}>{isDemotion ? "Moves down" : review.review_type === "SENIOR_LANE_PROMOTION" ? "Senior Lane" : "Moves up"}</Tag>
+                            <Tag tone="blue">
+                              {gradeName(review.current_grade)} to {gradeName(review.next_grade)}
+                            </Tag>
+                          </div>
+                          <h2 className="mt-3 break-words text-lg font-extrabold">{review.display_name}</h2>
+                          <p className="text-sm text-muted-foreground">
+                            @{review.username}, {review.domain_name}
+                          </p>
+                          <Facts
+                            items={[
+                              ["Signatures", review.counted_signatures ?? review.verified_interaction_count ?? 0],
+                              ["Huddles", review.counted_huddles ?? 0],
+                              ["Rating", Number(review.avg_founder_rating ?? 0).toFixed(2)],
+                              ["Days on Neesh", review.days_since_joined ?? 0],
+                              ["Streak", review.streak ?? 0],
+                            ]}
+                          />
+                          {Array.isArray(review.sample_signatures) && review.sample_signatures.length > 0 && (
+                            <div className="mt-4 rounded-2xl border border-link/25 bg-tint p-4 text-[15px]">
+                              <h3 className="font-bold">Some of their Signatures</h3>
+                              <ul className="mt-2 list-disc space-y-1 pl-5">
+                                {review.sample_signatures.slice(0, 5).map((sig, idx) => (
+                                  <li key={sig.tapId || idx} className="break-words">
+                                    {sig.changeNote}
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                          <div className="mt-4">
+                            <Field label="Reason, if you say no" value={rejectReasons[review.id] || ""} onChange={(e) => setRejectReasons((prev) => ({ ...prev, [review.id]: e.target.value }))} />
+                          </div>
+                          <div className="mt-4 grid grid-cols-2 gap-3">
+                            <Button onClick={() => handleApproveGrade(review.id, review.review_type)} disabled={busy}>
+                              {approvingId === review.id ? "Saving..." : "Approve"}
+                            </Button>
+                            <Button variant="outline" onClick={() => handleRejectGrade(review.id)} disabled={busy}>
+                              {rejectingId === review.id ? "Saving..." : "Reject"}
+                            </Button>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+            )}
+
+            {activeTab === "senior-lane" && (
+              <div className="space-y-6">
+                <form
+                  className={panel}
+                  aria-labelledby="senior-title"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    handleGrantSeniorLane();
+                  }}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <SectionTitle icon={Briefcase} id="senior-title">
+                      Give Senior Lane
+                    </SectionTitle>
+                    <Tag tone="blue">
+                      {seniorGrantCap.count} of {seniorGrantCap.maxLifetimeGrants} used
+                    </Tag>
+                  </div>
+                  <div className="my-5 grid gap-5 md:grid-cols-3">
+                    <Field label="Explorer profile ID" value={slExplorerId} onChange={(e) => setSlExplorerId(e.target.value)} />
+                    <Field label="Job you checked" value={slRole} onChange={(e) => setSlRole(e.target.value)} />
+                    <Field label="Company you checked" value={slCompany} onChange={(e) => setSlCompany(e.target.value)} />
+                  </div>
+                  <div className="mb-5 flex flex-col text-[15px] sm:flex-row sm:gap-8">
+                    <label className="flex min-h-11 cursor-pointer items-center gap-3">
+                      <input type="checkbox" className="h-5 w-5 accent-link" checked={slLinkedinChecked} onChange={(e) => setSlLinkedinChecked(e.target.checked)} />I checked their LinkedIn
+                    </label>
+                    <label className="flex min-h-11 cursor-pointer items-center gap-3">
+                      <input type="checkbox" className="h-5 w-5 accent-link" checked={slWorkEmailChecked} onChange={(e) => setSlWorkEmailChecked(e.target.checked)} />I checked their work email
+                    </label>
+                  </div>
+                  <Button type="submit" disabled={grantingSl}>
+                    {grantingSl ? "Saving..." : "Give Senior Lane"}
+                  </Button>
+                </form>
+                <ul className="grid gap-4 md:grid-cols-2">
+                  {seniorGrants.map((g) => (
+                    <li key={g.id} className={card}>
+                      <div className="flex items-start justify-between gap-3">
+                        <h2 className="break-all font-extrabold">@{g.explorer_profiles?.username || g.explorer_id}</h2>
+                        <Tag tone={g.used_at ? "grey" : "lime"}>{g.used_at ? "Used" : "Ready"}</Tag>
+                      </div>
+                      <p className="mt-1 text-[15px]">
+                        {g.role} at {g.company}
+                      </p>
+                      {g.explorer_profiles?.pioneer_grade && <p className="text-sm text-muted-foreground">Grade now: {gradeName(g.explorer_profiles.pioneer_grade)}</p>}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {activeTab === "threat-reports" &&
+              (threats.length === 0 ? (
+                <Notice title="Nothing to check" text="Reports about unfair ratings show up here." />
+              ) : (
+                <ul className="grid gap-4 md:grid-cols-2">
+                  {threats.map((tr) => (
+                    <li key={tr.id} className={card}>
+                      <div className="flex items-start justify-between gap-3">
+                        <h2 className="break-all font-extrabold">@{tr.explorer_profiles?.username || tr.explorer_id}</h2>
+                        <Tag tone="blue">{String(tr.source_type).toLowerCase().replace(/_/g, " ")}</Tag>
+                      </div>
+                      <p className="my-3 break-words text-[15px]">{tr.reason}</p>
+                      <Field label="Your note" value={threatNotes[tr.id] || ""} onChange={(e) => setThreatNotes((prev) => ({ ...prev, [tr.id]: e.target.value }))} />
+                      <div className="mt-4 flex flex-col gap-3 sm:flex-row">
+                        <Button disabled={decidingThreatId === tr.id} onClick={() => handleDecideThreat(tr.id, "UPHELD")}>
+                          Do not count the rating
+                        </Button>
+                        <Button variant="outline" disabled={decidingThreatId === tr.id} onClick={() => handleDecideThreat(tr.id, "DISMISSED")}>
+                          Count it again
+                        </Button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              ))}
+          </>
+        )}
+      </main>
+    </div>
   );
 };
 

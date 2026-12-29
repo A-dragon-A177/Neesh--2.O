@@ -1,0 +1,34 @@
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": "https://neeshglobal.com/#organization",
+      "name": "Neesh AI",
+      "alternateName": "Neesh",
+      "url": "https://neeshglobal.com/",
+      "logo": "https://neeshglobal.com/neesh-ai-logo.png",
+      "description": "Neesh is a social app for startups, where founders post ideas, share short pitch videos and hear from people who know the market."
+    },
+    {
+      "@type": "WebSite",
+      "@id": "https://neeshglobal.com/#website",
+      "name": "Neesh AI",
+      "alternateName": "Neesh",
+      "url": "https://neeshglobal.com/",
+      "inLanguage": "en",
+      "publisher": { "@id": "https://neeshglobal.com/#organization" }
+    },
+    {
+      "@type": "WebApplication",
+      "@id": "https://neeshglobal.com/#app",
+      "name": "Neesh AI",
+      "url": "https://neeshglobal.com/",
+      "applicationCategory": "SocialNetworkingApplication",
+      "operatingSystem": "Web",
+      "description": "Post a startup idea, share a short pitch video and hear from people who know the market.",
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD", "description": "Posting a Spark is free. Some extras cost money." },
+      "publisher": { "@id": "https://neeshglobal.com/#organization" }
+    }
+  ]
+}

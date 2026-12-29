@@ -2,7 +2,10 @@ import { useEffect, useState } from "react";
 import apiClient from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { Loader2, MessageSquare, CheckCircle2, BookOpen } from "lucide-react";
+import { Avatar, CardSkeletons, ChoiceTick, Notice, Tag, choiceClass } from "@/components/feed/FeedParts";
+import { cn } from "@/lib/utils";
+import { timeAgo } from "@/lib/timeAgo";
+import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 export interface VisitorQuestionRow {
@@ -34,7 +37,7 @@ export function VisitorQuestionsPanel({ projectId }: { projectId: string }) {
       );
       setQuestions(Array.isArray(res?.questions) ? res.questions : []);
     } catch (err: any) {
-      setError(err?.message || "Failed to load visitor questions.");
+      setError("Check your connection and try again.");
     } finally {
       setLoading(false);
     }
@@ -61,107 +64,81 @@ export function VisitorQuestionsPanel({ projectId }: { projectId: string }) {
       );
       toast.success(
         res?.addedToKb
-          ? "Reply sent and added to your knowledge base."
-          : "Reply sent to the visitor."
+          ? "Reply sent. Your chatbot now knows this answer."
+          : "Reply sent"
       );
       await load();
     } catch (err: any) {
-      toast.error(err?.message || "Failed to send reply.");
+      toast.error(err?.message || "Could not send your reply.");
     } finally {
       setSavingId(null);
     }
   };
 
-  if (loading) {
-    return (
-      <div className="py-10 text-center">
-        <Loader2 className="w-6 h-6 animate-spin text-[#0E7C86] mx-auto" />
-      </div>
-    );
-  }
+  if (loading) return <CardSkeletons label="Loading questions" />;
 
   if (error) {
     return (
-      <div className="p-5 rounded-sm border border-rose-200 bg-rose-50 text-center space-y-2 text-xs">
-        <p className="text-rose-900">{error}</p>
-        <Button variant="outline" size="sm" onClick={load}>Try again</Button>
-      </div>
+      <Notice role="alert" title="Could not load questions" text={error}>
+        <Button onClick={load}>Try again</Button>
+      </Notice>
     );
   }
 
   if (questions.length === 0) {
-    return (
-      <div className="p-8 rounded-sm border border-slate-200 bg-slate-50 text-center space-y-1.5 text-xs">
-        <MessageSquare className="w-6 h-6 text-slate-400 mx-auto" />
-        <p className="font-bold text-slate-800">No visitor questions yet</p>
-        <p className="text-slate-500">
-          When visitors click &ldquo;Send to founder&rdquo; on an unanswered chatbot question, it appears here.
-        </p>
-      </div>
-    );
+    return <Notice title="No questions yet" text="When the chatbot cannot answer someone, they can send the question to you. It shows up here." />;
   }
 
   return (
-    <div className="space-y-3">
+    <ul className="max-w-3xl space-y-3">
       {questions.map((q) => (
-        <div key={q.id} className="p-4 rounded-sm border border-slate-200 bg-white space-y-2.5 text-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-bold text-slate-900">
-              {q.visitor_name || "Spotlight Visitor"}
-            </span>
-            <div className="flex items-center gap-2">
-              {q.added_to_kb && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold text-[11px]">
-                  <BookOpen className="w-3 h-3" /> In KB
-                </span>
-              )}
-              <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-bold text-[11px]">
-                {q.status}
-              </span>
+        <li key={q.id} className="rounded-3xl border border-border bg-card shadow-sm p-5">
+          <div className="flex items-start gap-3">
+            <Avatar name={q.visitor_name || "Visitor"} />
+            <div className="min-w-0 flex-1">
+              <p className="break-words text-sm font-semibold">{q.visitor_name || "Visitor"}</p>
+              <p className="text-[13px] text-muted-foreground">{timeAgo(q.created_at)}</p>
             </div>
+            <Tag tone={q.answer ? "blue" : "lime"}>{q.answer ? "Answered" : "Needs a reply"}</Tag>
           </div>
-
-          <p className="text-sm text-slate-800 font-medium">{q.question}</p>
-          <p className="text-[11px] text-slate-400">
-            Asked {new Date(q.created_at).toLocaleString()}
-          </p>
+          <p className="mt-3 break-words text-lg font-bold leading-snug tracking-tight">{q.question}</p>
 
           {q.answer ? (
-            <div className="p-3 rounded-sm bg-[#85CED1]/10 border border-[#85CED1]/40 text-slate-800 space-y-1">
-              <div className="flex items-center gap-1 text-[11px] font-bold text-[#0E7C86]">
-                <CheckCircle2 className="w-3.5 h-3.5" /> Your reply
-              </div>
-              <p className="whitespace-pre-wrap">{q.answer}</p>
+            <div className="mt-3 rounded-2xl bg-tint p-4">
+              <p className="text-[13px] font-semibold text-link">Your reply</p>
+              <p className="mt-1 whitespace-pre-wrap break-words text-base leading-relaxed">{q.answer}</p>
+              {q.added_to_kb && <p className="mt-2 text-[13px] text-muted-foreground">Your chatbot now knows this answer.</p>}
             </div>
           ) : (
-            <div className="space-y-2 pt-2 border-t border-slate-100">
+            <div className="mt-3 space-y-3">
+              <label htmlFor={`reply-${q.id}`} className="sr-only">
+                Your reply
+              </label>
               <Textarea
+                id={`reply-${q.id}`}
                 rows={3}
                 value={drafts[q.id] || ""}
                 onChange={(e) => setDrafts((prev) => ({ ...prev, [q.id]: e.target.value }))}
-                placeholder="Write your reply to this visitor..."
+                placeholder="Write your reply"
               />
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(addToKbMap[q.id])}
-                    onChange={(e) => setAddToKbMap((prev) => ({ ...prev, [q.id]: e.target.checked }))}
-                  />
-                  Add to knowledge base
-                </label>
-                <Button
-                  size="sm"
-                  disabled={savingId === q.id}
-                  onClick={() => handleReply(q.id)}
-                >
-                  {savingId === q.id ? "Sending..." : "Send Reply"}
-                </Button>
-              </div>
+              <label className={cn(choiceClass(Boolean(addToKbMap[q.id])), "flex min-h-14 cursor-pointer items-center justify-between gap-3 px-4 py-3")}>
+                <span className="text-sm font-semibold">Teach this answer to my chatbot</span>
+                <input
+                  type="checkbox"
+                  className="sr-only"
+                  checked={Boolean(addToKbMap[q.id])}
+                  onChange={(e) => setAddToKbMap((prev) => ({ ...prev, [q.id]: e.target.checked }))}
+                />
+                <ChoiceTick on={Boolean(addToKbMap[q.id])} />
+              </label>
+              <Button className="w-full sm:w-auto" disabled={savingId === q.id || !(drafts[q.id] || "").trim()} onClick={() => handleReply(q.id)}>
+                {savingId === q.id && <Loader2 className="animate-spin" aria-hidden="true" />}
+                {savingId === q.id ? "Sending" : "Send reply"}
+              </Button>
             </div>
           )}
-        </div>
+        </li>
       ))}
-    </div>
+    </ul>
   );
 }

@@ -58,13 +58,69 @@ export class ChatbotCreditsError extends Error {
 }
 
 export class ChatbotCreditsService {
-  public static async getStatus(projectId: string) {
-    const [{ data: balanceRow }, { data: txRows }] = await Promise.all([
+  public static async getChatbotReadiness(projectId: string): Promise<{
+    enabled: boolean;
+    hasCredits: boolean;
+    creditsRemaining: number;
+    creditsUsed: number;
+    hasKnowledgeBase: boolean;
+    documentCount: number;
+  }> {
+    const [{ data: balanceRow }, { count: docCount }] = await Promise.all([
       supabase
         .from('chatbot_credit_balances')
-        .select('credits_remaining, credits_used, updated_at')
+        .select('credits_remaining, credits_used')
         .eq('project_id', projectId)
         .maybeSingle(),
+      supabase
+        .from('documents')
+        .select('id', { count: 'exact', head: true })
+        .eq('project_id', projectId)
+        .neq('is_active', false),
+    ]);
+
+    const creditsRemaining = Number(balanceRow?.credits_remaining || 0);
+    const creditsUsed = Number(balanceRow?.credits_used || 0);
+    const documentCount = Number(docCount || 0);
+    const hasCredits = creditsRemaining > 0;
+    const hasKnowledgeBase = documentCount > 0;
+
+    return {
+      enabled: hasCredits && hasKnowledgeBase,
+      hasCredits,
+      creditsRemaining,
+      creditsUsed,
+      hasKnowledgeBase,
+      documentCount,
+    };
+  }
+
+  public static async consumeCredit(projectId: string): Promise<boolean> {
+    const { data: existing } = await supabase
+      .from('chatbot_credit_balances')
+      .select('credits_remaining, credits_used')
+      .eq('project_id', projectId)
+      .maybeSingle();
+
+    const currentRemaining = Number(existing?.credits_remaining || 0);
+    if (currentRemaining <= 0) return false;
+
+    const { error } = await supabase
+      .from('chatbot_credit_balances')
+      .update({
+        credits_remaining: currentRemaining - 1,
+        credits_used: Number(existing?.credits_used || 0) + 1,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('project_id', projectId)
+      .eq('credits_remaining', currentRemaining);
+
+    return !error;
+  }
+
+  public static async getStatus(projectId: string) {
+    const [readiness, { data: txRows }] = await Promise.all([
+      this.getChatbotReadiness(projectId),
       supabase
         .from('chatbot_credit_ledger')
         .select('id, delta, amount_dollars, pack_id, reason, payment_ref, created_at')
@@ -73,15 +129,15 @@ export class ChatbotCreditsService {
         .limit(10),
     ]);
 
-    const balance = Number(balanceRow?.credits_remaining || 0);
-    const used = Number(balanceRow?.credits_used || 0);
-
     return {
       projectId,
-      creditsRemaining: balance,
-      creditsUsed: used,
-      questionsRemaining: balance,
-      unlocked: balance > 0,
+      creditsRemaining: readiness.creditsRemaining,
+      creditsUsed: readiness.creditsUsed,
+      questionsRemaining: readiness.creditsRemaining,
+      unlocked: readiness.hasCredits,
+      hasKnowledgeBase: readiness.hasKnowledgeBase,
+      documentCount: readiness.documentCount,
+      chatbotEnabled: readiness.enabled,
       costPerQuestionCredits: 1,
       costBreakdown: [
         'Query embedding & semantic vector search across your Knowledge Base',

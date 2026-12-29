@@ -27,37 +27,37 @@ export const GRADE_COLOR_TOKENS: Record<
     bg: 'rgba(148, 163, 184, 0.1)',
     text: '#94A3B8',
     border: 'rgba(148, 163, 184, 0.3)',
-    label: 'Scout Pioneer',
+    label: 'Scout',
   },
   SEED: {
     bg: 'rgba(107, 114, 128, 0.1)',
     text: '#6B7280',
     border: 'rgba(107, 114, 128, 0.3)',
-    label: 'Seed Pioneer',
+    label: 'Seed',
   },
   RISING: {
     bg: 'rgba(59, 130, 246, 0.1)',
     text: '#3B82F6',
     border: 'rgba(59, 130, 246, 0.3)',
-    label: 'Rising Pioneer',
+    label: 'Rising',
   },
   PRO: {
     bg: 'rgba(16, 185, 129, 0.1)',
     text: '#10B981',
     border: 'rgba(16, 185, 129, 0.3)',
-    label: 'Pro Pioneer',
+    label: 'Pro',
   },
   MASTER: {
     bg: 'rgba(245, 158, 11, 0.1)',
     text: '#F59E0B',
     border: 'rgba(245, 158, 11, 0.3)',
-    label: 'Master Pioneer',
+    label: 'Master',
   },
   ELITE: {
     bg: 'rgba(139, 92, 246, 0.1)',
     text: '#8B5CF6',
     border: 'rgba(139, 92, 246, 0.3)',
-    label: 'Elite Pioneer',
+    label: 'Elite',
   },
 };
 
@@ -87,10 +87,9 @@ export const PioneerGradeBadge: React.FC<PioneerGradeBadgeProps> = ({
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border transition-colors ${sizeClasses} ${className}`}
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border text-foreground transition-colors ${sizeClasses} ${className}`}
       style={{
         backgroundColor: config.bg,
-        color: config.text,
         borderColor: config.border,
       }}
       title={`${config.label}${points !== undefined ? ` (${points} pts)` : ''}`}

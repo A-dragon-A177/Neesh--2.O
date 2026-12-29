@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Loader2, X, AlertCircle } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import apiClient from '@/lib/api';
 import { isHuddlesEnabled } from '@/lib/featureFlags';
 import {
@@ -10,6 +11,7 @@ import {
 import { HUDDLE_COPY } from './copy';
 import { ExplorerHuddleCard } from './ExplorerHuddleCard';
 import { HuddleOfferSheet } from './HuddleOfferSheet';
+import { ErrorLine, FieldLabel, selectClass } from './parts';
 
 interface HuddleInviteModalProps {
   open: boolean;
@@ -67,7 +69,7 @@ export const HuddleInviteModal: React.FC<HuddleInviteModalProps> = ({
         );
         setCard(loadedCard);
       } catch (err: unknown) {
-        setError(err instanceof Error ? err.message : 'Unable to load Explorer Huddle profile.');
+        setError(err instanceof Error ? err.message : 'Could not open this. Please try again.');
       } finally {
         setLoading(false);
       }
@@ -79,45 +81,26 @@ export const HuddleInviteModal: React.FC<HuddleInviteModalProps> = ({
   if (!open || !isHuddlesEnabled()) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-      <div className="bg-slate-50 border border-slate-200 rounded-sm max-w-2xl w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 shadow-xl relative">
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-base font-extrabold text-slate-950">
-            {step === 'card' ? `Explorer Proof & ${HUDDLE_COPY.huddle}` : HUDDLE_COPY.inviteToHuddle}
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="p-1.5 rounded-sm text-slate-500 hover:text-slate-900 hover:bg-slate-200/70"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+    <Dialog open onOpenChange={(next) => !next && onClose()}>
+      <DialogContent aria-describedby={undefined} className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
+        <DialogTitle className="pr-12 text-xl font-bold">{HUDDLE_COPY.inviteToHuddle}</DialogTitle>
 
         {loading && (
-          <div className="py-12 flex flex-col items-center justify-center gap-2 text-slate-500 text-xs">
-            <Loader2 className="w-6 h-6 animate-spin text-[#0E7C86]" />
-            Loading {HUDDLE_COPY.huddle} profile...
-          </div>
+          <p role="status" className="flex items-center justify-center gap-2 py-12 text-muted-foreground">
+            <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> Loading
+          </p>
         )}
 
-        {error && !loading && (
-          <div className="p-4 rounded-sm bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-            <span>{error}</span>
-          </div>
-        )}
+        {error && !loading && <ErrorLine>{error}</ErrorLine>}
 
         {!loading && !error && card && (
-          <div className="space-y-4">
-            {!initialSparkId && (
-              <div className="p-3 bg-white border border-slate-200 rounded-sm space-y-1.5">
-                <label className="text-xs font-bold text-slate-700 block">
-                  Link this {HUDDLE_COPY.huddle} to one of your Sparks
-                </label>
-                {sparks.length > 0 ? (
+          <div className="space-y-5">
+            {!initialSparkId &&
+              (sparks.length > 0 ? (
+                <div>
+                  <FieldLabel htmlFor="huddle-spark">Which Spark is this about?</FieldLabel>
                   <select
+                    id="huddle-spark"
                     value={selectedSparkId}
                     onChange={(e) => {
                       const nextId = e.target.value;
@@ -126,30 +109,23 @@ export const HuddleInviteModal: React.FC<HuddleInviteModalProps> = ({
                         .then(setCard)
                         .catch(() => {});
                     }}
-                    className="w-full px-3 py-2 text-xs rounded-sm border border-slate-200 bg-white"
+                    className={selectClass}
                   >
                     {sparks.map((sp) => (
                       <option key={sp.id} value={sp.id}>
-                        {sp.title} ({sp.domain})
+                        {sp.title}
                       </option>
                     ))}
                   </select>
-                ) : (
-                  <p className="text-xs text-amber-700">
-                    You need to post at least one Spark before sending a {HUDDLE_COPY.huddle} invite.
-                  </p>
-                )}
-              </div>
-            )}
+                </div>
+              ) : (
+                <p className="rounded-2xl border border-brand bg-brand-soft/40 p-4 text-base">Post a Spark first. Every {HUDDLE_COPY.huddle} is about one of your Sparks.</p>
+              ))}
 
             {step === 'card' ? (
               <ExplorerHuddleCard
                 card={card}
-                onInvite={
-                  (card.paidHuddles || card.freeHuddles) && selectedSparkId
-                    ? () => setStep('offer')
-                    : undefined
-                }
+                onInvite={(card.paidHuddles || card.freeHuddles) && selectedSparkId ? () => setStep('offer') : undefined}
               />
             ) : selectedSparkId ? (
               <HuddleOfferSheet
@@ -166,7 +142,7 @@ export const HuddleInviteModal: React.FC<HuddleInviteModalProps> = ({
             ) : null}
           </div>
         )}
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 };

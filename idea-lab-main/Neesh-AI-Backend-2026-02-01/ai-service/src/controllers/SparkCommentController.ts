@@ -25,18 +25,19 @@ export interface SparkCommentDTO {
 const commentBurstMap = new Map<string, number[]>();
 const recentBodyMap = new Map<string, { normalized: string; ts: number }>();
 
-const COMMENT_BURST_LIMIT = 5;
+const COMMENT_BURST_LIMIT = 20;
 const COMMENT_BURST_WINDOW_MS = 60_000;
-const DUPLICATE_COOLDOWN_MS = 60_000;
+const DUPLICATE_COOLDOWN_MS = 10_000;
 
 export class SparkCommentController {
-  private static checkSpamRateLimit(userId: string, body: string): { ok: boolean; error?: string } {
+  private static checkSpamRateLimit(userId: string, sparkId: string, body: string): { ok: boolean; error?: string } {
     const now = Date.now();
     const normalized = body.trim().toLowerCase().replace(/\s+/g, ' ');
+    const dupKey = `${userId}:${sparkId}`;
 
-    const prevBody = recentBodyMap.get(userId);
+    const prevBody = recentBodyMap.get(dupKey);
     if (prevBody && prevBody.normalized === normalized && now - prevBody.ts < DUPLICATE_COOLDOWN_MS) {
-      return { ok: false, error: 'You already posted that comment recently. Please wait before repeating.' };
+      return { ok: false, error: 'You already posted that comment recently. Please wait a few seconds before repeating.' };
     }
 
     const timestamps = (commentBurstMap.get(userId) || []).filter((ts) => now - ts < COMMENT_BURST_WINDOW_MS);
@@ -47,7 +48,7 @@ export class SparkCommentController {
 
     timestamps.push(now);
     commentBurstMap.set(userId, timestamps);
-    recentBodyMap.set(userId, { normalized, ts: now });
+    recentBodyMap.set(dupKey, { normalized, ts: now });
     return { ok: true };
   }
 
@@ -250,7 +251,7 @@ export class SparkCommentController {
         }
       }
 
-      const spamCheck = this.checkSpamRateLimit(userId, body);
+      const spamCheck = this.checkSpamRateLimit(userId, sparkId, body);
       if (!spamCheck.ok) {
         res.status(429).json({ error: spamCheck.error });
         return;

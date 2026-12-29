@@ -1,10 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Download, Trash2, ShieldAlert, Ban } from "lucide-react";
+import { Database, Download, ShieldAlert, Trash2 } from "lucide-react";
+import { SectionTitle } from "@/components/feed/FeedParts";
+import { panel } from "@/components/PublicPage";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import apiClient from "@/lib/api";
+import { isStoreApp, shareOrigin } from "@/lib/platform";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 
@@ -43,7 +46,7 @@ export function AccountDataSection() {
       setBlocks((prev) => prev.filter((b) => b.blocked_user_id !== blockedUserId));
       toast.success("User unblocked.");
     } catch (err: any) {
-      toast.error(err?.message || "Failed to unblock user.");
+      toast.error(err?.message || "We could not unblock them.");
     } finally {
       setUnblockingId(null);
     }
@@ -64,7 +67,7 @@ export function AccountDataSection() {
       URL.revokeObjectURL(url);
       toast.success("Your data export has downloaded.");
     } catch (err: any) {
-      toast.error(err?.message || "Failed to export data.");
+      toast.error(err?.message || "We could not make your file. Please try again.");
     } finally {
       setExporting(false);
     }
@@ -82,137 +85,121 @@ export function AccountDataSection() {
       setDeleteOpen(false);
       await signOut();
     } catch (err: any) {
-      toast.error(err?.message || "Failed to delete account.");
+      toast.error(err?.message || "We could not delete your account. Please try again.");
     } finally {
       setDeleting(false);
     }
   };
 
   return (
-    <div className="mt-6 space-y-6">
-      {/* Safety Cases & Blocked Users */}
-      <div className="bg-card border border-border/60 rounded-lg p-6 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+    <>
+      <section aria-labelledby="blocked-title" className={panel}>
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div>
-            <h3 className="text-sm font-semibold text-foreground uppercase tracking-wider flex items-center gap-1.5">
-              <ShieldAlert className="w-4 h-4 text-[#0E7C86]" /> Safety &amp; Blocked Users
-            </h3>
-            <p className="text-xs text-muted-foreground mt-1">
-              Review safety cases or appeals, and manage accounts you have blocked. Blocking never cancels paid Huddles or dispute rights.
+            <SectionTitle icon={ShieldAlert} id="blocked-title">
+              Safety
+            </SectionTitle>
+            <p className="mt-2 max-w-md text-[15px] leading-relaxed text-muted-foreground">
+              See your reports and appeals, and the people you blocked. Blocking does not cancel a paid Huddle.
             </p>
           </div>
-          <Button asChild variant="outline" size="sm">
-            <Link to="/cases">My cases &amp; appeals</Link>
+          <Button asChild variant="outline" className="shrink-0">
+            <Link to="/cases">My reports</Link>
           </Button>
         </div>
-
-        <div className="pt-2 border-t border-border/50 space-y-2">
-          <p className="text-xs font-semibold text-foreground flex items-center gap-1.5">
-            <Ban className="w-3.5 h-3.5 text-muted-foreground" /> Blocked accounts ({blocks.length})
-          </p>
-          {blocks.length === 0 ? (
-            <p className="text-xs text-muted-foreground">You haven&apos;t blocked anyone.</p>
-          ) : (
-            <div className="space-y-2">
-              {blocks.map((b) => (
-                <div
-                  key={b.blocked_user_id}
-                  className="flex items-center justify-between gap-3 p-2.5 rounded-md border border-border/50 bg-muted/30 text-xs"
-                >
-                  <div>
-                    <p className="font-semibold text-foreground">{b.displayName || "Neesh Member"}</p>
-                    <p className="text-[11px] text-muted-foreground">
-                      Blocked on {new Date(b.created_at).toLocaleDateString()}
-                    </p>
-                  </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={unblockingId === b.blocked_user_id}
-                    onClick={() => handleUnblock(b.blocked_user_id)}
-                  >
-                    {unblockingId === b.blocked_user_id ? "Unblocking..." : "Unblock"}
-                  </Button>
+        <h3 className="mt-6 border-t border-border pt-5 text-base font-bold">Blocked people ({blocks.length})</h3>
+        {blocks.length === 0 ? (
+          <p className="mt-1 text-[15px] text-muted-foreground">You have not blocked anyone.</p>
+        ) : (
+          <ul className="mt-2 divide-y divide-border">
+            {blocks.map((b) => (
+              <li key={b.blocked_user_id} className="flex items-center justify-between gap-3 py-3">
+                <div className="min-w-0">
+                  <p className="break-words font-semibold">{b.displayName || "Neesh member"}</p>
+                  <p className="text-sm text-muted-foreground">Blocked on {new Date(b.created_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</p>
                 </div>
-              ))}
-            </div>
+                <Button type="button" variant="outline" disabled={unblockingId === b.blocked_user_id} onClick={() => handleUnblock(b.blocked_user_id)}>
+                  {unblockingId === b.blocked_user_id ? "Wait..." : "Unblock"}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section id="account-data" aria-labelledby="account-title" className={panel}>
+        <SectionTitle icon={Database} id="account-title">
+          Account and data
+        </SectionTitle>
+        <p className="mt-2 text-[15px] text-muted-foreground">Get a copy of your data, or delete your account.</p>
+        <div className="mt-5 flex flex-col gap-3 sm:flex-row">
+          {isStoreApp() ? (
+            // The phone app cannot save files itself, so this opens in the phone's browser.
+            <Button asChild variant="outline">
+              <a href={`${shareOrigin()}/profile`} target="_blank" rel="noopener noreferrer">
+                <Download className="text-icon" aria-hidden="true" /> Download my data on the website
+              </a>
+            </Button>
+          ) : (
+            <Button type="button" variant="outline" onClick={handleExport} disabled={exporting}>
+              <Download className="text-icon" aria-hidden="true" /> {exporting ? "Preparing..." : "Download my data"}
+            </Button>
           )}
-        </div>
-      </div>
-
-      {/* Data Export & Deletion */}
-      <div className="bg-card border border-border/60 rounded-lg p-6 space-y-4">
-        <div>
-          <h3 className="text-sm font-semibold text-foreground uppercase tracking-wider">
-            Your Data &amp; Account
-          </h3>
-          <p className="text-xs text-muted-foreground mt-1">
-            Download a copy of your account data or delete your account.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap gap-3">
-          <Button type="button" variant="outline" size="sm" onClick={handleExport} disabled={exporting}>
-            <Download className="w-4 h-4 mr-1.5" />
-            {exporting ? "Preparing..." : "Download my data"}
-          </Button>
-          <Button type="button" variant="destructive" size="sm" onClick={() => setDeleteOpen(true)}>
-            <Trash2 className="w-4 h-4 mr-1.5" />
-            Delete my account
+          <Button type="button" variant="outline" className="border-destructive/40 text-destructive hover:bg-destructive/5" onClick={() => setDeleteOpen(true)}>
+            <Trash2 aria-hidden="true" /> Delete my account
           </Button>
         </div>
+
+        <ul className="mt-5 flex flex-wrap gap-x-6 border-t border-border pt-3">
+          {[["Contact us", "/contact"], ["Privacy", "/privacy"], ["Terms", "/terms"]].map(([label, to]) => (
+            <li key={to}>
+              <Link to={to} className="inline-flex min-h-11 items-center font-semibold text-link hover:underline">
+                {label}
+              </Link>
+            </li>
+          ))}
+        </ul>
 
         <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
           <DialogContent className="max-w-md">
             <DialogHeader>
-              <DialogTitle>Delete your Neesh account?</DialogTitle>
-              <DialogDescription>
-                Please review what will happen before confirming:
-              </DialogDescription>
+              <DialogTitle>Delete your account?</DialogTitle>
+              <DialogDescription>This starts at once.</DialogDescription>
             </DialogHeader>
-            <div className="space-y-3 text-xs text-slate-700">
-              <div className="p-3 rounded-sm bg-rose-50 border border-rose-200 space-y-1">
-                <p className="font-bold text-rose-900">Hidden &amp; removed immediately:</p>
-                <ul className="list-disc pl-4 space-y-0.5">
-                  <li>Your public profile name, bio, and photo</li>
-                  <li>All your Sparks and published Spotlights</li>
-                  <li>Your Spark discussion comments and uploaded files</li>
+            <div className="space-y-4 text-[15px] leading-relaxed">
+              <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-4">
+                <p className="font-bold">Removed from Neesh</p>
+                <ul className="mt-1 list-disc space-y-1 pl-5">
+                  <li>Your name, bio and photo</li>
+                  <li>Your Sparks and Spotlights</li>
+                  <li>Your comments and files</li>
                 </ul>
               </div>
-              <div className="p-3 rounded-sm bg-slate-50 border border-slate-200 space-y-1">
-                <p className="font-bold text-slate-900">Retained only as required:</p>
-                <ul className="list-disc pl-4 space-y-0.5">
-                  <li>Payment &amp; ledger history (tax/accounting law)</li>
-                  <li>Active safety/ban records to prevent abuse</li>
+              <div className="rounded-xl border border-border bg-muted/50 p-4">
+                <p className="font-bold">Kept, because we have to</p>
+                <ul className="mt-1 list-disc space-y-1 pl-5">
+                  <li>Payment records, for tax law</li>
+                  <li>Open safety reports and bans</li>
                 </ul>
               </div>
-              <div className="space-y-1.5">
-                <label className="font-semibold text-slate-900">Type DELETE to confirm:</label>
-                <Input
-                  value={confirmText}
-                  onChange={(e) => setConfirmText(e.target.value)}
-                  placeholder="DELETE"
-                />
+              <div>
+                <label htmlFor="confirm-delete" className="mb-2 block text-sm font-semibold">
+                  Type DELETE to confirm
+                </label>
+                <Input id="confirm-delete" autoComplete="off" value={confirmText} onChange={(e) => setConfirmText(e.target.value)} placeholder="DELETE" className="h-12 text-base" />
               </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <Button type="button" variant="ghost" size="sm" onClick={() => setDeleteOpen(false)}>
-                  Cancel
+              <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+                <Button type="button" variant="outline" onClick={() => setDeleteOpen(false)}>
+                  Keep my account
                 </Button>
-                <Button
-                  type="button"
-                  variant="destructive"
-                  size="sm"
-                  disabled={deleting || confirmText.trim() !== "DELETE"}
-                  onClick={handleDelete}
-                >
-                  {deleting ? "Deleting..." : "Confirm Delete"}
+                <Button type="button" variant="destructive" disabled={deleting || confirmText.trim() !== "DELETE"} onClick={handleDelete}>
+                  {deleting ? "Deleting..." : "Delete my account"}
                 </Button>
               </div>
             </div>
           </DialogContent>
         </Dialog>
-      </div>
-    </div>
+      </section>
+    </>
   );
 }

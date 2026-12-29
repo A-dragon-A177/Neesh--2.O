@@ -1,21 +1,15 @@
 import { useState, useMemo } from "react";
-import {
-    X,
-    Users,
-    Send,
-    CheckCircle2,
-    Clock,
-    Mail,
-    Loader2,
-    ChevronDown,
-    ChevronUp,
-    User,
-} from "lucide-react";
+import { ChevronDown, Loader2 } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import type { ClusterSummary, ClusterDetail, ClusterInstance } from "@/hooks/useNotifications";
-import { toast } from "sonner";
+import { ChoiceTick, Tag, choiceClass } from "@/components/feed/FeedParts";
+import type { ClusterDetail, ClusterInstance, ClusterSummary } from "@/hooks/useNotifications";
+import { timeAgo } from "@/lib/timeAgo";
+import { cn } from "@/lib/utils";
+import { QUESTION_STATUS } from "./questionStatus";
 
 interface ClusterDetailModalProps {
     cluster: ClusterSummary;
@@ -30,38 +24,6 @@ interface ClusterDetailModalProps {
         emailSubject: string,
         sendToAll: boolean
     ) => Promise<any>;
-}
-
-const statusColors: Record<string, { bg: string; text: string; label: string }> = {
-    UNANSWERED: { bg: "bg-red-500/15", text: "text-red-400", label: "Unanswered" },
-    PARTIALLY_ANSWERED: { bg: "bg-amber-500/15", text: "text-amber-400", label: "Partial" },
-    ANSWERED: { bg: "bg-emerald-500/15", text: "text-emerald-400", label: "Answered" },
-    MONITORING: { bg: "bg-blue-500/15", text: "text-blue-400", label: "Monitoring" },
-    RESOLVED: { bg: "bg-gray-500/15", text: "text-gray-400", label: "Resolved" },
-};
-
-const personaColors: Record<string, { bg: string; text: string }> = {
-    developer: { bg: "bg-orange-500/15", text: "text-orange-400" },
-    marketer: { bg: "bg-purple-500/15", text: "text-purple-400" },
-    designer: { bg: "bg-pink-500/15", text: "text-pink-400" },
-    entrepreneur: { bg: "bg-yellow-500/15", text: "text-yellow-400" },
-    investor: { bg: "bg-emerald-500/15", text: "text-emerald-400" },
-    researcher: { bg: "bg-cyan-500/15", text: "text-cyan-400" },
-    default: { bg: "bg-muted", text: "text-muted-foreground" },
-};
-
-function timeAgo(dateStr: string): string {
-    const now = Date.now();
-    const then = new Date(dateStr).getTime();
-    const diff = now - then;
-    const mins = Math.floor(diff / 60000);
-    if (mins < 1) return "just now";
-    if (mins < 60) return `${mins}m ago`;
-    const hours = Math.floor(mins / 60);
-    if (hours < 24) return `${hours}h ago`;
-    const days = Math.floor(hours / 24);
-    if (days < 7) return `${days}d ago`;
-    return new Date(dateStr).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
 export default function ClusterDetailModal({
@@ -104,7 +66,6 @@ export default function ClusterDetailModal({
             return next;
         });
     };
-    const handleToggleSelect = toggleSelect;
 
     const toggleSelectAll = () => {
         if (allUnansweredSelected) {
@@ -113,15 +74,14 @@ export default function ClusterDetailModal({
             setSelectedIds(new Set(unansweredInstances.map((i) => i.id)));
         }
     };
-    const handleToggleSelectAll = toggleSelectAll;
 
     const handleSendToSelected = async () => {
         if (selectedIds.size === 0) {
-            toast.error("Select at least one user to send reply");
+            toast.error("Choose at least one person.");
             return;
         }
         if (!answerText.trim()) {
-            toast.error("Please write an answer");
+            toast.error("Write an answer first.");
             return;
         }
         setSendingType('selected');
@@ -134,7 +94,7 @@ export default function ClusterDetailModal({
                 false
             );
             if (result) {
-                toast.success(`Reply sent to ${result.answeredCount} users`);
+                toast.success(`Reply sent to ${result.answeredCount}`);
                 setAnswerText("");
                 setSelectedIds(new Set());
             }
@@ -145,14 +105,14 @@ export default function ClusterDetailModal({
 
     const handleSendToAll = async () => {
         if (!answerText.trim()) {
-            toast.error("Please write an answer");
+            toast.error("Write an answer first.");
             return;
         }
         setSendingType('all');
         try {
             const result = await onSendReply(cluster.id, [], answerText, emailSubject, true);
             if (result) {
-                toast.success(`Reply sent to ${result.answeredCount} users`);
+                toast.success(`Reply sent to ${result.answeredCount}`);
                 setAnswerText("");
                 setSelectedIds(new Set());
             }
@@ -161,296 +121,148 @@ export default function ClusterDetailModal({
         }
     };
 
-    const sc = statusColors[detail?.status || cluster.status] || statusColors.UNANSWERED;
+    const status = QUESTION_STATUS[detail?.status || cluster.status] || QUESTION_STATUS.UNANSWERED;
+    const asked = detail?.totalAskCount || cluster.totalAskCount;
+    const busy = sendingReply || sendingType !== null;
 
     return (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm">
-            <div className="bg-card rounded-t-3xl sm:rounded-2xl border-t sm:border border-border/30 shadow-2xl w-full sm:w-[95vw] max-w-5xl h-[85vh] sm:max-h-[90vh] flex flex-col overflow-hidden animate-in slide-in-from-bottom sm:zoom-in duration-300">
-                {/* Header */}
-                <div className="p-6 border-b border-border/30 flex-shrink-0">
-                    <div className="flex items-start justify-between gap-4">
-                        <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-3 mb-2">
-                                <div className="w-10 h-10 rounded-xl bg-accent/10 flex items-center justify-center flex-shrink-0">
-                                    <Users className="w-5 h-5 text-accent" />
-                                </div>
-                                <h2 className="text-lg font-display font-semibold truncate">
-                                    {cluster.canonicalQuestion}
-                                </h2>
-                            </div>
-                            <div className="flex items-center gap-3 flex-wrap ml-[52px]">
-                                <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${sc.bg} ${sc.text}`}>
-                                    {sc.label}
-                                </span>
-                                <span className="text-sm text-muted-foreground">
-                                    {detail?.totalAskCount || cluster.totalAskCount} users asked
-                                </span>
-                                <span className="text-xs text-muted-foreground flex items-center gap-1">
-                                    <Clock className="w-3.5 h-3.5" />
-                                    Last: {timeAgo(cluster.lastAskedAt)}
-                                </span>
-                            </div>
-                        </div>
-                        <button
-                            onClick={onClose}
-                            className="w-9 h-9 rounded-xl bg-muted hover:bg-muted/80 flex items-center justify-center transition-colors flex-shrink-0"
-                        >
-                            <X className="w-5 h-5" />
-                        </button>
+        <Dialog open onOpenChange={(open) => !open && onClose()}>
+            <DialogContent
+                aria-describedby={undefined}
+                onOpenAutoFocus={(e) => {
+                    e.preventDefault();
+                    (e.currentTarget as HTMLElement).focus();
+                }}
+                className="flex max-h-[90dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-5xl">
+                <div className="border-b border-border p-5 pr-20 sm:p-6 sm:pr-20">
+                    <DialogTitle className="break-words text-xl font-bold leading-snug">{cluster.canonicalQuestion}</DialogTitle>
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                        <Tag tone={status.tone}>{status.label}</Tag>
+                        <span className="text-sm text-muted-foreground">
+                            {asked} {asked === 1 ? "person" : "people"} asked, last {timeAgo(cluster.lastAskedAt).toLowerCase()}
+                        </span>
                     </div>
                 </div>
 
-                {/* Body */}
-                <div className="flex-1 overflow-y-auto lg:overflow-hidden flex flex-col lg:flex-row">
-                    {/* Left: Audience List */}
-                    <div className="w-full lg:flex-1 lg:overflow-y-auto border-b lg:border-b-0 lg:border-r border-border/30 p-4">
+                <div className="min-h-0 flex-1 overflow-y-auto lg:grid lg:grid-cols-[minmax(0,1fr)_380px] lg:overflow-hidden">
+                    <div className="space-y-5 p-5 sm:p-6 lg:overflow-y-auto">
                         {detailLoading ? (
-                            <div className="flex items-center justify-center py-12">
-                                <Loader2 className="w-5 h-5 animate-spin text-muted-foreground mr-2" />
-                                <span className="text-sm text-muted-foreground">Loading users...</span>
-                            </div>
+                            <p role="status" className="flex items-center justify-center gap-2 py-12 text-muted-foreground">
+                                <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> Loading people
+                            </p>
+                        ) : instances.length === 0 ? (
+                            <p className="py-8 text-center text-base text-muted-foreground">Nobody found for this question.</p>
                         ) : (
                             <>
-                                {/* Select All */}
                                 {unansweredInstances.length > 0 && (
-                                    <div className="flex items-center gap-2 mb-3 px-2">
-                                        <input
-                                            type="checkbox"
-                                            checked={allUnansweredSelected}
-                                            onChange={toggleSelectAll}
-                                            className="w-4 h-4 rounded border-border accent-primary"
-                                        />
-                                        <span className="text-xs font-medium text-muted-foreground">
-                                            Select all unanswered ({unansweredInstances.length})
-                                        </span>
-                                    </div>
-                                )}
-
-                                {/* Unanswered Section */}
-                                {unansweredInstances.length > 0 && (
-                                    <div className="mb-4">
-                                        <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2 px-2">
-                                            Unanswered ({unansweredInstances.length})
-                                        </p>
-                                        <div className="space-y-2">
+                                    <section>
+                                        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                                            <h3 className="text-base font-bold">Waiting for you ({unansweredInstances.length})</h3>
+                                            <button type="button" onClick={toggleSelectAll} className="min-h-11 rounded-full px-3 text-sm font-semibold text-link hover:bg-tint">
+                                                {allUnansweredSelected ? "Clear all" : "Select all"}
+                                            </button>
+                                        </div>
+                                        <ul className="space-y-2">
                                             {unansweredInstances.map((instance) => (
-                                                <InstanceRow
-                                                    key={instance.id}
-                                                    instance={instance}
-                                                    selected={selectedIds.has(instance.id)}
-                                                    onToggle={() => toggleSelect(instance.id)}
-                                                />
+                                                <PersonRow key={instance.id} instance={instance} selected={selectedIds.has(instance.id)} onToggle={() => toggleSelect(instance.id)} />
                                             ))}
-                                        </div>
-                                    </div>
+                                        </ul>
+                                    </section>
                                 )}
-
-                                {/* Answered Section */}
                                 {answeredInstances.length > 0 && (
-                                    <div>
-                                        <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2 px-2">
-                                            Answered ({answeredInstances.length})
-                                        </p>
-                                        <div className="space-y-2">
+                                    <section>
+                                        <h3 className="mb-2 text-base font-bold">Answered ({answeredInstances.length})</h3>
+                                        <ul className="space-y-2">
                                             {answeredInstances.map((instance) => (
-                                                <InstanceRow
-                                                    key={instance.id}
-                                                    instance={instance}
-                                                    selected={false}
-                                                    onToggle={() => { }}
-                                                    disabled
-                                                />
+                                                <PersonRow key={instance.id} instance={instance} />
                                             ))}
-                                        </div>
-                                    </div>
-                                )}
-
-                                {instances.length === 0 && (
-                                    <div className="text-center py-8 text-sm text-muted-foreground">
-                                        No users found for this question cluster
-                                    </div>
+                                        </ul>
+                                    </section>
                                 )}
                             </>
                         )}
                     </div>
 
-                    {/* Right: Reply Panel */}
-                    <div className="w-full lg:w-[380px] flex flex-col p-4 lg:overflow-y-auto flex-shrink-0">
-                        <h3 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
-                            <Mail className="w-4 h-4 text-primary" />
-                            Reply & Notify
-                        </h3>
-
-                        {/* Email Subject */}
-                        <div className="mb-3">
-                            <label className="text-xs font-medium text-muted-foreground mb-1 block">
-                                Email Subject
+                    <div className="space-y-4 border-t border-border p-5 sm:p-6 lg:overflow-y-auto lg:border-l lg:border-t-0">
+                        <h3 className="text-base font-bold">Reply by email</h3>
+                        <div>
+                            <label htmlFor="cluster-subject" className="mb-2 block text-sm font-semibold">
+                                Subject
                             </label>
-                            <Input
-                                value={emailSubject}
-                                onChange={(e) => setEmailSubject(e.target.value)}
-                                className="h-9 text-sm"
-                                placeholder="Re: Your question about..."
-                            />
+                            <Input id="cluster-subject" value={emailSubject} onChange={(e) => setEmailSubject(e.target.value)} />
                         </div>
-
-                        {/* Answer */}
-                        <div className="mb-4 flex-1 flex flex-col">
-                            <label className="text-xs font-medium text-muted-foreground mb-1 block">
-                                Your Answer
+                        <div>
+                            <label htmlFor="cluster-answer" className="mb-2 block text-sm font-semibold">
+                                Your answer
                             </label>
-                            <Textarea
-                                value={answerText}
-                                onChange={(e) => setAnswerText(e.target.value)}
-                                placeholder="Type your answer here..."
-                                className="flex-1 min-h-[120px] text-sm resize-none"
-                            />
+                            <Textarea id="cluster-answer" rows={5} value={answerText} onChange={(e) => setAnswerText(e.target.value)} />
                         </div>
-
-                        {/* Actions */}
                         <div className="space-y-2">
-                            <Button
-                                onClick={handleSendToSelected}
-                                disabled={sendingReply || sendingType !== null || selectedIds.size === 0 || !answerText.trim()}
-                                className="w-full gap-2"
-                                size="sm"
-                            >
-                                {sendingType === 'selected' || (sendingReply && sendingType === null) ? (
-                                    <Loader2 className="w-4 h-4 animate-spin" />
-                                ) : (
-                                    <Send className="w-4 h-4" />
-                                )}
-                                Send to Selected ({selectedIds.size})
+                            <Button className="w-full" onClick={handleSendToSelected} disabled={busy || selectedIds.size === 0 || !answerText.trim()}>
+                                {sendingType === "selected" && <Loader2 className="animate-spin" aria-hidden="true" />}
+                                Send to selected ({selectedIds.size})
                             </Button>
-                            <Button
-                                onClick={handleSendToAll}
-                                disabled={sendingReply || sendingType !== null || unansweredInstances.length === 0 || !answerText.trim()}
-                                variant="outline"
-                                className="w-full gap-2"
-                                size="sm"
-                            >
-                                {sendingType === 'all' ? (
-                                    <Loader2 className="w-4 h-4 animate-spin" />
-                                ) : (
-                                    <Send className="w-4 h-4" />
-                                )}
-                                Send to All Unanswered ({unansweredInstances.length})
+                            <Button className="w-full" variant="secondary" onClick={handleSendToAll} disabled={busy || unansweredInstances.length === 0 || !answerText.trim()}>
+                                {sendingType === "all" && <Loader2 className="animate-spin" aria-hidden="true" />}
+                                Send to everyone waiting ({unansweredInstances.length})
                             </Button>
                         </div>
 
-                        {/* Reply History */}
                         {replyHistory.length > 0 && (
-                            <div className="mt-4 border-t border-border/30 pt-4">
+                            <div>
                                 <button
+                                    type="button"
+                                    aria-expanded={showReplyHistory}
                                     onClick={() => setShowReplyHistory(!showReplyHistory)}
-                                    className="flex items-center gap-2 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors w-full"
+                                    className="flex min-h-11 w-full items-center justify-between text-sm font-semibold"
                                 >
-                                    {showReplyHistory ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-                                    Reply History ({replyHistory.length})
+                                    Earlier replies ({replyHistory.length})
+                                    <ChevronDown className={cn("h-5 w-5 transition-transform", showReplyHistory && "rotate-180")} aria-hidden="true" />
                                 </button>
                                 {showReplyHistory && (
-                                    <div className="mt-2 space-y-2 max-h-[200px] overflow-y-auto">
+                                    <ul className="space-y-2">
                                         {replyHistory.map((reply) => (
-                                            <div
-                                                key={reply.id}
-                                                className="p-3 bg-muted/30 rounded-xl text-xs"
-                                            >
-                                                <div className="flex items-center justify-between mb-1">
-                                                    <span className="text-muted-foreground">
-                                                        Sent to {reply.recipientCount} users
-                                                    </span>
-                                                    <span className="text-muted-foreground">{timeAgo(reply.sentAt)}</span>
-                                                </div>
-                                                <p className="text-foreground line-clamp-3">{reply.answerContent}</p>
-                                            </div>
+                                            <li key={reply.id} className="rounded-2xl bg-muted p-4">
+                                                <p className="text-[13px] text-muted-foreground">
+                                                    Sent to {reply.recipientCount} {reply.recipientCount === 1 ? "person" : "people"}, {timeAgo(reply.sentAt).toLowerCase()}
+                                                </p>
+                                                <p className="mt-1 whitespace-pre-wrap break-words text-sm">{reply.answerContent}</p>
+                                            </li>
                                         ))}
-                                    </div>
+                                    </ul>
                                 )}
                             </div>
                         )}
                     </div>
                 </div>
-            </div>
-        </div>
+            </DialogContent>
+        </Dialog>
     );
 }
 
-// ===== Instance Row Component =====
-
-function InstanceRow({
-    instance,
-    selected,
-    onToggle,
-    disabled = false,
-}: {
-    instance: ClusterInstance;
-    selected: boolean;
-    onToggle: () => void;
-    disabled?: boolean;
-}) {
-    const isAnswered = instance.status === "ANSWERED";
-    const pc = personaColors[instance.userPersona?.toLowerCase() || ""] || personaColors.default;
-
+/** One person who asked. Leave out onToggle when they already have an answer. */
+function PersonRow({ instance, selected = false, onToggle }: { instance: ClusterInstance; selected?: boolean; onToggle?: () => void }) {
+    const text = (
+        <span className="block min-w-0 flex-1">
+            <span className="block break-words text-sm font-semibold">
+                {instance.userName || "Visitor"}
+                {instance.userPersona && <span className="font-normal capitalize text-muted-foreground">, {instance.userPersona}</span>}
+            </span>
+            {instance.userEmail && <span className="block break-all text-[13px] text-muted-foreground">{instance.userEmail}</span>}
+            <span className="mt-1 block break-words text-sm leading-relaxed">{instance.originalQuestion}</span>
+            <span className="mt-1 block text-[13px] text-muted-foreground">
+                {instance.answeredAt ? `Answered ${timeAgo(instance.answeredAt).toLowerCase()}` : `Asked ${timeAgo(instance.askedAt).toLowerCase()}`}
+            </span>
+        </span>
+    );
+    if (!onToggle) return <li className="flex gap-3 rounded-2xl bg-muted p-4">{text}</li>;
     return (
-        <div
-            onClick={disabled ? undefined : onToggle}
-            className={`flex items-start gap-3 p-3 rounded-xl border transition-all duration-150 ${disabled ? "opacity-70 cursor-default" : "cursor-pointer hover:bg-muted/20"
-                } ${selected ? "border-primary/50 bg-primary/5" : "border-border/30"} ${isAnswered ? "border-emerald-500/20 bg-emerald-500/5" : ""
-                }`}
-        >
-            {/* Checkbox */}
-            {!disabled && (
-                <input
-                    type="checkbox"
-                    checked={selected}
-                    onChange={onToggle}
-                    onClick={(e) => e.stopPropagation()}
-                    className="w-4 h-4 rounded border-border accent-primary mt-0.5 flex-shrink-0"
-                />
-            )}
-            {disabled && isAnswered && (
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 mt-0.5 flex-shrink-0" />
-            )}
-
-            {/* Avatar */}
-            <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center flex-shrink-0">
-                <User className="w-4 h-4 text-muted-foreground" />
-            </div>
-
-            {/* Info */}
-            <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 mb-0.5">
-                    <span className="text-sm font-medium text-foreground truncate">
-                        {instance.userName || "Anonymous"}
-                    </span>
-                    {instance.userPersona && (
-                        <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded ${pc.bg} ${pc.text}`}>
-                            {instance.userPersona}
-                        </span>
-                    )}
-                </div>
-                {instance.userEmail && (
-                    <p className="text-xs text-muted-foreground truncate mb-1">{instance.userEmail}</p>
-                )}
-                <p className="text-xs text-muted-foreground/80 italic">
-                    "{instance.originalQuestion}"
-                </p>
-                <div className="flex items-center gap-3 mt-1">
-                    <span className="text-[10px] text-muted-foreground flex items-center gap-1">
-                        <Clock className="w-3 h-3" />
-                        {timeAgo(instance.askedAt)}
-                    </span>
-                    <span className="text-[10px] text-muted-foreground uppercase">
-                        via {instance.source}
-                    </span>
-                    {isAnswered && instance.answeredAt && (
-                        <span className="text-[10px] text-emerald-400 flex items-center gap-1">
-                            <CheckCircle2 className="w-3 h-3" />
-                            Answered {timeAgo(instance.answeredAt)}
-                        </span>
-                    )}
-                </div>
-            </div>
-        </div>
+        <li>
+            <label className={cn(choiceClass(selected), "flex cursor-pointer items-start gap-3 p-4")}>
+                <input type="checkbox" checked={selected} onChange={onToggle} className="sr-only" />
+                <ChoiceTick on={selected} />
+                {text}
+            </label>
+        </li>
     );
 }

@@ -1,17 +1,13 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import { MessageSquare } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  ArrowRight,
-  Clock,
-  CreditCard,
-  Loader2,
-  MessageSquare,
-  Wallet,
-} from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { CardSkeletons, Chip, ChipRow, Notice, SectionTitle, Stat, Tag } from '@/components/feed/FeedParts';
 import { isHuddlesEnabled } from '@/lib/featureFlags';
 import { listHuddles, type HuddleDTO } from '@/lib/huddlesApi';
 import { HUDDLE_COPY } from './copy';
 import { formatDurationLabel, formatRupees } from './money';
+import { huddleStateLabel } from './parts';
 
 type InboxTab = 'offers' | 'upcoming' | 'open' | 'awaiting' | 'history' | 'earnings';
 
@@ -22,25 +18,32 @@ interface HuddlesInboxPanelProps {
 const TAB_DEFS: Array<{ id: InboxTab; label: string; explorerOnly?: boolean }> = [
   { id: 'offers', label: 'Offers' },
   { id: 'upcoming', label: 'Upcoming' },
-  { id: 'open', label: 'Open' },
-  { id: 'awaiting', label: 'Awaiting note' },
-  { id: 'history', label: 'History' },
+  { id: 'open', label: 'Open now' },
+  { id: 'awaiting', label: 'Waiting for note' },
+  { id: 'history', label: 'Past' },
   { id: 'earnings', label: 'Earnings', explorerOnly: true },
 ];
 
 export const HuddlesInboxPanel: React.FC<HuddlesInboxPanelProps> = ({ role }) => {
   const [huddles, setHuddles] = useState<HuddleDTO[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [activeTab, setActiveTab] = useState<InboxTab>('offers');
 
-  useEffect(() => {
+  const load = useCallback(() => {
     if (!isHuddlesEnabled()) return;
     setLoading(true);
+    setFailed(false);
     listHuddles(role)
       .then((res) => setHuddles(res.huddles || []))
-      .catch(() => setHuddles([]))
+      .catch(() => {
+        setHuddles([]);
+        setFailed(true);
+      })
       .finally(() => setLoading(false));
   }, [role]);
+
+  useEffect(() => load(), [load]);
 
   const buckets = useMemo(() => {
     const map: Record<Exclude<InboxTab, 'earnings'>, HuddleDTO[]> = {
@@ -88,161 +91,89 @@ export const HuddlesInboxPanel: React.FC<HuddlesInboxPanelProps> = ({ role }) =>
   const netEarningsPaise = Math.max(0, totalGrossPaise - totalCommissionPaise);
 
   return (
-    <section className="mb-10 bg-white border border-slate-200 rounded-sm p-5 sm:p-6 shadow-sm">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-        <div className="flex items-center gap-2">
-          <MessageSquare className="w-5 h-5 text-[#0E7C86]" />
-          <h2 className="text-xl font-extrabold text-slate-950">{HUDDLE_COPY.myHuddles}</h2>
-        </div>
+    <section className="mb-10">
+      <SectionTitle icon={MessageSquare}>{HUDDLE_COPY.myHuddles}</SectionTitle>
+      <ChipRow label={HUDDLE_COPY.myHuddles} className="mt-2">
+        {visibleTabs.map((tab) => {
+          const count = tab.id === 'earnings' ? earningsRows.length : buckets[tab.id].length;
+          return (
+            <Chip key={tab.id} selected={activeTab === tab.id} onClick={() => setActiveTab(tab.id)}>
+              {tab.label}
+              {count > 0 && ` (${count})`}
+            </Chip>
+          );
+        })}
+      </ChipRow>
 
-        <div className="flex flex-wrap gap-1.5">
-          {visibleTabs.map((tab) => {
-            const count =
-              tab.id === 'earnings' ? earningsRows.length : buckets[tab.id].length;
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={`px-3 py-1.5 rounded-sm text-xs font-bold transition-colors ${
-                  active
-                    ? 'bg-slate-950 text-white'
-                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                }`}
-              >
-                {tab.label} ({count})
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {loading ? (
-        <div className="py-10 flex items-center justify-center gap-2 text-xs text-slate-500">
-          <Loader2 className="w-4 h-4 animate-spin" /> Loading {HUDDLE_COPY.huddles}...
-        </div>
-      ) : activeTab === 'earnings' ? (
-        <div className="space-y-4">
-          <div className="grid sm:grid-cols-3 gap-3">
-            <div className="p-4 rounded-sm bg-slate-50 border border-slate-200">
-              <div className="text-[11px] font-bold uppercase text-slate-500">Gross Paid Huddles</div>
-              <div className="text-xl font-extrabold text-slate-950 mt-1">
-                {formatRupees(totalGrossPaise)}
-              </div>
-            </div>
-            <div className="p-4 rounded-sm bg-slate-50 border border-slate-200">
-              <div className="text-[11px] font-bold uppercase text-slate-500">Platform Commission (2%)</div>
-              <div className="text-xl font-extrabold text-slate-700 mt-1">
-                -{formatRupees(totalCommissionPaise)}
-              </div>
-            </div>
-            <div className="p-4 rounded-sm bg-emerald-50 border border-emerald-200">
-              <div className="text-[11px] font-bold uppercase text-emerald-700 flex items-center gap-1">
-                <Wallet className="w-3.5 h-3.5" /> Explorer Net Share (before TDS/TCS)
-              </div>
-              <div className="text-xl font-extrabold text-emerald-800 mt-1">
-                {formatRupees(netEarningsPaise)}
-              </div>
-            </div>
-          </div>
-
-          {earningsRows.length === 0 ? (
-            <p className="text-xs text-slate-500">No completed paid {HUDDLE_COPY.huddles} yet.</p>
-          ) : (
-            <div className="space-y-2">
-              {earningsRows.map((h) => {
-                const net = (h.agreed_price_paise || 0) - (h.explorer_commission_paise || 0);
-                return (
-                  <div
-                    key={h.id}
-                    className="p-3 rounded-sm border border-slate-200 flex items-center justify-between text-xs"
-                  >
+      <div className="mt-3">
+        {loading ? (
+          <CardSkeletons count={2} label={`Loading ${HUDDLE_COPY.huddles}`} />
+        ) : failed ? (
+          <Notice role="alert" title={`Could not load your ${HUDDLE_COPY.huddles}`} text="Check your connection and try again.">
+            <Button onClick={load}>Try again</Button>
+          </Notice>
+        ) : activeTab === 'earnings' ? (
+          <div className="space-y-3">
+            <dl className="grid gap-2 sm:grid-cols-3">
+              <Stat value={formatRupees(netEarningsPaise)} label="You earned, before tax" className="bg-card" />
+              <Stat value={formatRupees(totalGrossPaise)} label="Founders paid" className="bg-card" />
+              <Stat value={formatRupees(totalCommissionPaise)} label="Neesh fee (2%)" className="bg-card" />
+            </dl>
+            {earningsRows.length === 0 ? (
+              <p className="rounded-3xl border border-border bg-card shadow-sm p-6 text-base text-muted-foreground">No paid {HUDDLE_COPY.huddles} finished yet.</p>
+            ) : (
+              <ul className="divide-y divide-border rounded-3xl border border-border bg-card shadow-sm px-5 py-1">
+                {earningsRows.map((h) => (
+                  <li key={h.id} className="flex items-center justify-between gap-3 py-3">
                     <div>
-                      <span className="font-bold text-slate-900">
-                        {formatRupees(net)}
-                      </span>{' '}
-                      <span className="text-slate-500">
-                        (Gross {formatRupees(h.agreed_price_paise || 0)} ·{' '}
-                        {h.agreed_duration_minutes
-                          ? formatDurationLabel(h.agreed_duration_minutes)
-                          : '—'}
-                        )
-                      </span>
+                      <p className="text-base font-bold">{formatRupees((h.agreed_price_paise || 0) - (h.explorer_commission_paise || 0))}</p>
+                      {h.agreed_duration_minutes && <p className="text-sm text-muted-foreground">{formatDurationLabel(h.agreed_duration_minutes)}</p>}
                     </div>
-                    <Link
-                      to={`/huddles/${h.id}`}
-                      className="font-bold text-[#0E7C86] hover:underline"
-                    >
-                      View →
-                    </Link>
+                    <Button asChild variant="secondary">
+                      <Link to={`/huddles/${h.id}`}>Open</Link>
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        ) : activeItems.length === 0 ? (
+          <Notice title="Nothing here" text={`${HUDDLE_COPY.huddles} are short private chats between a Founder and an Explorer.`} />
+        ) : (
+          <ul className="space-y-3">
+            {activeItems.map((h) => {
+              const needsPay = role === 'founder' && h.state === 'AGREED' && !h.is_free;
+              const mine = role === 'founder' ? h.founder_msg_count : h.explorer_msg_count;
+              const theirs = role === 'founder' ? h.explorer_msg_count : h.founder_msg_count;
+              return (
+                <li key={h.id} className="rounded-3xl border border-border bg-card shadow-sm p-5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Tag tone="blue">{huddleStateLabel(h.state)}</Tag>
+                    {(h.is_free || h.agreed_price_paise) && <Tag>{h.is_free ? 'Free' : formatRupees(h.agreed_price_paise || 0)}</Tag>}
+                    {h.agreed_duration_minutes && <Tag>{formatDurationLabel(h.agreed_duration_minutes)}</Tag>}
                   </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      ) : activeItems.length === 0 ? (
-        <div className="py-8 text-center text-xs text-slate-500 border border-dashed border-slate-200 rounded-sm">
-          No {HUDDLE_COPY.huddles.toLowerCase()} in {activeTab}.
-        </div>
-      ) : (
-        <div className="space-y-3">
-          {activeItems.map((h) => {
-            const needsPay = role === 'founder' && h.state === 'AGREED' && !h.is_free;
-            return (
-              <div
-                key={h.id}
-                className="p-4 rounded-sm border border-slate-200 hover:border-[#85CED1] flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors"
-              >
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <span className="px-2 py-0.5 rounded-sm bg-[#85CED1]/20 border border-[#85CED1] text-[#0E7C86] font-bold">
-                      {h.state}
-                    </span>
-                    <span className="font-bold text-slate-950">
-                      {h.is_free
-                        ? 'Free'
-                        : h.agreed_price_paise
-                        ? formatRupees(h.agreed_price_paise)
-                        : 'Pending terms'}
-                    </span>
-                    {h.agreed_duration_minutes && (
-                      <span className="text-slate-500 inline-flex items-center gap-1">
-                        <Clock className="w-3 h-3" />
-                        {formatDurationLabel(h.agreed_duration_minutes)}
-                      </span>
-                    )}
-                    {(h.state === 'OPEN' || h.state === 'CLOSED_AWAITING_NOTE') && (
-                      <span className="text-slate-500">
-                        · Msgs: F {h.founder_msg_count}/5 · E {h.explorer_msg_count}/5
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-xs text-slate-700 line-clamp-2">{h.message}</p>
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                  {needsPay && (
-                    <Link
-                      to={`/huddles/${h.id}/pay`}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-sm bg-slate-950 hover:bg-slate-800 text-white text-xs font-bold"
-                    >
-                      <CreditCard className="w-3.5 h-3.5" /> Pay Now
-                    </Link>
+                  <p className="mt-3 line-clamp-2 break-words text-base font-semibold">{h.message}</p>
+                  {(h.state === 'OPEN' || h.state === 'CLOSED_AWAITING_NOTE') && (
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      Messages: you {mine} of 5, {role === 'founder' ? 'Explorer' : 'Founder'} {theirs} of 5
+                    </p>
                   )}
-                  <Link
-                    to={`/huddles/${h.id}`}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-sm bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 text-xs font-extrabold"
-                  >
-                    Open <ArrowRight className="w-3.5 h-3.5" />
-                  </Link>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
+                  <div className="mt-4 flex gap-2">
+                    {needsPay && (
+                      <Button asChild>
+                        <Link to={`/huddles/${h.id}/pay`}>Pay now</Link>
+                      </Button>
+                    )}
+                    <Button asChild variant={needsPay ? 'secondary' : 'default'}>
+                      <Link to={`/huddles/${h.id}`}>Open</Link>
+                    </Button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
     </section>
   );
 };

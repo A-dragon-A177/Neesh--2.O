@@ -1,5 +1,9 @@
 import React, { useState } from 'react';
-import { AlertCircle, CheckCircle2, RefreshCw, Star } from 'lucide-react';
+import { Star } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { ChoiceTick, Tag, choiceClass } from '@/components/feed/FeedParts';
+import { cn } from '@/lib/utils';
 import {
   getExplorerHuddleCard,
   submitHuddleReview,
@@ -10,6 +14,7 @@ import {
 import { isHuddlesEnabled } from '@/lib/featureFlags';
 import { HUDDLE_COPY } from './copy';
 import { HuddleOfferSheet } from './HuddleOfferSheet';
+import { ErrorLine, FieldLabel, HuddleCard } from './parts';
 
 interface HuddleWrapUpProps {
   huddle: HuddleDTO;
@@ -41,7 +46,7 @@ export const HuddleWrapUp: React.FC<HuddleWrapUpProps> = ({
     setErrMsg(null);
     const trimmed = reviewText.trim();
     if (rating <= 2 && trimmed.length < 10) {
-      setErrMsg('Please explain why (at least 10 characters) for a 1 or 2 star rating.');
+      setErrMsg('Tell us why in at least 10 letters.');
       return;
     }
     setBusy(true);
@@ -54,7 +59,7 @@ export const HuddleWrapUp: React.FC<HuddleWrapUpProps> = ({
       onUpdated?.(res.huddle);
       setMsg('Review saved.');
     } catch (err: unknown) {
-      setErrMsg(err instanceof Error ? err.message : 'Failed to save review');
+      setErrMsg(err instanceof Error ? err.message : 'Could not save your review. Please try again.');
     } finally {
       setBusy(false);
     }
@@ -73,13 +78,13 @@ export const HuddleWrapUp: React.FC<HuddleWrapUpProps> = ({
       setVisibleInShowcase(res.visibleInShowcase);
       setMsg(
         res.contentCheckFailed
-          ? 'Please remove contact details before showing this note.'
+          ? 'Take out the contact details before you show this note.'
           : nextConsent
-          ? 'Showcase consent saved.'
-          : 'Showcase consent withdrawn.'
+          ? 'Saved. You said yes.'
+          : 'Saved. This note stays private.'
       );
     } catch (err: unknown) {
-      setErrMsg(err instanceof Error ? err.message : 'Failed to update showcase consent');
+      setErrMsg(err instanceof Error ? err.message : 'Could not save this. Please try again.');
     } finally {
       setBusy(false);
     }
@@ -95,150 +100,100 @@ export const HuddleWrapUp: React.FC<HuddleWrapUpProps> = ({
       setCard(c);
       setShowHuddleAgain(true);
     } catch (err: unknown) {
-      setErrMsg(err instanceof Error ? err.message : 'Unable to load Explorer card for rebooking');
+      setErrMsg(err instanceof Error ? err.message : 'Could not open the invite. Please try again.');
     }
   };
 
   return (
-    <div className="bg-white border border-emerald-200 rounded-sm p-5 sm:p-6 space-y-6">
-      <div className="flex items-center gap-2 text-emerald-700 text-sm font-extrabold">
-        <CheckCircle2 className="w-5 h-5" />
-        {HUDDLE_COPY.huddle} Completed
-      </div>
-
-      {/* Review section (Founder once) */}
+    <HuddleCard title={`This ${HUDDLE_COPY.huddle} is done`} className="space-y-6">
       {callerRole === 'FOUNDER' && !huddle.review_rating && (
-        <form onSubmit={handleReviewSubmit} className="space-y-3 border-b border-slate-200 pb-5">
-          <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-700">
-            Rate this {HUDDLE_COPY.huddle}
-          </h4>
-          <div className="flex items-center gap-1.5">
-            {[1, 2, 3, 4, 5].map((star) => (
-              <button key={star} type="button" onClick={() => setRating(star)}>
-                <Star
-                  className={`w-5 h-5 ${
-                    rating >= star ? 'text-amber-400 fill-amber-400' : 'text-slate-300'
-                  }`}
-                />
-              </button>
-            ))}
+        <form onSubmit={handleReviewSubmit} className="space-y-3">
+          <fieldset>
+            <legend className="text-base font-bold">How was it?</legend>
+            <div className="-ml-2 mt-1 flex">
+              {[1, 2, 3, 4, 5].map((star) => (
+                <label key={star} className="flex h-12 w-12 cursor-pointer items-center justify-center rounded-full has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring">
+                  <input
+                    type="radio"
+                    name="huddle-rating"
+                    checked={rating === star}
+                    onChange={() => setRating(star)}
+                    aria-label={`${star} out of 5`}
+                    className="sr-only"
+                  />
+                  <Star aria-hidden="true" className={cn('h-8 w-8', rating >= star ? 'fill-icon text-icon' : 'text-input')} />
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <div>
+            <FieldLabel htmlFor="huddle-review" count={`${reviewText.length}/140`}>
+              {rating <= 2 ? 'What went wrong?' : 'A short review (optional)'}
+            </FieldLabel>
+            <Input id="huddle-review" maxLength={140} required={rating <= 2} value={reviewText} onChange={(e) => setReviewText(e.target.value)} />
           </div>
-          <input
-            type="text"
-            maxLength={140}
-            required={rating <= 2}
-            value={reviewText}
-            onChange={(e) => setReviewText(e.target.value)}
-            placeholder={
-              rating <= 2
-                ? 'Required reason for 1-2 star rating (min 10 chars, max 140)'
-                : 'Optional one-line review (max 140 chars)'
-            }
-            className="w-full bg-slate-50 border border-slate-200 rounded-sm px-3 py-2 text-xs"
-          />
-          {rating <= 2 && (
-            <p className="text-[11px] text-amber-700">
-              A reason of at least 10 characters is required for 1 or 2 star ratings.
-            </p>
-          )}
-          <button
-            type="submit"
-            disabled={busy}
-            className="px-4 py-2 rounded-sm bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 text-xs font-extrabold"
-          >
-            Submit Review
-          </button>
+          <Button type="submit" disabled={busy}>
+            Send review
+          </Button>
         </form>
       )}
 
       {huddle.review_rating && (
-        <div className="p-3 rounded-sm bg-amber-50 border border-amber-200 text-xs">
-          <strong>Review ({huddle.review_rating}/5 ★):</strong> {huddle.review_text || 'No comment'}
+        <div className="rounded-2xl border border-brand bg-brand-soft/40 p-4">
+          <p className="text-sm font-bold text-link">Review: {huddle.review_rating} out of 5</p>
+          {huddle.review_text && <p className="mt-1 break-words text-base">{huddle.review_text}</p>}
         </div>
       )}
 
-      {/* Showcase Consent */}
       {!huddle.ever_disputed && (
         <div className="space-y-3">
-          <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-700">
-            Show this {HUDDLE_COPY.closingNote} on the Explorer&apos;s card?
-          </h4>
+          <h3 className="text-base font-bold">Show this {HUDDLE_COPY.closingNote} on the Explorer&apos;s card?</h3>
           {callerRole === 'FOUNDER' && (
-            <div className="flex flex-wrap gap-4 text-xs">
-              <label className="inline-flex items-center gap-1.5">
-                <input
-                  type="radio"
-                  name="showcase-attr"
-                  checked={attribution === 'ANONYMOUS'}
-                  onChange={() => setAttribution('ANONYMOUS')}
-                />
-                Anonymous (Founder · Domain)
-              </label>
-              <label className="inline-flex items-center gap-1.5">
-                <input
-                  type="radio"
-                  name="showcase-attr"
-                  checked={attribution === 'NAMED'}
-                  onChange={() => setAttribution('NAMED')}
-                />
-                Named (Your Name &amp; Startup)
-              </label>
-            </div>
+            <fieldset className="grid gap-2 sm:grid-cols-2">
+              <legend className="sr-only">How your name appears</legend>
+              {(
+                [
+                  ['ANONYMOUS', 'Hide my name'],
+                  ['NAMED', 'Show my name and startup'],
+                ] as const
+              ).map(([value, label]) => (
+                <label key={value} className={cn(choiceClass(attribution === value), 'flex min-h-14 cursor-pointer items-center gap-3 px-4 py-3')}>
+                  <input type="radio" name="showcase-attr" checked={attribution === value} onChange={() => setAttribution(value)} className="sr-only" />
+                  <ChoiceTick on={attribution === value} />
+                  <span className="text-sm font-semibold">{label}</span>
+                </label>
+              ))}
+            </fieldset>
           )}
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => handleConsentSave(true)}
-              className={`px-3.5 py-1.5 rounded-sm text-xs font-bold border ${
-                consent
-                  ? 'bg-emerald-600 text-white border-emerald-600'
-                  : 'bg-white text-slate-800 border-slate-300'
-              }`}
-            >
-              Yes, Show Note
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => handleConsentSave(false)}
-              className="px-3.5 py-1.5 rounded-sm text-xs font-bold border border-slate-200 text-slate-600"
-            >
-              No / Withdraw
-            </button>
-            {visibleInShowcase && (
-              <span className="text-[11px] font-bold text-emerald-700">✓ Visible in showcase</span>
-            )}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" disabled={busy} aria-pressed={consent} onClick={() => handleConsentSave(true)} className={cn(consent && 'bg-foreground text-background hover:bg-foreground/90')}>
+              Yes, show it
+            </Button>
+            <Button variant="secondary" disabled={busy} onClick={() => handleConsentSave(false)}>
+              No, keep it private
+            </Button>
+            {visibleInShowcase && <Tag tone="blue">Showing now</Tag>}
           </div>
-          {contentFailed && (
-            <p className="text-xs font-bold text-red-600">
-              Remove contact details to show this note.
-            </p>
-          )}
+          {contentFailed && <ErrorLine>Take out the contact details to show this note.</ErrorLine>}
         </div>
       )}
 
-      {msg && <p className="text-xs font-semibold text-[#0E7C86]">{msg}</p>}
-      {errMsg && (
-        <div className="p-2.5 rounded-sm bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2">
-          <AlertCircle className="w-4 h-4" /> <span>{errMsg}</span>
-        </div>
+      {msg && (
+        <p role="status" className="text-sm font-semibold text-link">
+          {msg}
+        </p>
       )}
+      {errMsg && <ErrorLine>{errMsg}</ErrorLine>}
 
-      {/* Huddle again */}
-      {callerRole === 'FOUNDER' && (
-        <div className="pt-3 border-t border-slate-200">
-          {!showHuddleAgain ? (
-            <button
-              type="button"
-              onClick={openHuddleAgain}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-sm bg-slate-950 text-white text-xs font-bold hover:bg-slate-800"
-            >
-              <RefreshCw className="w-3.5 h-3.5" /> {HUDDLE_COPY.huddleAgain}
-            </button>
-          ) : (
-            card &&
-            huddle.spark_id && (
+      {callerRole === 'FOUNDER' &&
+        (!showHuddleAgain ? (
+          <Button variant="secondary" onClick={openHuddleAgain}>
+            {HUDDLE_COPY.huddleAgain}
+          </Button>
+        ) : (
+          card &&
+          huddle.spark_id && (
+            <div className="border-t border-border pt-5">
               <HuddleOfferSheet
                 explorerId={huddle.explorer_id}
                 sparkId={huddle.spark_id}
@@ -249,10 +204,9 @@ export const HuddleWrapUp: React.FC<HuddleWrapUpProps> = ({
                 onCancel={() => setShowHuddleAgain(false)}
                 onSuccess={() => setShowHuddleAgain(false)}
               />
-            )
-          )}
-        </div>
-      )}
-    </div>
+            </div>
+          )
+        ))}
+    </HuddleCard>
   );
 };

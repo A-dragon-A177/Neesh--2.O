@@ -7,7 +7,7 @@ import defaultChatbotAvatar from "../../assets/chatbot-avatar.png";
 const STEPS = [
   {
     icon: (
-      <svg viewBox="0 0 24 24" fill="#09daed" width="20" height="20">
+      <svg viewBox="0 0 24 24" fill="#007AFF" width="20" height="20">
         <path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34a.996.996 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z" />
       </svg>
     ),
@@ -47,7 +47,7 @@ const STEPS = [
   },
   {
     icon: (
-      <svg viewBox="0 0 24 24" fill="#09daed" width="20" height="20">
+      <svg viewBox="0 0 24 24" fill="#007AFF" width="20" height="20">
         <path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z" />
       </svg>
     ),
@@ -70,10 +70,10 @@ function BlogPreviewTab({ active }: { active: boolean }) {
     >
       {/* Outer glow */}
       <div
-        className="absolute -inset-[2px] animate-pulse-glow opacity-60"
+        className="absolute -inset-[2px] opacity-60"
         style={{
           background:
-            "linear-gradient(135deg, rgba(37,211,102,0.25), rgba(9,218,237,0.12), rgba(37,211,102,0.25))",
+            "linear-gradient(135deg, rgba(37,211,102,0.25), rgba(0,122,255,0.12), rgba(37,211,102,0.25))",
           filter: "blur(8px)",
         }}
       />
@@ -111,11 +111,11 @@ function BlogPreviewTab({ active }: { active: boolean }) {
           >
             <div className="flex items-center gap-2 mb-2">
               <img
-                src="/neesh-logo.png"
+                src="/neesh-ai-icon.png"
                 alt="Neesh AI"
                 className="w-5 h-5 object-contain"
               />
-              <span className="text-[9px] text-[#09daed] font-bold tracking-widest uppercase border border-[#09daed]/20 px-2 py-0.5 bg-[#09daed]/5">
+              <span className="text-[9px] text-link font-bold tracking-widest uppercase border border-border px-2 py-0.5 bg-tint">
                 LIVE DEMO IDEA
               </span>
             </div>
@@ -216,8 +216,8 @@ function BlogPreviewTab({ active }: { active: boolean }) {
           {!chatOpen ? (
             <button
               onClick={() => setChatOpen(true)}
-              className="w-11 h-11 bg-[#09daed] flex items-center justify-center hover:bg-[#07c4d4] transition-colors cursor-pointer rounded-full"
-              style={{ boxShadow: "0 4px 16px rgba(9,218,237,0.4)" }}
+              className="w-11 h-11 bg-brand flex items-center justify-center hover:bg-brand-hover transition-colors cursor-pointer rounded-full"
+              style={{ boxShadow: "0 4px 16px rgba(0,122,255,0.4)" }}
             >
               <svg viewBox="0 0 24 24" fill="black" width="20" height="20">
                 <path d="M12 2a2 2 0 0 1 2 2c0 .74-.4 1.39-1 1.73V7h1a3 3 0 0 1 3 3v2h2a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-2v2a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3v-2H4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h2V10a3 3 0 0 1 3-3h1V5.73A2 2 0 1 1 12 2zm-3 10a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm6 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z" />
@@ -225,10 +225,10 @@ function BlogPreviewTab({ active }: { active: boolean }) {
             </button>
           ) : (
             <div
-              className="w-64 border border-[#09daed]/30 bg-white"
-              style={{ boxShadow: "0 8px 32px rgba(9,218,237,0.15)" }}
+              className="w-64 border border-border bg-white"
+              style={{ boxShadow: "0 8px 32px rgba(0,122,255,0.15)" }}
             >
-              <div className="flex items-center justify-between px-3 py-2 border-b border-gray-100 bg-[#09daed]/5">
+              <div className="flex items-center justify-between px-3 py-2 border-b border-gray-100 bg-tint">
                 <div className="flex items-center gap-2">
                   <img src={defaultChatbotAvatar} alt="AI" className="w-6 h-6 object-contain drop-shadow-sm" />
                   <span className="text-xs font-bold text-gray-800">Neesh AI Bot</span>
@@ -241,13 +241,13 @@ function BlogPreviewTab({ active }: { active: boolean }) {
                 </button>
               </div>
               <div className="p-3 space-y-2">
-                <div className="bg-[#09daed]/8 px-3 py-2 text-xs text-gray-700 font-medium leading-relaxed">
+                <div className="bg-tint px-3 py-2 text-xs text-gray-700 font-medium leading-relaxed">
                   👋 Hi! Want to know more about how Neesh AI helped validate this WhatsApp idea?
                 </div>
                 <div className="bg-gray-50 px-3 py-2 text-xs text-gray-600 font-medium">
                   How will they make money if it's completely free?
                 </div>
-                <div className="bg-[#09daed]/8 px-3 py-2 text-xs text-gray-700 font-medium leading-relaxed">
+                <div className="bg-tint px-3 py-2 text-xs text-gray-700 font-medium leading-relaxed">
                   Validation data showed users are willing to pay $1 a year to avoid annoying ads forever!
                 </div>
               </div>
@@ -255,7 +255,7 @@ function BlogPreviewTab({ active }: { active: boolean }) {
                 <div className="flex-1 border border-gray-200 px-2 py-1.5 text-[10px] text-gray-400">
                   Type a question...
                 </div>
-                <div className="w-7 h-7 bg-[#09daed] flex items-center justify-center">
+                <div className="w-7 h-7 bg-brand flex items-center justify-center">
                   <svg viewBox="0 0 24 24" fill="black" width="12" height="12">
                     <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z" />
                   </svg>
@@ -296,26 +296,26 @@ function StepCard({
       transition={{ duration: 0.5, delay: index * 0.1 }}
       className={`relative p-4 border transition-all duration-300 group ${
         isActive
-          ? "border-[#09daed]/40 bg-[#09daed]/5"
-          : "border-gray-100 bg-white hover:border-[#09daed]/20"
+          ? "border-border bg-tint"
+          : "border-gray-100 bg-white hover:border-foreground/25"
       }`}
       style={
         isActive
-          ? { boxShadow: "0 4px 20px rgba(9,218,237,0.1)" }
+          ? { boxShadow: "0 4px 20px rgba(0,122,255,0.1)" }
           : { boxShadow: "0 2px 8px rgba(0,0,0,0.04)" }
       }
     >
       {/* Active indicator */}
       <div
         className={`absolute top-0 left-0 bottom-0 w-[3px] transition-colors duration-300 ${
-          isActive ? "bg-[#09daed]" : "bg-transparent"
+          isActive ? "bg-brand" : "bg-transparent"
         }`}
       />
 
       <div className="flex items-start gap-3">
         <div
           className={`w-9 h-9 flex items-center justify-center flex-shrink-0 transition-all duration-300 ${
-            isActive ? "bg-[#09daed]/10" : "bg-gray-50 group-hover:bg-[#09daed]/5"
+            isActive ? "bg-tint" : "bg-gray-50 group-hover:bg-muted"
           }`}
         >
           {step.icon}
@@ -324,7 +324,7 @@ function StepCard({
           <div className="flex items-center gap-2 mb-1">
             <span
               className={`text-[9px] font-bold tracking-widest transition-colors duration-300 ${
-                isActive ? "text-[#09daed]" : "text-gray-400"
+                isActive ? "text-link" : "text-gray-400"
               }`}
             >
               0{index + 1}
@@ -332,7 +332,7 @@ function StepCard({
             <span
               className={`text-[8px] font-bold tracking-widest border px-1.5 py-0.5 transition-all duration-300 ${
                 isActive
-                  ? "text-[#09daed] border-[#09daed]/20 bg-[#09daed]/5"
+                  ? "text-link border-border bg-tint"
                   : "text-gray-400 border-gray-100 bg-gray-50"
               }`}
             >
@@ -391,7 +391,7 @@ export default function BlogShowcaseSection() {
       <div
         className="absolute inset-0 opacity-[0.02]"
         style={{
-          backgroundImage: `radial-gradient(#09daed 1px, transparent 1px)`,
+          backgroundImage: `radial-gradient(#007AFF 1px, transparent 1px)`,
           backgroundSize: "28px 28px",
         }}
       />
@@ -402,7 +402,7 @@ export default function BlogShowcaseSection() {
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={inView ? { opacity: 1, y: 0 } : {}}
-            className="text-[#09daed] text-sm font-bold tracking-widest uppercase mb-4"
+            className="text-link text-sm font-bold tracking-widest uppercase mb-4"
           >
             Spotlight Showcase
           </motion.div>
@@ -413,7 +413,7 @@ export default function BlogShowcaseSection() {
             className="text-4xl md:text-5xl font-extrabold text-gray-950 mb-4"
           >
             Auto-Generated{" "}
-            <span className="text-[#09daed]">Spotlight Pages.</span>
+            <span className="text-link">Spotlight Pages.</span>
           </motion.h2>
           <motion.p
             initial={{ opacity: 0, y: 20 }}
@@ -447,7 +447,7 @@ export default function BlogShowcaseSection() {
         </div>
       </div>
 
-      <div className="absolute bottom-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-[#09daed]/20 to-transparent" />
+      <div className="absolute bottom-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-tint to-transparent" />
     </section>
   );
 }

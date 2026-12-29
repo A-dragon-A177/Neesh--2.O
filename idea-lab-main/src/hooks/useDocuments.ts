@@ -55,17 +55,17 @@ export const useDocuments = (projectId: string | undefined) => {
 
   const uploadDocument = async (file: File): Promise<Document | null> => {
     if (!user || !projectId) {
-      toast.error("You must be logged in to upload documents");
+      toast.error("Sign in first.");
       return null;
     }
 
     try {
       setUploading(true);
-      toast.info(`Uploading "${file.name}" to knowledge base...`);
+      toast.info(`Uploading ${file.name}`);
       const newDoc = await apiClient.uploadFile<Document>(`/api/documents/project/${projectId}`, file);
 
       setDocuments(prev => [newDoc, ...prev]);
-      toast.success(`"${file.name}" uploaded & trained successfully!`);
+      toast.success(`${file.name} is ready.`);
       return newDoc;
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to upload document";
@@ -80,7 +80,7 @@ export const useDocuments = (projectId: string | undefined) => {
 
   const uploadPastedText = async (title: string, text: string): Promise<Document | null> => {
     if (!user || !projectId) {
-      toast.error("You must be logged in to add knowledge");
+      toast.error("Sign in first.");
       return null;
     }
     try {
@@ -90,7 +90,7 @@ export const useDocuments = (projectId: string | undefined) => {
         text,
       });
       setDocuments((prev) => [newDoc, ...prev]);
-      toast.success(`"${newDoc.original_filename}" saved & indexed!`);
+      toast.success(`${newDoc.original_filename} is ready.`);
       return newDoc;
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to save pasted text";
@@ -208,7 +208,7 @@ export const useDocuments = (projectId: string | undefined) => {
 
   const refreshKnowledge = async (): Promise<boolean> => {
     if (!user || !projectId) {
-      toast.error("You must be logged in to refresh knowledge base");
+      toast.error("Sign in first.");
       return false;
     }
 
@@ -219,7 +219,7 @@ export const useDocuments = (projectId: string | undefined) => {
       // Re-fetch documents to ensure we have the latest data
       await fetchDocuments();
 
-      toast.success("Knowledge base refreshed successfully!");
+      toast.success("Done. Your chatbot read the files again.");
       return true;
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to refresh knowledge base";

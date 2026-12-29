@@ -195,14 +195,20 @@ export class InteractionService {
       try {
         const interactionsTable: any = supabase.from('interactions');
         if (typeof interactionsTable?.select === 'function') {
-          const { count: totalSparkInts } = await interactionsTable
-            .select('*', { count: 'exact', head: true })
+          const { data: sparkIntRows } = await interactionsTable
+            .select('explorer_id, explorer_profiles (user_id)')
             .eq('spark_id', sparkId);
-          if (totalSparkInts !== null && totalSparkInts !== undefined) {
+          if (Array.isArray(sparkIntRows)) {
+            const uniqueExplorers = new Set<string>();
+            for (const row of sparkIntRows) {
+              const epUid = (row as any)?.explorer_profiles?.user_id;
+              if (epUid && targetFounderId && String(epUid) === String(targetFounderId)) continue;
+              if ((row as any)?.explorer_id) uniqueExplorers.add(String((row as any).explorer_id));
+            }
             await supabase
               .from('sparks')
               .update({
-                interaction_count: totalSparkInts,
+                interaction_count: uniqueExplorers.size,
                 last_activity_at: new Date().toISOString(),
               })
               .eq('id', sparkId);

@@ -1,0 +1,25 @@
+{
+  "@context": "https://schema.org",
+  "@type": "DiscussionForumPosting",
+  "headline": "{Spark title}",
+  "text": "{Spark text shown on the page}",
+  "url": "https://neeshglobal.com/spark/{id}",
+  "datePublished": "{date and time with time zone, such as 2026-12-29T10:00:00+05:30}",
+  "author": {
+    "@type": "Person",
+    "name": "{Founder name shown on the page}",
+    "url": "https://neeshglobal.com/founder/{userId}"
+  },
+  "comment": [
+    {
+      "@type": "Comment",
+      "text": "{Public answer shown on the page}",
+      "datePublished": "{date and time with time zone}",
+      "author": {
+        "@type": "Person",
+        "name": "{Explorer name shown on the page}",
+        "url": "https://neeshglobal.com/explorer/{username}"
+      }
+    }
+  ]
+}

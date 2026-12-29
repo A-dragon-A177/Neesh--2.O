@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Clock, CheckCircle2, XCircle, Repeat, AlertCircle } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Tag } from '@/components/feed/FeedParts';
 import {
   acceptHuddleOffer,
   counterHuddleOffer,
@@ -8,7 +10,7 @@ import {
   type HuddleOfferDTO,
 } from '@/lib/huddlesApi';
 import { isHuddlesEnabled } from '@/lib/featureFlags';
-import { HUDDLE_COPY } from './copy';
+import { ErrorLine, FieldLabel, formatIst, HuddleCard, offerStatusLabel, selectClass } from './parts';
 import { formatDurationLabel, formatRupees, HUDDLE_DURATIONS } from './money';
 
 interface HuddleOfferThreadProps {
@@ -21,14 +23,14 @@ interface HuddleOfferThreadProps {
 }
 
 function formatCountdown(targetIso: string | null | undefined, nowMs: number): string {
-  if (!targetIso) return '—';
+  if (!targetIso) return '';
   const diff = new Date(targetIso).getTime() - nowMs;
   if (diff <= 0) return 'Expired';
   const totalSec = Math.floor(diff / 1000);
   const h = Math.floor(totalSec / 3600);
   const m = Math.floor((totalSec % 3600) / 60);
   const s = totalSec % 60;
-  return `${h}h ${m}m ${s}s`;
+  return h > 0 ? `${h}h ${m}m left` : `${m}m ${s}s left`;
 }
 
 export const HuddleOfferThread: React.FC<HuddleOfferThreadProps> = ({
@@ -75,7 +77,7 @@ export const HuddleOfferThread: React.FC<HuddleOfferThreadProps> = ({
       const res = await acceptHuddleOffer(huddle.id);
       onUpdated?.(res);
     } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to accept offer');
+      setErrorMsg(err instanceof Error ? err.message : 'Could not accept. Please try again.');
     } finally {
       setBusy(false);
     }
@@ -88,7 +90,7 @@ export const HuddleOfferThread: React.FC<HuddleOfferThreadProps> = ({
       const res = await declineHuddleOffer(huddle.id);
       onUpdated?.(res);
     } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to decline offer');
+      setErrorMsg(err instanceof Error ? err.message : 'Could not decline. Please try again.');
     } finally {
       setBusy(false);
     }
@@ -117,160 +119,93 @@ export const HuddleOfferThread: React.FC<HuddleOfferThreadProps> = ({
       setShowCounterForm(false);
       onUpdated?.(res);
     } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to send counter-offer');
+      setErrorMsg(err instanceof Error ? err.message : 'Could not send your offer. Please try again.');
     } finally {
       setBusy(false);
     }
   };
 
+  const otherRole = callerRole === 'FOUNDER' ? 'The Explorer' : 'The Founder';
+
   return (
-    <div
-      className="bg-white border border-slate-200 rounded-sm p-5 space-y-4"
-      data-testid="huddle-offer-thread"
-    >
-      <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-        <div>
-          <h3 className="text-sm font-extrabold text-slate-950">
-            {HUDDLE_COPY.huddle} Offer Thread ({offers.length}/3)
-          </h3>
-          <p className="text-xs text-slate-500 mt-0.5">
-            State: <strong className="text-[#0E7C86]">{huddle.state}</strong>
-          </p>
-        </div>
-        {latestOffer?.status === 'OPEN' && (
-          <div className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-sm">
-            <Clock className="w-3.5 h-3.5" />
-            Expires in {formatCountdown(latestOffer.expires_at, nowMs)}
-          </div>
+    <div data-testid="huddle-offer-thread">
+      <HuddleCard
+        title="Offers"
+        aside={latestOffer?.status === 'OPEN' && <Tag tone="blue">{formatCountdown(latestOffer.expires_at, nowMs)}</Tag>}
+      >
+        <ol className="space-y-2">
+          {offers.map((offer) => {
+            const mine = offer.from_role === callerRole;
+            return (
+              <li key={offer.id} className={mine ? 'rounded-2xl border border-brand bg-brand-soft/40 p-4' : 'rounded-2xl bg-muted p-4'}>
+                <div className="flex items-start justify-between gap-3">
+                  <p className="text-sm text-muted-foreground">{mine ? 'You offered' : `${otherRole} offered`}</p>
+                  <span className="text-[13px] font-semibold text-muted-foreground">{offerStatusLabel(offer.status)}</span>
+                </div>
+                <p className="mt-0.5 text-lg font-bold">
+                  {offer.price_paise === 0 ? 'Free' : formatRupees(offer.price_paise)} for {formatDurationLabel(offer.duration_minutes)}
+                </p>
+                {offer.starts_at && <p className="text-sm text-muted-foreground">{formatIst(offer.starts_at)}</p>}
+              </li>
+            );
+          })}
+        </ol>
+
+        {errorMsg && <ErrorLine>{errorMsg}</ErrorLine>}
+
+        {huddle.state === 'NEGOTIATING' && latestOffer?.status === 'OPEN' && !isMyTurn && (
+          <p className="text-base text-muted-foreground">Waiting for a reply.</p>
         )}
-      </div>
 
-      {/* Timeline */}
-      <div className="space-y-2.5">
-        {offers.map((offer) => (
-          <div
-            key={offer.id}
-            className="p-3.5 rounded-sm border border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
-          >
-            <div>
-              <span className="font-extrabold text-slate-950">
-                Round {offer.round} · {offer.from_role === callerRole ? 'You' : offer.from_role}
-              </span>
-              <span className="mx-2 text-slate-400">·</span>
-              <span className="font-bold text-[#0E7C86]">
-                {offer.price_paise === 0 ? 'Free' : formatRupees(offer.price_paise)}
-              </span>
-              <span className="mx-2 text-slate-400">·</span>
-              <span className="text-slate-700">{formatDurationLabel(offer.duration_minutes)}</span>
-              {offer.starts_at && (
-                <span className="block text-[11px] text-slate-500 mt-0.5">
-                  Slot: {new Date(offer.starts_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST
-                </span>
+        {isMyTurn && (
+          <>
+            <div className="grid gap-2 sm:flex">
+              <Button disabled={busy} onClick={handleAccept}>
+                Accept
+              </Button>
+              {canCounter && (
+                <Button variant="secondary" disabled={busy} aria-expanded={showCounterForm} onClick={() => setShowCounterForm((prev) => !prev)}>
+                  Change the offer
+                </Button>
               )}
+              <Button variant="secondary" disabled={busy} onClick={handleDecline}>
+                Decline
+              </Button>
             </div>
-            <span className="px-2 py-0.5 rounded-sm text-[10px] font-bold uppercase bg-white border border-slate-200 text-slate-700 w-fit">
-              {offer.status}
-            </span>
-          </div>
-        ))}
-      </div>
 
-      {errorMsg && (
-        <div className="p-3 rounded-sm bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2">
-          <AlertCircle className="w-4 h-4 shrink-0" />
-          <span>{errorMsg}</span>
-        </div>
-      )}
-
-      {isMyTurn && (
-        <div className="pt-2 border-t border-slate-200 space-y-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={handleAccept}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-sm bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 text-xs font-extrabold disabled:opacity-50"
-            >
-              <CheckCircle2 className="w-3.5 h-3.5" /> Accept
-            </button>
-
-            {canCounter && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => setShowCounterForm((prev) => !prev)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-sm border border-[#85CED1] bg-white hover:bg-[#85CED1]/15 text-[#0E7C86] text-xs font-bold disabled:opacity-50"
-              >
-                <Repeat className="w-3.5 h-3.5" /> Counter
-              </button>
+            {showCounterForm && canCounter && (
+              <form onSubmit={handleCounterSubmit} className="space-y-4 border-t border-border pt-4">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <FieldLabel htmlFor="counter-price">Price (₹)</FieldLabel>
+                    <Input id="counter-price" type="number" inputMode="numeric" min={0} value={counterRupees} onChange={(e) => setCounterRupees(e.target.value)} />
+                  </div>
+                  <div>
+                    <FieldLabel htmlFor="counter-length">Length</FieldLabel>
+                    <select id="counter-length" value={counterDuration} onChange={(e) => setCounterDuration(Number(e.target.value))} className={selectClass}>
+                      {HUDDLE_DURATIONS.map((d) => (
+                        <option key={d} value={d}>
+                          {formatDurationLabel(d)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                {(counterDuration === 30 || counterDuration === 60) && (
+                  <div>
+                    <FieldLabel htmlFor="counter-start">New start time (leave empty to keep the old one)</FieldLabel>
+                    <Input id="counter-start" type="datetime-local" value={counterStartsAt} onChange={(e) => setCounterStartsAt(e.target.value)} />
+                  </div>
+                )}
+                {latestOffer.round === 2 && <p className="text-sm text-muted-foreground">This is the last offer. They can only accept or decline it.</p>}
+                <Button type="submit" disabled={busy}>
+                  {busy ? 'Sending' : 'Send new offer'}
+                </Button>
+              </form>
             )}
-
-            <button
-              type="button"
-              disabled={busy}
-              onClick={handleDecline}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-sm border border-slate-200 hover:bg-red-50 hover:text-red-700 hover:border-red-200 text-slate-700 text-xs font-bold disabled:opacity-50"
-            >
-              <XCircle className="w-3.5 h-3.5" /> Decline
-            </button>
-          </div>
-
-          {showCounterForm && canCounter && (
-            <form onSubmit={handleCounterSubmit} className="p-4 rounded-sm bg-slate-50 border border-slate-200 space-y-3">
-              <div className="grid sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">
-                    Counter Price (₹)
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={counterRupees}
-                    onChange={(e) => setCounterRupees(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded-sm px-3 py-2 text-xs font-bold text-slate-950"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">
-                    Length
-                  </label>
-                  <select
-                    value={counterDuration}
-                    onChange={(e) => setCounterDuration(Number(e.target.value))}
-                    className="w-full bg-white border border-slate-200 rounded-sm px-3 py-2 text-xs font-bold text-slate-950"
-                  >
-                    {HUDDLE_DURATIONS.map((d) => (
-                      <option key={d} value={d}>
-                        {formatDurationLabel(d)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-              {(counterDuration === 30 || counterDuration === 60) && (
-                <div>
-                  <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">
-                    New Start Time (optional if keeping existing slot)
-                  </label>
-                  <input
-                    type="datetime-local"
-                    value={counterStartsAt}
-                    onChange={(e) => setCounterStartsAt(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded-sm px-3 py-2 text-xs text-slate-950"
-                  />
-                </div>
-              )}
-              <button
-                type="submit"
-                disabled={busy}
-                className="px-4 py-2 rounded-sm bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 text-xs font-extrabold disabled:opacity-50"
-              >
-                {busy ? 'Sending Counter...' : `Send Counter (Round ${latestOffer.round + 1})`}
-              </button>
-            </form>
-          )}
-        </div>
-      )}
+          </>
+        )}
+      </HuddleCard>
     </div>
   );
 };

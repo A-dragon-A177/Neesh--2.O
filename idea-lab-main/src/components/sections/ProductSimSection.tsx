@@ -6,7 +6,7 @@ import { gsap, ScrollTrigger } from "../../lib/gsap";
 const avatars = [
   {
     name: "Alex",
-    color: "#09daed",
+    color: "#007AFF",
     x: "12%",
     y: "25%",
     icon: (
@@ -99,7 +99,7 @@ const bubbleRows = [
 // Icons for each question bubble type
 const questionIcons: Record<string, React.ReactNode> = {
   "How does this actually work?": (
-    <svg viewBox="0 0 24 24" fill="none" stroke="#09daed" strokeWidth="2" width="14" height="14">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#007AFF" strokeWidth="2" width="14" height="14">
       <circle cx="12" cy="12" r="9" /><path d="M12 16v-4M12 8h.01" />
     </svg>
   ),
@@ -115,7 +115,7 @@ const questionIcons: Record<string, React.ReactNode> = {
     </svg>
   ),
   "Love the validation loop!": (
-    <svg viewBox="0 0 24 24" fill="none" stroke="#09daed" strokeWidth="2" width="14" height="14">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#007AFF" strokeWidth="2" width="14" height="14">
       <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
     </svg>
   ),
@@ -130,7 +130,7 @@ const questionIcons: Record<string, React.ReactNode> = {
     </svg>
   ),
   "Does it support my niche?": (
-    <svg viewBox="0 0 24 24" fill="none" stroke="#09daed" strokeWidth="2" width="14" height="14">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#007AFF" strokeWidth="2" width="14" height="14">
       <circle cx="11" cy="11" r="8" /><path d="m21 21-4.35-4.35" />
     </svg>
   ),
@@ -140,12 +140,12 @@ const questionIcons: Record<string, React.ReactNode> = {
     </svg>
   ),
   "This is exactly what I needed!": (
-    <svg viewBox="0 0 24 24" fill="none" stroke="#09daed" strokeWidth="2" width="14" height="14">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#007AFF" strokeWidth="2" width="14" height="14">
       <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" /><polyline points="22 4 12 14.01 9 11.01" />
     </svg>
   ),
   "How does the AI chatbot learn?": (
-    <svg viewBox="0 0 24 24" fill="none" stroke="#09daed" strokeWidth="2" width="14" height="14">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#007AFF" strokeWidth="2" width="14" height="14">
       <circle cx="12" cy="12" r="9" /><path d="M12 16v-4M12 8h.01" />
     </svg>
   ),
@@ -155,7 +155,7 @@ const questionIcons: Record<string, React.ReactNode> = {
     </svg>
   ),
   "Will it work for B2B SaaS ideas?": (
-    <svg viewBox="0 0 24 24" fill="none" stroke="#09daed" strokeWidth="2" width="14" height="14">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#007AFF" strokeWidth="2" width="14" height="14">
       <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" /><polyline points="22 4 12 14.01 9 11.01" />
     </svg>
   ),
@@ -200,7 +200,7 @@ export default function ProductSimSection() {
             initial={{ opacity: 0, y: 20 }}
             animate={inView ? { opacity: 1, y: 0 } : {}}
             transition={{ duration: 0.6 }}
-            className="text-[#09daed] text-sm font-bold tracking-widest uppercase mb-4"
+            className="text-link text-sm font-bold tracking-widest uppercase mb-4"
           >
             Product Simulation
           </motion.div>
@@ -222,7 +222,7 @@ export default function ProductSimSection() {
           <div
             className="absolute inset-0 opacity-[0.03]"
             style={{
-              backgroundImage: `linear-gradient(rgba(9,218,237,0.8) 1px, transparent 1px), linear-gradient(90deg, rgba(9,218,237,0.8) 1px, transparent 1px)`,
+              backgroundImage: `linear-gradient(rgba(0,122,255,0.8) 1px, transparent 1px), linear-gradient(90deg, rgba(0,122,255,0.8) 1px, transparent 1px)`,
               backgroundSize: "40px 40px",
             }}
           />
@@ -243,23 +243,23 @@ export default function ProductSimSection() {
                     className={`flex items-center gap-3 px-4 py-3 border ${
                       bubble.confused
                         ? "bg-red-50/80 border-red-200 text-red-700"
-                        : "bg-[#09daed]/5 border-[#09daed]/20 text-gray-800"
+                        : "bg-tint border-border text-gray-800"
                     }`}
                     style={{ boxShadow: "0 2px 8px rgba(0,0,0,0.04)" }}
                   >
                     {/* Logo — bigger, no white background */}
                     <div className="flex-shrink-0 w-8 h-8 flex items-center justify-center">
                       <img
-                        src="/neesh-logo.png"
+                        src="/neesh-ai-icon.png"
                         alt="N"
                         className="w-7 h-7 object-contain"
-                        style={{ filter: "drop-shadow(0 0 2px rgba(9,218,237,0.3))" }}
+                        style={{ filter: "drop-shadow(0 0 2px rgba(0,122,255,0.3))" }}
                       />
                     </div>
                     <span className="flex-1 text-xs font-semibold">{bubble.text}</span>
                     <div className="flex-shrink-0">
                       {questionIcons[bubble.text] || (
-                        <svg viewBox="0 0 24 24" fill="none" stroke={bubble.confused ? "#ef4444" : "#09daed"} strokeWidth="2" width="14" height="14">
+                        <svg viewBox="0 0 24 24" fill="none" stroke={bubble.confused ? "#ef4444" : "#007AFF"} strokeWidth="2" width="14" height="14">
                           <circle cx="12" cy="12" r="9" /><path d="M12 16v-4M12 8h.01" />
                         </svg>
                       )}
@@ -272,7 +272,7 @@ export default function ProductSimSection() {
 
           {/* Scanning line */}
           <motion.div
-            className="absolute left-0 right-0 h-0.5 bg-gradient-to-r from-transparent via-[#09daed]/40 to-transparent pointer-events-none"
+            className="absolute left-0 right-0 h-0.5 bg-gradient-to-r from-transparent via-tint to-transparent pointer-events-none"
             animate={{ top: ["0%", "100%"] }}
             transition={{ duration: 5, repeat: Infinity, ease: "linear" }}
           />
@@ -287,18 +287,18 @@ export default function ProductSimSection() {
             className="mt-6 w-full"
           >
             <div
-              className="border border-[#09daed]/30 bg-white/90 p-4 backdrop-blur-sm"
-              style={{ boxShadow: "0 8px 32px rgba(9,218,237,0.1)" }}
+              className="border border-border bg-white/90 p-4 backdrop-blur-sm"
+              style={{ boxShadow: "0 8px 32px rgba(0,122,255,0.1)" }}
             >
               <div className="flex items-center gap-2 mb-3">
-                <div className="w-2 h-2 bg-[#09daed] animate-pulse" />
-                <span className="text-[#09daed] text-xs font-bold tracking-widest uppercase">Gap Detection Active</span>
+                <div className="w-2 h-2 bg-brand animate-pulse" />
+                <span className="text-link text-xs font-bold tracking-widest uppercase">Gap Detection Active</span>
               </div>
               <div className="grid grid-cols-3 gap-3">
                 {[
                   { label: "Pricing Clarity", val: 34, color: "#ef4444" },
                   { label: "Integration Docs", val: 52, color: "#f59e0b" },
-                  { label: "Use Cases", val: 78, color: "#09daed" },
+                  { label: "Use Cases", val: 78, color: "#007AFF" },
                 ].map((item) => (
                   <div key={item.label}>
                     <div className="flex justify-between mb-1">
@@ -322,7 +322,7 @@ export default function ProductSimSection() {
         )}
       </div>
 
-      <div className="absolute bottom-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-[#09daed]/20 to-transparent" />
+      <div className="absolute bottom-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-tint to-transparent" />
     </section>
   );
 }

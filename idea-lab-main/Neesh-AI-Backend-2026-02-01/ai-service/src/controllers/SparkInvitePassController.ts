@@ -90,4 +90,22 @@ export class SparkInvitePassController {
       res.status(500).json({ error: err?.message || 'Failed to send invitation' });
     }
   }
+
+  public static async listActivePasses(req: Request, res: Response): Promise<void> {
+    try {
+      const founderId = req.user?.id;
+      if (!founderId) {
+        res.status(401).json({ error: 'Authentication required' });
+        return;
+      }
+      const data = await SparkInvitePassService.listActivePassesForFounder(founderId);
+      res.status(200).json(data);
+    } catch (err: any) {
+      if (err instanceof SparkInviteError) {
+        res.status(err.statusCode).json({ error: err.message });
+        return;
+      }
+      res.status(500).json({ error: err?.message || 'Failed to load active Spark passes' });
+    }
+  }
 }

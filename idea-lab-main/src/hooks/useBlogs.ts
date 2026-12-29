@@ -140,7 +140,7 @@ export const useBlogs = () => {
       console.log("[useBlogs] Blog saved successfully via backend:", backendData);
       return transformBlog(projectId, backendData);
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Failed to save blog";
+      const message = err instanceof Error ? err.message : "We could not save it. Please try again.";
       setError(message);
       toast.error(message);
       console.error("[useBlogs] Error saving blog:", err);

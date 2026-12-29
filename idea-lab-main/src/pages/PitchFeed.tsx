@@ -1,45 +1,49 @@
-import { useEffect, useRef, useState, useCallback } from "react";
+import { shareLink } from "@/lib/share";
+import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
+  ArrowLeft,
+  ArrowRight,
+  Bookmark,
+  BookOpen,
+  ChevronDown,
+  ChevronLeft,
+  ChevronUp,
+  Flame,
+  Heart,
+  KeyRound,
+  Loader2,
+  Pause,
+  Play,
+  Share2,
   Volume2,
   VolumeX,
-  Share2,
-  BookOpen,
-  ChevronUp,
-  ChevronDown,
-  ArrowRight,
-  X,
-  Loader2,
-  Play,
-  Pause,
-  Clapperboard,
-  ArrowLeft,
-  Flame,
-  Sparkles,
-  MessageSquare,
-  KeyRound,
-  Check,
-  Heart,
-  Bookmark,
+  type LucideIcon,
 } from "lucide-react";
+import { Avatar, Eyebrow, Notice, Tag } from "@/components/feed/FeedParts";
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
+import { cn } from "@/lib/utils";
 import { usePitches, type PitchFeedItem } from "@/hooks/usePitches";
 import { useAuth } from "@/hooks/useAuth";
 import { ReportButton } from "@/components/safety/ReportButton";
-import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import BlogPreview from "./BlogPreview";
 import { toast } from "sonner";
+import { useSeo } from "@/components/SeoHead";
 import apiClient from "@/lib/api";
+import { shareOrigin } from "@/lib/platform";
 
 interface PitchCardProps {
   pitch: PitchFeedItem;
   isActive: boolean;
   onBlogOpen: () => void;
+  /** Opened from a shared link, so there is no app menu around it. */
+  bare?: boolean;
 }
 
 // ─── Single Pitch Reel Card ───────────────────────────────────────────────────
 
-const PitchCard = ({ pitch, isActive, onBlogOpen }: PitchCardProps) => {
+const PitchCard = ({ pitch, isActive, onBlogOpen, bare }: PitchCardProps) => {
   const navigate = useNavigate();
   const { user } = useAuth();
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -118,10 +122,10 @@ const PitchCard = ({ pitch, isActive, onBlogOpen }: PitchCardProps) => {
   }, [pitch.projectId, pitch.isSparkSpotlight, pitch.interestCount, user]);
 
   const publicUrl = pitch.isSparkSpotlight
-    ? `${window.location.origin}/spark/${pitch.projectId}`
+    ? `${shareOrigin()}/spark/${pitch.projectId}`
     : pitch.slug
-    ? `${window.location.origin}/p/${pitch.slug}-${pitch.projectId}`
-    : `${window.location.origin}/p/${pitch.projectId}`;
+    ? `${shareOrigin()}/p/${pitch.slug}-${pitch.projectId}`
+    : `${shareOrigin()}/p/${pitch.projectId}`;
 
   useEffect(() => {
     const video = videoRef.current;
@@ -197,9 +201,8 @@ const PitchCard = ({ pitch, isActive, onBlogOpen }: PitchCardProps) => {
 
   const handleShare = async (e?: React.MouseEvent) => {
     e?.stopPropagation();
-    await navigator.clipboard.writeText(publicUrl);
+    if (!(await shareLink(publicUrl, pitch.title))) return;
     setCopied(true);
-    toast.success("Spotlight pitch link copied!");
     setTimeout(() => setCopied(false), 2000);
   };
 
@@ -239,7 +242,7 @@ const PitchCard = ({ pitch, isActive, onBlogOpen }: PitchCardProps) => {
       }
       toast.success(res?.alreadySubmitted ? "Interest already recorded!" : "Interest saved!");
     } catch (err: any) {
-      toast.error(err?.message || "Failed to save interest. Please try again.");
+      toast.error(err?.message || "We could not save it. Please try again.");
     } finally {
       setSubmittingInterest(false);
     }
@@ -306,548 +309,362 @@ const PitchCard = ({ pitch, isActive, onBlogOpen }: PitchCardProps) => {
       setAccessStatus(next);
       toast.success(next === "ACCEPTED" ? "You already have access!" : "Access request sent to founder!");
     } catch (err: any) {
-      toast.error(err?.message || "Failed to request access.");
+      toast.error(err?.message || "We could not ask for access. Please try again.");
     } finally {
       setRequestingAccess(false);
     }
   };
 
-  return (
-    <div className="relative w-full h-full flex items-center justify-center bg-white overflow-hidden select-none">
-      {/* 1. Top Header with Frosted White & Aqua Splash accents */}
-      <div className="absolute top-0 left-0 right-0 z-30 flex items-center justify-between px-4 py-3 bg-white/95 backdrop-blur-md border-b border-[#85CED1]/60 shadow-sm">
-        <Link
-          to="/spotlight"
-          className="w-9 h-9 rounded-sm bg-[#85CED1]/20 hover:bg-[#85CED1]/35 text-[#0E7C86] border border-[#85CED1] flex items-center justify-center transition-all shrink-0 active:scale-95"
-          title="Back to Spotlights"
-        >
-          <ArrowLeft className="w-4 h-4" />
-        </Link>
+  const interestLabel = pitch.isSparkSpotlight ? "Respond" : likedLocal ? "Interested" : "I'm interested";
+  const accessLabel =
+    accessStatus === "ACCEPTED"
+      ? "You have access"
+      : accessStatus === "REQUESTED"
+        ? "Access requested"
+        : accessStatus === "DECLINED"
+          ? "Access not given"
+          : requestingAccess
+            ? "Asking"
+            : "Ask for access";
+  const accessDone = accessStatus !== "NONE";
+  const hasVideo = Boolean(pitch.elevatorPitchUrl);
+  const goBack = () => (window.history.length > 1 ? navigate(-1) : navigate("/sparks"));
 
-        <div className="text-center mx-auto px-2 min-w-0">
-          <div className="text-[10px] font-extrabold uppercase tracking-widest text-[#0E7C86]">
-            {pitch.domain || "Spotlight Reel"}
-          </div>
-          <h2 className="text-slate-950 font-extrabold text-sm sm:text-base truncate max-w-[210px] sm:max-w-xs tracking-tight">
-            {pitch.title}
-          </h2>
-        </div>
+  // Round white buttons with blue icons and a name under each, in a column over the video.
+  const railButton = "group flex w-16 flex-col items-center gap-1 text-xs font-bold text-white focus-visible:outline-none disabled:cursor-default";
+  const railIcon = (Icon: LucideIcon, on?: boolean) => (
+    <span
+      className={cn(
+        "flex h-11 w-11 items-center justify-center rounded-full border border-border bg-card text-icon shadow-md transition-transform duration-150 group-hover:scale-105 group-active:scale-95 group-focus-visible:ring-2 group-focus-visible:ring-brand group-focus-visible:ring-offset-2 group-focus-visible:ring-offset-foreground motion-reduce:transform-none",
+        on && "border-brand bg-brand text-brand-foreground",
+      )}
+    >
+      <Icon className={cn("h-5 w-5", on && "fill-current")} aria-hidden="true" />
+    </span>
+  );
+  const squareButton =
+    "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-link/25 bg-tint text-icon transition-colors hover:border-link/50";
 
-        {pitch.elevatorPitchUrl ? (
-          <button
-            id={`pitch-mute-${pitch.projectId}`}
-            onClick={toggleMute}
-            className="w-9 h-9 rounded-sm bg-[#85CED1]/20 hover:bg-[#85CED1]/35 text-[#0E7C86] border border-[#85CED1] flex items-center justify-center transition-all shrink-0 active:scale-95"
-            title={muted ? "Unmute" : "Mute"}
-          >
-            {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-          </button>
+  // The same facts and actions sit beside the video on a desktop and in a sheet on a phone.
+  const facts = (
+    <>
+      {pitch.oneLineSummary && <p className="break-words text-base leading-relaxed text-muted-foreground">{pitch.oneLineSummary}</p>}
+      {(pitch.traction || pitch.biggestUnknown) && (
+        <dl className="space-y-4">
+          {pitch.traction && (
+            <div>
+              <dt className="text-xs font-bold uppercase tracking-wider text-link">Where it is now</dt>
+              <dd className="mt-1 text-base">{pitch.traction}</dd>
+            </div>
+          )}
+          {pitch.biggestUnknown && (
+            <div>
+              <dt className="text-xs font-bold uppercase tracking-wider text-link">What the founder wants to know</dt>
+              <dd className="mt-1 text-base">{pitch.biggestUnknown}</dd>
+            </div>
+          )}
+        </dl>
+      )}
+    </>
+  );
+  const askButton = !pitch.isSparkSpotlight && (
+    <Button size="lg" variant="outline" onClick={handleRequestAccess} disabled={requestingAccess || accessDone} className={cn("w-full px-4", accessDone && "disabled:opacity-100")}>
+      <KeyRound aria-hidden="true" /> {accessLabel}
+    </Button>
+  );
+  const followButton = !pitch.isSparkSpotlight && (
+    <Button size="lg" variant="outline" aria-pressed={followingLocal} onClick={handleToggleFollow} className={cn("w-full px-4", followingLocal && "border-link/40 bg-tint")}>
+      <Heart className={cn(followingLocal && "fill-current")} aria-hidden="true" /> {followingLocal ? "Following" : "Follow"}
+    </Button>
+  );
+  const founder = (tone: string) => (
+    <div className="flex min-w-0 items-center gap-3">
+      <Avatar name={pitch.authorName} src={pitch.authorProfileImageUrl} />
+      <div className="min-w-0">
+        {pitch.authorId ? (
+          <Link to={`/founder/${pitch.authorId}`} className="-my-2 block truncate py-2 text-sm font-semibold hover:underline">
+            {pitch.authorName}
+          </Link>
         ) : (
-          <div className="px-2.5 py-1 rounded-sm bg-[#85CED1]/20 border border-[#85CED1] text-[10px] font-extrabold text-[#0E7C86] shrink-0">
-            {pitch.elevatorPitchDuration ? `${pitch.elevatorPitchDuration}s` : "PITCH"}
-          </div>
+          <p className="truncate text-sm font-semibold">{pitch.authorName}</p>
         )}
+        <p className={cn("truncate text-[13px]", tone)}>Founder</p>
       </div>
+    </div>
+  );
 
-      {/* 2. Reel Content: Full-screen Video OR Interactive Elevator Pitch Reel */}
-      {pitch.elevatorPitchUrl ? (
-        <div className="w-full h-full bg-slate-950 flex items-center justify-center pt-[60px] pb-[68px]">
-          <video
-            ref={videoRef}
-            src={pitch.elevatorPitchUrl}
-            poster={pitch.elevatorPitchThumbnail || undefined}
-            muted={muted}
-            autoPlay={isActive}
-            preload="auto"
-            loop
-            playsInline
-            onPlay={() => setPlaying(true)}
-            onPause={() => setPlaying(false)}
-            onTimeUpdate={handleTimeUpdate}
-            onClick={togglePlay}
-            className="w-full h-full object-contain cursor-pointer"
-          />
-          {muted && isActive && (
-            <button
-              type="button"
-              onClick={toggleMute}
-              className="absolute bottom-20 left-4 z-30 inline-flex items-center gap-1.5 rounded-full bg-black/70 text-white px-3 py-1.5 text-xs font-semibold border border-white/20"
-            >
-              <VolumeX className="w-3.5 h-3.5" /> Tap for sound
+  return (
+    <div className="flex h-full w-full items-center justify-center gap-6 lg:pl-6 lg:pr-20">
+      {/* Stage: the whole screen on a phone, a tall card on a desktop */}
+      <div className="relative flex h-full w-full flex-col overflow-hidden bg-card pb-[calc(var(--bottom-nav-h)+env(safe-area-inset-bottom,0px))] md:pb-0 lg:aspect-[9/16] lg:h-[calc(100dvh-48px)] lg:w-auto lg:min-w-0 lg:rounded-3xl lg:border lg:border-border lg:shadow-md">
+        <header className="flex shrink-0 items-center gap-3 px-4 pb-2.5 pt-[calc(10px+env(safe-area-inset-top,0px))]">
+          {bare ? (
+            <Link to="/pitch" aria-label="Open Neesh" className={squareButton}>
+              <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+            </Link>
+          ) : (
+            <button type="button" onClick={goBack} aria-label="Back" className={squareButton}>
+              <ArrowLeft className="h-5 w-5" aria-hidden="true" />
             </button>
           )}
+          <div className="min-w-0 flex-1 text-center">
+            <Eyebrow className="max-w-full">
+              <span className="truncate">{pitch.domain || "Startup"}</span>
+            </Eyebrow>
+            <h1 className="truncate text-base font-extrabold leading-tight">{pitch.title}</h1>
+          </div>
+          {hasVideo ? (
+            <button
+              id={`pitch-mute-${pitch.projectId}`}
+              type="button"
+              onClick={toggleMute}
+              aria-label={muted ? "Turn sound on" : "Mute"}
+              className={squareButton}
+            >
+              {muted ? <VolumeX className="h-5 w-5" aria-hidden="true" /> : <Volume2 className="h-5 w-5" aria-hidden="true" />}
+            </button>
+          ) : (
+            <span className="w-11 shrink-0" />
+          )}
+        </header>
+
+        <div className="relative min-h-0 flex-1 overflow-hidden bg-foreground text-white">
+          {hasVideo ? (
+            <>
+              <video
+                ref={videoRef}
+                src={pitch.elevatorPitchUrl!}
+                poster={pitch.elevatorPitchThumbnail || pitch.coverImageUrl || undefined}
+                muted={muted}
+                autoPlay={isActive}
+                preload="auto"
+                loop
+                playsInline
+                onPlay={() => setPlaying(true)}
+                onPause={() => setPlaying(false)}
+                onTimeUpdate={handleTimeUpdate}
+                className="absolute inset-0 h-full w-full object-contain"
+              />
+              <button
+                type="button"
+                onClick={togglePlay}
+                aria-label={playing ? "Pause video" : "Play video"}
+                className="absolute inset-0 z-10 flex items-center justify-center focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-brand"
+              >
+                <span
+                  className={cn(
+                    "flex h-16 w-16 items-center justify-center rounded-full bg-card text-icon transition-opacity duration-200",
+                    centerIconVisible || !playing ? "opacity-100" : "opacity-0",
+                  )}
+                >
+                  {playing ? <Pause className="h-7 w-7 fill-current" aria-hidden="true" /> : <Play className="ml-1 h-7 w-7 fill-current" aria-hidden="true" />}
+                </span>
+              </button>
+              <div className="absolute inset-x-0 bottom-0 z-20 h-1 bg-white/25">
+                <div className="h-full bg-brand" style={{ width: `${progress}%` }} />
+              </div>
+              {muted && (
+                <button
+                  type="button"
+                  onClick={toggleMute}
+                  className="absolute bottom-4 left-4 z-20 flex h-11 items-center gap-2 rounded-full border border-white/25 bg-foreground px-4 text-sm font-bold text-background"
+                >
+                  <VolumeX className="h-4 w-4" aria-hidden="true" /> Tap for sound
+                </button>
+              )}
+            </>
+          ) : (
+            <>
+              {pitch.coverImageUrl && <img src={pitch.coverImageUrl} alt="" className="absolute inset-0 h-full w-full object-cover opacity-40" />}
+              <div className="absolute inset-0 flex flex-col justify-center gap-2 py-6 pl-5 pr-24 lg:pr-8">
+                <p className="break-words text-2xl font-extrabold leading-tight tracking-tight">{pitch.title}</p>
+                {pitch.oneLineSummary && <p className="line-clamp-4 break-words text-base text-white/90">{pitch.oneLineSummary}</p>}
+              </div>
+            </>
+          )}
+
+          {/* Phone and tablet: actions over the video */}
+          <div className="absolute bottom-3 right-2 z-20 flex flex-col items-center gap-2.5 lg:hidden [@media(max-height:660px)]:gap-1.5">
+            <button
+              id={`pitch-interest-${pitch.projectId}`}
+              type="button"
+              onClick={handleInterest}
+              disabled={submittingInterest}
+              aria-pressed={pitch.isSparkSpotlight ? undefined : likedLocal}
+              aria-label={pitch.isSparkSpotlight ? "Respond" : `${interestLabel}, ${neeshCount} so far`}
+              className={railButton}
+            >
+              {railIcon(Flame, likedLocal)}
+              {pitch.isSparkSpotlight ? "Respond" : neeshCount}
+            </button>
+            {!pitch.isSparkSpotlight && (
+              <>
+                <button type="button" onClick={handleRequestAccess} disabled={requestingAccess || accessDone} aria-label={accessLabel} className={railButton}>
+                  {railIcon(KeyRound, accessStatus === "ACCEPTED")}
+                  {accessStatus === "REQUESTED" ? "Asked" : accessStatus === "DECLINED" ? "Declined" : "Access"}
+                </button>
+                <button type="button" onClick={handleToggleFollow} aria-pressed={followingLocal} aria-label={followingLocal ? "Following" : "Follow"} className={railButton}>
+                  {railIcon(Heart, followingLocal)}
+                  {followingLocal ? "Following" : "Follow"}
+                </button>
+              </>
+            )}
+            <button type="button" onClick={handleToggleSave} aria-pressed={savedLocal} aria-label={savedLocal ? "Remove saved pitch" : "Save pitch"} className={railButton}>
+              {railIcon(Bookmark, savedLocal)}
+              {savedLocal ? "Saved" : "Save"}
+            </button>
+            <button id={`pitch-share-${pitch.projectId}`} type="button" onClick={handleShare} aria-label={copied ? "Link copied" : "Share pitch"} className={railButton}>
+              {railIcon(Share2)}
+              {copied ? "Copied" : "Share"}
+            </button>
+            <button type="button" onClick={onBlogOpen} aria-label="Open Spotlight" className={railButton}>
+              {railIcon(BookOpen)}
+              Spotlight
+            </button>
+          </div>
+        </div>
+
+        {/* Author bar */}
+        <div className="flex h-16 shrink-0 items-center justify-between gap-3 border-t border-border bg-card px-4 lg:hidden">
+          {founder("text-link")}
+          <button
+            type="button"
+            onClick={() => setShowDetailsSheet(true)}
+            aria-label="More about this pitch"
+            className="flex h-14 shrink-0 flex-col items-center justify-center gap-1.5 px-2 text-xs font-extrabold uppercase tracking-wider text-link"
+          >
+            <span aria-hidden="true" className="h-1.5 w-12 rounded-full bg-brand" />
+            <span className="flex items-center gap-1">
+              <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" /> Tap for details
+            </span>
+          </button>
+        </div>
+      </div>
+
+      {/* Desktop: details beside the video */}
+      <section
+        aria-label="About this pitch"
+        className="hidden max-h-[calc(100dvh-48px)] w-[300px] shrink-0 space-y-5 overflow-y-auto rounded-3xl border border-border bg-card p-6 shadow-sm lg:block xl:w-[360px]"
+      >
+        <div>
+          <Eyebrow icon={Flame} boxed>
+            {pitch.domain || "Startup"}
+          </Eyebrow>
+          <h2 className="mt-3 break-words text-2xl font-extrabold leading-tight tracking-tight">{pitch.title}</h2>
+        </div>
+        {founder("text-link")}
+        {facts}
+        {!pitch.isSparkSpotlight && neeshCount > 0 && (
+          <p className="flex items-center gap-2 text-sm font-semibold">
+            <Flame className="h-4 w-4 text-icon" aria-hidden="true" />
+            {neeshCount} {neeshCount === 1 ? "person is" : "people are"} interested
+          </p>
+        )}
+        <div className="space-y-3">
+          <Button size="lg" onClick={handleInterest} disabled={submittingInterest} className="w-full">
+            <Flame aria-hidden="true" /> {interestLabel}
+          </Button>
+          <Button size="lg" variant="dark" onClick={onBlogOpen} className="w-full">
+            Open Spotlight <ArrowRight aria-hidden="true" />
+          </Button>
+          <div className="grid gap-3 xl:grid-cols-2">
+            {askButton}
+            {followButton}
+            <Button size="lg" variant="outline" aria-pressed={savedLocal} onClick={handleToggleSave} className={cn("px-4", savedLocal && "border-link/40 bg-tint")}>
+              <Bookmark className={cn(savedLocal && "fill-current")} aria-hidden="true" /> {savedLocal ? "Saved" : "Save"}
+            </Button>
+            <Button size="lg" variant="outline" onClick={handleShare} className="px-4">
+              <Share2 aria-hidden="true" /> {copied ? "Copied" : "Share"}
+            </Button>
+          </div>
+        </div>
+        <ReportButton targetType="REEL" targetId={pitch.projectId} compact={false} />
+      </section>
+
+      <Sheet open={showDetailsSheet} onOpenChange={setShowDetailsSheet}>
+        <SheetContent
+          side="bottom"
+          className="flex max-h-[85dvh] flex-col gap-5 overflow-y-auto pb-[calc(24px+env(safe-area-inset-bottom,0px))]"
+          onTouchStart={(e) => e.stopPropagation()}
+          onTouchEnd={(e) => e.stopPropagation()}
+          onWheel={(e) => e.stopPropagation()}
+        >
+          <SheetTitle className="pr-14 text-2xl font-bold tracking-tight">{pitch.title}</SheetTitle>
+          <SheetDescription className="sr-only">About this startup, and ways to follow it</SheetDescription>
+          {facts}
+          {!pitch.isSparkSpotlight && neeshCount > 0 && (
+            <p className="text-sm font-semibold">
+              {neeshCount} {neeshCount === 1 ? "person is" : "people are"} interested
+            </p>
+          )}
+          <div className="space-y-2">
+            {askButton}
+            {followButton}
+          </div>
+          <ReportButton targetType="REEL" targetId={pitch.projectId} compact={false} />
+        </SheetContent>
+      </Sheet>
+    </div>
+  );
+};
+
+// The startup's Spotlight, opened over the pitch.
+const BlogPanel = ({ pitch, onClose }: { pitch: PitchFeedItem; onClose: () => void }) => (
+  <Sheet open onOpenChange={(open) => !open && onClose()}>
+    <SheetContent side="right" className="w-full overflow-y-auto overflow-x-hidden border-0 bg-background p-0 sm:max-w-2xl [&>button:last-child]:hidden">
+      <SheetTitle className="sr-only">{pitch.title}</SheetTitle>
+      <SheetDescription className="sr-only">Spotlight page</SheetDescription>
+      {pitch.isSparkSpotlight ? (
+        <div className="p-4 sm:p-6">
+          <Button variant="secondary" onClick={onClose}>
+            <ChevronLeft aria-hidden="true" /> Back
+          </Button>
+          <div className="mt-4 space-y-5 rounded-3xl border border-border bg-card shadow-sm p-5 sm:p-8">
+            <Tag>{pitch.domain || "Startup"}</Tag>
+            <h2 className="text-2xl font-extrabold tracking-tight">{pitch.title}</h2>
+            {pitch.oneLineSummary && <p className="text-base leading-relaxed">{pitch.oneLineSummary}</p>}
+            {pitch.traction && <p className="text-base text-muted-foreground">{pitch.traction}</p>}
+            {pitch.biggestUnknown && <p className="text-base text-muted-foreground">{pitch.biggestUnknown}</p>}
+            <Button asChild size="lg" className="w-full">
+              <Link to={`/spark/${pitch.projectId}`}>Open the Spark</Link>
+            </Button>
+          </div>
         </div>
       ) : (
-        <div className="w-full h-full relative flex flex-col justify-center bg-gradient-to-b from-white via-[#F4FAFB] to-[#E8F6F7] px-6 pt-20 pb-24">
-          <div
-            className="absolute inset-0 opacity-[0.18] pointer-events-none"
-            style={{
-              backgroundImage: `linear-gradient(#85CED1 1px, transparent 1px), linear-gradient(90deg, #85CED1 1px, transparent 1px)`,
-              backgroundSize: "48px 48px",
-            }}
-          />
-          <div className="relative z-10 space-y-5 max-w-sm mx-auto pr-12">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-sm bg-[#85CED1]/25 border border-[#85CED1] text-[#0E7C86] text-[11px] font-extrabold uppercase tracking-widest">
-              <Clapperboard className="w-3.5 h-3.5" />
-              Elevator Pitch Spotlight
-            </div>
-
-            <h3 className="text-2xl sm:text-3xl font-black text-slate-950 leading-tight tracking-tight">
-              {pitch.title}
-            </h3>
-
-            {pitch.oneLineSummary && (
-              <div className="p-4 rounded-sm bg-white border-l-4 border-[#85CED1] shadow-sm border-y border-r border-slate-200">
-                <p className="text-sm sm:text-base text-slate-800 font-semibold leading-relaxed italic">
-                  "{pitch.oneLineSummary}"
-                </p>
-              </div>
-            )}
-
-            {pitch.traction && (
-              <div className="p-3 rounded-sm bg-white/90 border border-[#85CED1]/60 text-xs">
-                <span className="font-extrabold uppercase tracking-wider text-[#0E7C86] block mb-0.5">
-                  Current Traction
-                </span>
-                <span className="text-slate-700 font-medium">{pitch.traction}</span>
-              </div>
-            )}
-
-            {pitch.biggestUnknown && (
-              <div className="p-3 rounded-sm bg-[#85CED1]/15 border border-[#85CED1] text-xs">
-                <span className="font-extrabold uppercase tracking-wider text-[#0E7C86] block mb-0.5">
-                  Founder Question for Pioneers
-                </span>
-                <span className="text-slate-800 font-medium">{pitch.biggestUnknown}</span>
-              </div>
-            )}
-
-            <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
-              <Button
-                onClick={onBlogOpen}
-                className="flex-1 bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 font-extrabold rounded-sm py-3 text-xs shadow-sm transition-all"
-              >
-                <BookOpen className="w-4 h-4 mr-1.5" />
-                Open Spotlight
-              </Button>
-              {pitch.isSparkSpotlight && (
-                <Button
-                  variant="outline"
-                  onClick={() => navigate(`/spark/${pitch.projectId}`)}
-                  className="border-[#85CED1] bg-white hover:bg-[#85CED1]/15 text-slate-900 font-bold rounded-sm py-3 text-xs"
-                >
-                  <MessageSquare className="w-4 h-4 mr-1.5 text-[#0E7C86]" />
-                  Review Pitch
-                </Button>
-              )}
-            </div>
-          </div>
-        </div>
+        <BlogPreview publicId={pitch.projectId} defaultView="blog" onBack={onClose} />
       )}
+    </SheetContent>
+  </Sheet>
+);
 
-      {/* Progress bar below header */}
-      {pitch.elevatorPitchUrl && (
-        <div className="absolute top-[61px] left-0 right-0 h-1 bg-slate-200 z-30">
-          <div
-            className="h-full bg-[#85CED1] transition-all duration-200"
-            style={{ width: `${progress}%` }}
-          />
-        </div>
-      )}
-
-      {/* Play/Pause center overlay button for video reels */}
-      {isActive && pitch.elevatorPitchUrl && (
-        <button
-          onClick={togglePlay}
-          className="absolute inset-0 w-full h-full flex items-center justify-center z-20 cursor-pointer bg-transparent border-0 p-0 focus:outline-none"
-          aria-label={playing ? "Pause video" : "Play video"}
-        >
-          <div
-            className={`w-16 h-16 rounded-full bg-white/95 text-[#0E7C86] backdrop-blur-md flex items-center justify-center border-2 border-[#85CED1] shadow-[0_0_25px_rgba(133,206,209,0.5)] transition-all duration-300 pointer-events-none ${
-              centerIconVisible ? "opacity-100 scale-100" : "opacity-0 scale-90"
-            }`}
-          >
-            {playing ? (
-              <Play className="w-8 h-8 text-[#0E7C86] fill-[#85CED1] ml-1" />
-            ) : (
-              <Pause className="w-8 h-8 text-[#0E7C86] fill-[#85CED1]" />
-            )}
-          </div>
-        </button>
-      )}
-
-      {/* 3. Right-Side Action Buttons */}
-      <div className="absolute bottom-24 right-3 z-30 flex flex-col items-center gap-4">
-        <button
-          id={`pitch-interest-${pitch.projectId}`}
-          onClick={handleInterest}
-          disabled={submittingInterest}
-          className="flex flex-col items-center gap-0.5 group cursor-pointer disabled:opacity-60"
-          title={user ? "Express Interest" : "Sign in to express interest"}
-        >
-          <div
-            className={`w-11 h-11 rounded-full backdrop-blur-md flex items-center justify-center border transition-all shadow-md group-hover:scale-110 active:scale-95 ${
-              likedLocal
-                ? "bg-[#85CED1] border-[#0E7C86] text-slate-950"
-                : "bg-white/95 hover:bg-white border-[#85CED1] text-[#0E7C86]"
-            }`}
-          >
-            {submittingInterest ? <Loader2 className="w-5 h-5 animate-spin" /> : <Flame className="w-5 h-5" />}
-          </div>
-          <span
-            className={`text-[10px] font-extrabold ${
-              pitch.elevatorPitchUrl ? "text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)]" : "text-slate-700"
-            }`}
-          >
-            {neeshCount}
-          </span>
-        </button>
-
-        {!pitch.isSparkSpotlight && (
-          <button
-            id={`pitch-access-${pitch.projectId}`}
-            onClick={handleRequestAccess}
-            disabled={requestingAccess || accessStatus === "REQUESTED" || accessStatus === "ACCEPTED"}
-            className="flex flex-col items-center gap-0.5 group cursor-pointer disabled:opacity-80"
-            title="Ask Founder for Access"
-          >
-            <div
-              className={`w-11 h-11 rounded-full backdrop-blur-md flex items-center justify-center border transition-all shadow-md group-hover:scale-110 active:scale-95 ${
-                accessStatus === "ACCEPTED"
-                  ? "bg-emerald-500 border-emerald-700 text-white"
-                  : accessStatus === "REQUESTED"
-                  ? "bg-[#85CED1] border-[#0E7C86] text-slate-950"
-                  : "bg-white/95 hover:bg-white border-[#85CED1] text-[#0E7C86]"
-              }`}
-            >
-              {requestingAccess ? (
-                <Loader2 className="w-5 h-5 animate-spin" />
-              ) : accessStatus === "ACCEPTED" ? (
-                <Check className="w-5 h-5" />
-              ) : (
-                <KeyRound className="w-5 h-5" />
-              )}
-            </div>
-            <span
-              className={`text-[10px] font-extrabold ${
-                pitch.elevatorPitchUrl ? "text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)]" : "text-slate-700"
-              }`}
-            >
-              {accessStatus === "ACCEPTED"
-                ? "Approved"
-                : accessStatus === "REQUESTED"
-                ? "Requested"
-                : accessStatus === "DECLINED"
-                ? "Declined"
-                : "Access"}
-            </span>
-          </button>
-        )}
-
-        {!pitch.isSparkSpotlight && (
-          <button
-            onClick={handleToggleFollow}
-            className="flex flex-col items-center gap-0.5 group cursor-pointer"
-            title={followingLocal ? "Following" : "Follow startup"}
-          >
-            <div
-              className={`w-11 h-11 rounded-full backdrop-blur-md flex items-center justify-center border transition-all shadow-md group-hover:scale-110 active:scale-95 ${
-                followingLocal
-                  ? "bg-[#85CED1] border-[#0E7C86] text-slate-950"
-                  : "bg-white/95 hover:bg-white border-[#85CED1] text-[#0E7C86]"
-              }`}
-            >
-              <Heart className={`w-5 h-5 ${followingLocal ? "fill-slate-950" : ""}`} />
-            </div>
-            <span
-              className={`text-[10px] font-extrabold ${
-                pitch.elevatorPitchUrl ? "text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)]" : "text-slate-700"
-              }`}
-            >
-              {followingLocal ? "Following" : "Follow"}
-            </span>
-          </button>
-        )}
-
-        <button
-          onClick={handleToggleSave}
-          className="flex flex-col items-center gap-0.5 group cursor-pointer"
-          title={savedLocal ? "Saved" : "Save"}
-        >
-          <div
-            className={`w-11 h-11 rounded-full backdrop-blur-md flex items-center justify-center border transition-all shadow-md group-hover:scale-110 active:scale-95 ${
-              savedLocal
-                ? "bg-[#85CED1] border-[#0E7C86] text-slate-950"
-                : "bg-white/95 hover:bg-white border-[#85CED1] text-[#0E7C86]"
-            }`}
-          >
-            <Bookmark className={`w-5 h-5 ${savedLocal ? "fill-slate-950" : ""}`} />
-          </div>
-          <span
-            className={`text-[10px] font-extrabold ${
-              pitch.elevatorPitchUrl ? "text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)]" : "text-slate-700"
-            }`}
-          >
-            {savedLocal ? "Saved" : "Save"}
-          </span>
-        </button>
-
-        <div className="flex flex-col items-center gap-0.5">
-          <div className="w-9 h-9 rounded-full bg-white/95 backdrop-blur-md flex items-center justify-center border border-slate-200 shadow-md">
-            <ReportButton targetType="REEL" targetId={pitch.projectId} />
-          </div>
-        </div>
-
-        <button
-          id={`pitch-share-${pitch.projectId}`}
-          onClick={handleShare}
-          className="flex flex-col items-center gap-0.5 group cursor-pointer"
-          title="Share pitch"
-        >
-          <div className="w-11 h-11 rounded-full bg-white/95 hover:bg-white backdrop-blur-md flex items-center justify-center border border-[#85CED1] text-[#0E7C86] group-hover:scale-110 active:scale-95 transition-all shadow-md">
-            <Share2 className="w-5 h-5" />
-          </div>
-          <span
-            className={`text-[10px] font-extrabold ${
-              pitch.elevatorPitchUrl ? "text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)]" : "text-slate-700"
-            }`}
-          >
-            {copied ? "Copied!" : "Share"}
-          </span>
-        </button>
-
-        <button
-          id={`pitch-blog-${pitch.projectId}`}
-          onClick={(e) => {
-            e.stopPropagation();
-            onBlogOpen();
-          }}
-          className="flex flex-col items-center gap-0.5 group cursor-pointer"
-          title="Open Spotlight"
-        >
-          <div className="w-11 h-11 rounded-full bg-white/95 hover:bg-white backdrop-blur-md flex items-center justify-center border border-[#85CED1] text-[#0E7C86] group-hover:scale-110 active:scale-95 transition-all shadow-md">
-            <BookOpen className="w-5 h-5" />
-          </div>
-          <span
-            className={`text-[10px] font-extrabold ${
-              pitch.elevatorPitchUrl ? "text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)]" : "text-slate-700"
-            }`}
-          >
-            Spotlight
-          </span>
-        </button>
-      </div>
-
-      {/* 4. Frosted White & Aqua Splash Bottom Bar */}
-      <div
-        className="absolute bottom-0 left-0 right-0 z-30 flex items-center justify-between px-4 py-3 bg-white/95 backdrop-blur-xl border-t border-[#85CED1]/70 shadow-[0_-4px_20px_rgba(133,206,209,0.18)] cursor-pointer select-none transition-all hover:bg-white"
-        onClick={() => setShowDetailsSheet(true)}
-      >
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-full bg-[#85CED1] text-slate-950 font-black text-base flex items-center justify-center border-2 border-white shadow-sm shrink-0 overflow-hidden">
-            {pitch.authorProfileImageUrl ? (
-              <img
-                src={pitch.authorProfileImageUrl}
-                alt={pitch.authorName}
-                className="w-full h-full object-cover"
-                onError={(e) => {
-                  (e.target as HTMLElement).style.display = "none";
-                }}
-              />
-            ) : (
-              <span>{pitch.authorName?.[0]?.toUpperCase() || "?"}</span>
-            )}
-          </div>
-          <div className="text-left min-w-0">
-            {pitch.authorId ? (
-              <Link
-                to={`/founder/${pitch.authorId}`}
-                onClick={(e) => e.stopPropagation()}
-                className="text-slate-950 hover:text-[#0E7C86] hover:underline font-extrabold text-sm leading-tight truncate max-w-[140px] sm:max-w-[180px] block"
-              >
-                {pitch.authorName}
-              </Link>
-            ) : (
-              <p className="text-slate-950 font-extrabold text-sm leading-tight truncate max-w-[140px] sm:max-w-[180px]">
-                {pitch.authorName}
-              </p>
-            )}
-            <p className="text-[#0E7C86] text-xs font-bold mt-0.5">Founder</p>
-          </div>
-        </div>
-
-        <div className="flex flex-col items-center gap-1">
-          <div className="w-12 h-1.5 rounded-full bg-[#85CED1]" />
-          <span className="text-[9px] text-[#0E7C86] font-extrabold tracking-wider uppercase flex items-center gap-0.5">
-            <ChevronUp className="w-3 h-3 inline" /> Tap for details
-          </span>
-        </div>
-
-        <div className="w-14" />
-      </div>
-
-      {/* Expandable Details Drawer (White & Aqua Splash Theme) */}
-      {showDetailsSheet && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center">
-          <div
-            className="absolute inset-0 bg-slate-950/40 backdrop-blur-sm"
-            onClick={() => setShowDetailsSheet(false)}
-          />
-
-          <div className="relative w-full max-w-lg mx-auto bg-white text-slate-950 border-t-2 border-[#85CED1] rounded-t-sm p-6 space-y-4 shadow-2xl z-10 max-h-[80vh] overflow-y-auto animate-in slide-in-from-bottom duration-300">
-            <div className="w-12 h-1.5 rounded-full bg-[#85CED1]/60 mx-auto -mt-2 mb-1" />
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-[#85CED1] text-slate-950 font-extrabold text-sm flex items-center justify-center shadow-sm">
-                  {pitch.authorName?.[0]?.toUpperCase() || "?"}
-                </div>
-                <div>
-                  <p className="text-slate-950 text-sm font-extrabold leading-none">{pitch.authorName}</p>
-                  <p className="text-[#0E7C86] text-xs font-semibold mt-1">Founder · {pitch.domain || "Startup"}</p>
-                </div>
-              </div>
-              <button
-                onClick={() => setShowDetailsSheet(false)}
-                className="w-8 h-8 rounded-sm bg-[#85CED1]/20 hover:bg-[#85CED1]/40 text-[#0E7C86] flex items-center justify-center transition-colors border border-[#85CED1]"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="space-y-2">
-              <h2 className="text-xl font-black text-slate-950 tracking-tight">{pitch.title}</h2>
-              {pitch.oneLineSummary && (
-                <p className="text-sm text-slate-700 font-medium leading-relaxed bg-[#85CED1]/15 p-3.5 rounded-sm border border-[#85CED1]/60">
-                  {pitch.oneLineSummary}
-                </p>
-              )}
-            </div>
-
-            <div className="pt-2">
-              <Button
-                onClick={() => {
-                  setShowDetailsSheet(false);
-                  onBlogOpen();
-                }}
-                className="w-full h-12 bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 font-extrabold rounded-sm text-base shadow-sm flex items-center justify-center gap-2 transition-all"
-              >
-                <BookOpen className="w-5 h-5" />
-                <span>Open Spotlight</span>
-                <ArrowRight className="w-4 h-4" />
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-};
-
-// ─── Spotlight Slide Panel ───────────────────────────────────────────────────
-
-const BlogPanel = ({
-  pitch,
-  onClose,
-}: {
-  pitch: PitchFeedItem;
-  onClose: () => void;
-}) => {
-  const navigate = useNavigate();
-
-  if (pitch.isSparkSpotlight) {
-    return (
-      <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/35">
-        <div className="hidden sm:block flex-1 cursor-pointer" onClick={onClose} title="Back to pitch" />
-        <div className="w-full sm:max-w-2xl bg-white h-full overflow-y-auto overflow-x-hidden sm:rounded-l-sm border-l border-[#85CED1] shadow-2xl flex flex-col">
-          <div className="sticky top-0 bg-white/95 backdrop-blur z-10 flex items-center gap-3 px-4 py-3 border-b border-[#85CED1]/50">
-            <button onClick={onClose} className="p-2 rounded-sm bg-[#85CED1]/20 hover:bg-[#85CED1]/40 text-[#0E7C86] transition-colors">
-              <ArrowRight className="w-4 h-4 rotate-180" />
-            </button>
-            <span className="text-sm font-bold text-slate-700">Back to Pitch Reel</span>
-            <div className="ml-auto flex items-center gap-1.5 text-xs text-[#0E7C86] font-extrabold">
-              <Clapperboard className="w-3.5 h-3.5" />
-              Spotlight Summary
-            </div>
-          </div>
-
-          <div className="p-6 space-y-5">
-            <span className="inline-block px-3 py-1 rounded-sm bg-[#85CED1]/20 border border-[#85CED1] text-[#0E7C86] text-xs font-extrabold uppercase tracking-wider">
-              {pitch.domain || "Spotlight"}
-            </span>
-            <h2 className="text-2xl font-extrabold text-slate-950">{pitch.title}</h2>
-            <p className="text-sm text-slate-700 leading-relaxed bg-slate-50 p-4 rounded-sm border border-slate-200">
-              {pitch.oneLineSummary}
-            </p>
-            {pitch.traction && (
-              <div className="p-4 rounded-sm bg-white border border-[#85CED1]/60">
-                <div className="text-xs font-extrabold uppercase tracking-wider text-[#0E7C86] mb-1">Traction</div>
-                <p className="text-sm text-slate-700">{pitch.traction}</p>
-              </div>
-            )}
-            {pitch.biggestUnknown && (
-              <div className="p-4 rounded-sm bg-[#85CED1]/15 border border-[#85CED1]">
-                <div className="text-xs font-extrabold uppercase tracking-wider text-[#0E7C86] mb-1">
-                  Critical Question for Pioneers
-                </div>
-                <p className="text-sm text-slate-800 font-medium">{pitch.biggestUnknown}</p>
-              </div>
-            )}
-
-            <div className="pt-2 flex flex-col gap-3">
-              <Button
-                onClick={() => navigate(`/spark/${pitch.projectId}`)}
-                className="w-full bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 font-extrabold rounded-sm py-3"
-              >
-                Open Full Spotlight & Review Thread <ArrowRight className="w-4 h-4 ml-2" />
-              </Button>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/35">
-      <div
-        className="hidden sm:block flex-1 cursor-pointer"
-        onClick={onClose}
-        title="Back to pitch"
-      />
-      <div className="w-full sm:max-w-2xl bg-white h-full overflow-y-auto overflow-x-hidden sm:rounded-l-sm border-l border-[#85CED1] shadow-2xl">
-        <div className="sticky top-0 bg-white/95 backdrop-blur z-10 flex items-center gap-3 px-4 py-3 border-b border-[#85CED1]/50">
-          <button
-            onClick={onClose}
-            className="p-2 rounded-sm bg-[#85CED1]/20 hover:bg-[#85CED1]/40 text-[#0E7C86] transition-colors"
-          >
-            <ArrowRight className="w-4 h-4 rotate-180" />
-          </button>
-          <span className="text-sm font-bold text-slate-700">Back to Pitch Reel</span>
-          <div className="ml-auto flex items-center gap-1.5 text-xs text-[#0E7C86] font-extrabold">
-            <Clapperboard className="w-3.5 h-3.5" />
-            Neesh Spotlight
-          </div>
-        </div>
-        <BlogPreview publicId={pitch.projectId} defaultView="blog" />
-      </div>
-    </div>
-  );
-};
+const STAGE = "fixed inset-0 overflow-hidden select-none";
+const BESIDE_MENU = "md:left-[var(--rail-w)] lg:left-[var(--sidebar-w)]";
 
 // ─── Main Spotlight Reels Page ───────────────────────────────────────────────
 
-const PitchFeed = () => {
-  const { pitches, loading, isWakingServer, error, hasMore, loadMore, refresh } = usePitches();
+const PitchFeed = ({ shared }: { shared?: PitchFeedItem }) => {
+  const { pitches: feed, loading, isWakingServer, error, hasMore, loadMore, refresh } = usePitches();
 
+  const pitches = useMemo(
+    () => (shared ? [shared, ...feed.filter((p) => p.projectId !== shared.projectId)] : feed),
+    [shared, feed]
+  );
   const [currentIndex, setCurrentIndex] = useState(0);
+  const [started, setStarted] = useState(false);
   const [activeSpotlightPitch, setActiveSpotlightPitch] = useState<PitchFeedItem | null>(null);
   const [touchStartY, setTouchStartY] = useState<number | null>(null);
   const [touchStartX, setTouchStartX] = useState<number | null>(null);
   const lastWheelAtRef = useRef<number>(0);
 
+  useSeo({
+    title: shared ? `${shared.title} | Neesh AI` : "Short Startup Pitch Videos | Neesh AI",
+    description: "Watch short pitch videos from startup founders, ask questions and follow the startups you like.",
+    path: "/pitches",
+  });
+
   useEffect(() => {
-    document.title = "Spotlight Elevator Pitches — Scrollable Reels | Neesh";
     refresh();
+    setStarted(true);
   }, []);
 
   useEffect(() => {
@@ -869,13 +686,14 @@ const PitchFeed = () => {
   // Keyboard navigation
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
+      // Arrow keys belong to the open panel or the field being typed in.
+      if (activeSpotlightPitch || (e.target as HTMLElement)?.closest?.("[role=dialog],input,textarea")) return;
       if (e.key === "ArrowDown" || e.key === "ArrowRight") goNext();
       if (e.key === "ArrowUp" || e.key === "ArrowLeft") goPrev();
-      if (e.key === "Escape") setActiveSpotlightPitch(null);
     };
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
-  }, [goNext, goPrev]);
+  }, [goNext, goPrev, activeSpotlightPitch]);
 
   // Touch swipe
   const handleTouchStart = (e: React.TouchEvent) => {
@@ -920,185 +738,74 @@ const PitchFeed = () => {
     [goNext, goPrev, activeSpotlightPitch]
   );
 
-  if (loading && pitches.length === 0) {
+  if (pitches.length === 0) {
+    const waiting = loading || !started;
     return (
-      <div className="fixed inset-0 bg-white flex items-center justify-center">
-        <div
-          className="fixed inset-0 opacity-[0.14] pointer-events-none"
-          style={{
-            backgroundImage: `linear-gradient(#85CED1 1px, transparent 1px), linear-gradient(90deg, #85CED1 1px, transparent 1px)`,
-            backgroundSize: "60px 60px",
-          }}
-        />
-        <div className="relative z-10 text-center space-y-4">
-          <div className="w-16 h-16 rounded-sm bg-[#85CED1]/25 border border-[#85CED1] flex items-center justify-center mx-auto shadow-sm">
-            <Clapperboard className="w-8 h-8 text-[#0E7C86]" />
+      <div className={cn(STAGE, BESIDE_MENU, "flex items-center justify-center bg-background px-4 pb-[var(--bottom-nav-h)] md:pb-0")}>
+        <h1 className="sr-only">Pitches</h1>
+        {waiting ? (
+          <div role="status" className="text-center">
+            <Loader2 className="mx-auto h-8 w-8 animate-spin" aria-hidden="true" />
+            <p className="mt-4 text-base text-muted-foreground">{isWakingServer ? "Still trying, one moment" : "Loading pitches"}</p>
           </div>
-          <Loader2 className="w-8 h-8 text-[#0E7C86] animate-spin mx-auto" />
-          <p className="text-slate-600 text-sm font-semibold">
-            {isWakingServer ? "Waking up server, retrying..." : "Loading elevator pitch reels..."}
-          </p>
-        </div>
-      </div>
-    );
-  }
-
-  if (!loading && error && pitches.length === 0) {
-    return (
-      <div className="fixed inset-0 bg-white flex items-center justify-center">
-        <div
-          className="fixed inset-0 opacity-[0.14] pointer-events-none"
-          style={{
-            backgroundImage: `linear-gradient(#85CED1 1px, transparent 1px), linear-gradient(90deg, #85CED1 1px, transparent 1px)`,
-            backgroundSize: "60px 60px",
-          }}
-        />
-        <div className="relative z-10 text-center space-y-4 max-w-sm px-6">
-          <div className="w-16 h-16 rounded-sm bg-amber-100 border border-amber-300 flex items-center justify-center mx-auto">
-            <Clapperboard className="w-8 h-8 text-amber-700" />
-          </div>
-          <h2 className="text-xl font-extrabold text-slate-950">Server Still Waking Up</h2>
-          <p className="text-slate-600 text-sm font-medium">{error}</p>
-          <Button
-            onClick={() => refresh()}
-            className="inline-flex items-center gap-2 bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 px-6 py-3 rounded-sm font-extrabold transition-colors"
-          >
-            Try again
-          </Button>
-        </div>
-      </div>
-    );
-  }
-
-  if (!loading && pitches.length === 0) {
-    return (
-      <div className="fixed inset-0 bg-white flex items-center justify-center">
-        <div
-          className="fixed inset-0 opacity-[0.14] pointer-events-none"
-          style={{
-            backgroundImage: `linear-gradient(#85CED1 1px, transparent 1px), linear-gradient(90deg, #85CED1 1px, transparent 1px)`,
-            backgroundSize: "60px 60px",
-          }}
-        />
-        <div className="relative z-10 text-center space-y-4 max-w-sm px-6">
-          <div className="w-16 h-16 rounded-sm bg-[#85CED1]/25 border border-[#85CED1] flex items-center justify-center mx-auto">
-            <Clapperboard className="w-8 h-8 text-[#0E7C86]" />
-          </div>
-          <h2 className="text-xl font-extrabold text-slate-950">No Elevator Pitches Yet</h2>
-          <p className="text-slate-600 text-sm font-medium">
-            No elevator pitches are live in Pitch Reels yet. Browse Spotlights or post a Spark to launch yours!
-          </p>
-          <div className="flex flex-wrap items-center justify-center gap-3">
-            <Link
-              to="/spotlight"
-              className="inline-flex items-center gap-2 border border-[#85CED1] bg-white hover:bg-[#85CED1]/15 text-slate-900 px-5 py-3 rounded-sm font-bold text-xs transition-colors"
-            >
-              Browse Spotlights
-            </Link>
-            <Link
-              to="/onboarding/founder"
-              className="inline-flex items-center gap-2 bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 px-5 py-3 rounded-sm font-extrabold text-xs transition-colors"
-            >
-              <Sparkles className="w-4 h-4" /> Post Your Spark
-            </Link>
-          </div>
-        </div>
+        ) : error ? (
+          <Notice role="alert" title="Could not load pitches" text={error}>
+            <Button onClick={() => refresh()}>Try again</Button>
+          </Notice>
+        ) : (
+          <Notice title="No pitches yet" text="Pitches appear here when a founder adds a short video to a Spotlight.">
+            <Button asChild variant="secondary">
+              <Link to="/spotlight">See Spotlights</Link>
+            </Button>
+            <Button asChild>
+              <Link to="/onboarding/founder">Post a Spark</Link>
+            </Button>
+          </Notice>
+        )}
       </div>
     );
   }
 
   const currentPitch = pitches[currentIndex];
   const nextPitch = pitches[currentIndex + 1];
+  const step = "flex h-12 w-12 items-center justify-center rounded-xl border border-border bg-card text-icon shadow-sm transition-colors hover:border-link/40 hover:bg-tint disabled:opacity-40";
 
   return (
-    <div
-      className="fixed inset-0 bg-slate-50 overflow-hidden select-none flex items-center justify-center"
-      onTouchStart={handleTouchStart}
-      onTouchEnd={handleTouchEnd}
-      onWheel={handleWheel}
-    >
-      {/* Preload next video reel early */}
-      {nextPitch?.elevatorPitchUrl && (
-        <video
-          key={`preload-${nextPitch.projectId}`}
-          src={nextPitch.elevatorPitchUrl}
-          preload="auto"
-          muted
-          playsInline
-          className="hidden"
-          aria-hidden="true"
-        />
-      )}
-      {/* Background Aqua Splash Grid */}
+    <>
       <div
-        className="absolute inset-0 opacity-[0.16] pointer-events-none"
-        style={{
-          backgroundImage: `linear-gradient(#85CED1 1px, transparent 1px), linear-gradient(90deg, #85CED1 1px, transparent 1px)`,
-          backgroundSize: "60px 60px",
-        }}
-      />
-      <div className="absolute top-1/3 left-1/4 w-[480px] h-[480px] bg-[#85CED1]/25 blur-[140px] pointer-events-none" />
+        className={cn(STAGE, shared ? "[--bottom-nav-h:16px]" : BESIDE_MENU, "bg-background lg:page-grid")} onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd} onWheel={handleWheel}>
+        {nextPitch?.elevatorPitchUrl && (
+          <video key={`preload-${nextPitch.projectId}`} src={nextPitch.elevatorPitchUrl} preload="auto" muted playsInline className="hidden" aria-hidden="true" />
+        )}
 
-      {/* Centered 9:16 Reels Viewport */}
-      <div className="relative z-10 w-full h-full sm:max-w-[440px] sm:h-[calc(100vh-2.5rem)] sm:rounded-sm sm:border sm:border-[#85CED1] sm:shadow-[0_18px_50px_rgba(133,206,209,0.3)] overflow-hidden bg-white">
         {currentPitch && (
           <PitchCard
             key={currentPitch.projectId}
             pitch={currentPitch}
             isActive={!activeSpotlightPitch}
+            bare={Boolean(shared)}
             onBlogOpen={() => setActiveSpotlightPitch(currentPitch)}
           />
         )}
+
+        {/* Swiping needs a finger, so wider screens get buttons too. */}
+        {pitches.length > 1 && (
+          <div className="absolute right-4 top-1/2 z-20 hidden -translate-y-1/2 flex-col gap-2 lg:flex">
+            <button id="pitch-prev" type="button" onClick={goPrev} disabled={currentIndex === 0} aria-label="Previous pitch" className={step}>
+              <ChevronUp className="h-6 w-6" aria-hidden="true" />
+            </button>
+            <button id="pitch-next" type="button" onClick={goNext} disabled={currentIndex >= pitches.length - 1} aria-label="Next pitch" className={step}>
+              <ChevronDown className="h-6 w-6" aria-hidden="true" />
+            </button>
+          </div>
+        )}
+        <p className="sr-only" aria-live="polite">
+          Pitch {currentIndex + 1}: {currentPitch?.title}
+        </p>
       </div>
 
-      {/* Responsive full-width / desktop wide slide-over Spotlight panel */}
-      {activeSpotlightPitch && (
-        <BlogPanel
-          pitch={activeSpotlightPitch}
-          onClose={() => setActiveSpotlightPitch(null)}
-        />
-      )}
-
-      {/* Desktop Right-Side Reel Scroll Controls & Counter */}
-      {!activeSpotlightPitch && (
-        <div className="hidden sm:flex flex-col items-center gap-3 ml-6 z-20">
-          <div className="bg-white border border-[#85CED1] text-[#0E7C86] text-xs font-extrabold px-3 py-1.5 rounded-sm shadow-sm">
-            {currentIndex + 1} / {pitches.length}{hasMore ? "+" : ""}
-          </div>
-
-          <button
-            id="pitch-prev"
-            onClick={goPrev}
-            disabled={currentIndex === 0}
-            className="w-11 h-11 rounded-sm bg-white border border-[#85CED1] hover:bg-[#85CED1]/20 disabled:opacity-35 disabled:cursor-not-allowed flex items-center justify-center text-[#0E7C86] shadow-sm transition-all"
-            title="Previous Pitch (↑)"
-          >
-            <ChevronUp className="w-6 h-6" />
-          </button>
-
-          <button
-            id="pitch-next"
-            onClick={goNext}
-            disabled={currentIndex >= pitches.length - 1}
-            className="w-11 h-11 rounded-sm bg-[#85CED1] hover:bg-[#6EC0C4] disabled:opacity-35 disabled:cursor-not-allowed flex items-center justify-center text-slate-950 shadow-sm transition-all"
-            title="Next Pitch (↓)"
-          >
-            <ChevronDown className="w-6 h-6" />
-          </button>
-
-          <span className="text-[11px] text-slate-500 font-semibold text-center max-w-[90px] leading-tight mt-1">
-            Scroll or use ↑ ↓ keys
-          </span>
-        </div>
-      )}
-
-      {/* Loading indicator for next batch */}
-      {loading && pitches.length > 0 && (
-        <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-30">
-          <Loader2 className="w-6 h-6 text-[#0E7C86] animate-spin" />
-        </div>
-      )}
-    </div>
+      {activeSpotlightPitch && <BlogPanel pitch={activeSpotlightPitch} onClose={() => setActiveSpotlightPitch(null)} />}
+    </>
   );
 };
 

@@ -132,5 +132,5 @@ export function getDomainBadgeClass(slug: string): string {
   if (s === 'saas-dev-tools' || s === 'ai-developer-tools' || s === 'ai-devtools') {
     return 'bg-sky-50 text-sky-700 border-sky-200';
   }
-  return 'bg-[#85CED1]/20 text-[#0E7C86] border-[#85CED1]';
+  return 'bg-tint text-link border-border';
 }

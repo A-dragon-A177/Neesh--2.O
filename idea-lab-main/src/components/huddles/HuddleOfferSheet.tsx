@@ -1,5 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import { AlertCircle, CalendarClock, Lock, Send, Sparkles } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Chip, ChoiceTick, Tag, choiceClass } from '@/components/feed/FeedParts';
+import { cn } from '@/lib/utils';
 import {
   createHuddleOffer,
   type ExplorerHuddleCardDTO,
@@ -8,6 +13,7 @@ import {
 } from '@/lib/huddlesApi';
 import { isHuddlesEnabled } from '@/lib/featureFlags';
 import { HUDDLE_COPY } from './copy';
+import { ErrorLine, FieldLabel } from './parts';
 import { isPaidHuddlesEnabled } from '@/lib/featureFlags';
 import {
   formatDurationLabel,
@@ -110,7 +116,7 @@ export const HuddleOfferSheet: React.FC<HuddleOfferSheetProps> = ({
 
     const trimmedQuestion = question.trim();
     if (!trimmedQuestion || trimmedQuestion.length > 500) {
-      setErrorMsg('Please write your question for the Explorer (1–500 characters).');
+      setErrorMsg('Write your question first.');
       return;
     }
 
@@ -119,19 +125,19 @@ export const HuddleOfferSheet: React.FC<HuddleOfferSheetProps> = ({
       return;
     }
     if (isAboveMax) {
-      setErrorMsg(`Maximum allowed price is ${formatRupees(HUDDLE_MAX_PAISE)}.`);
+      setErrorMsg(`The most you can offer is ${formatRupees(HUDDLE_MAX_PAISE)}.`);
       return;
     }
 
     let startsAtIso: string | null = null;
     if (isShortDuration) {
       if (!startsAtLocal) {
-        setErrorMsg('Please pick a start time for 30 or 60 minute Huddles.');
+        setErrorMsg('Pick a start time.');
         return;
       }
       const parsedDate = new Date(startsAtLocal);
       if (isNaN(parsedDate.getTime())) {
-        setErrorMsg('Please enter a valid start date and time.');
+        setErrorMsg('Pick a valid date and time.');
         return;
       }
       startsAtIso = parsedDate.toISOString();
@@ -175,108 +181,72 @@ export const HuddleOfferSheet: React.FC<HuddleOfferSheetProps> = ({
     }
   };
 
+  const option = (
+    key: React.Key,
+    checked: boolean,
+    onChange: () => void,
+    title: string,
+    price: string,
+    testId?: string
+  ) => (
+    <label key={key} data-testid={testId} className={cn(choiceClass(checked), 'flex min-h-14 cursor-pointer items-center gap-3 px-4 py-3')}>
+      <input type="radio" name="huddle-offer-mode" checked={checked} onChange={onChange} className="sr-only" />
+      <ChoiceTick on={checked} />
+      <span className="min-w-0 flex-1 text-base font-semibold">{title}</span>
+      <span className="text-base font-bold text-link">{price}</span>
+    </label>
+  );
+
   return (
-    <form
-      onSubmit={handleSubmit}
-      className="bg-white border border-[#85CED1] rounded-sm p-5 sm:p-6 space-y-5 shadow-sm"
-      data-testid="huddle-offer-sheet"
-    >
-      <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-        <div>
-          <h3 className="text-base font-extrabold text-slate-950">
-            {HUDDLE_COPY.inviteToHuddle} with {card.displayName}
-          </h3>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Pay only after both sides agree. Funds stay held until completion.
-          </p>
-        </div>
+    <form onSubmit={handleSubmit} className="space-y-5" data-testid="huddle-offer-sheet">
+      <div>
+        <h3 className="break-words text-xl font-bold tracking-tight">Your offer to {card.displayName}</h3>
+        <p className="mt-1 text-base text-muted-foreground">You pay only after you both agree.</p>
         {card.fixedPriceOnly && (
-          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-sm bg-slate-100 border border-slate-200 text-slate-700 text-xs font-bold">
-            <Lock className="w-3 h-3" /> {HUDDLE_COPY.fixedPriceOnly}
-          </span>
+          <div className="mt-2">
+            <Tag>{HUDDLE_COPY.fixedPriceOnly}</Tag>
+          </div>
         )}
       </div>
 
-      {/* Mode Selection: Listed Paid Radio Cards + Free Option (when enabled) + Propose my own (when NOT fixedPriceOnly) */}
-      <div className="space-y-3">
-        <label className="block text-xs font-bold uppercase tracking-wider text-slate-700">
-          Choose Terms
-        </label>
-
-        <div className="grid sm:grid-cols-2 gap-2.5">
-          {isPaidHuddlesEnabled() && card.paidHuddles &&
-            card.prices.map((row) => {
-              const checked = mode === 'listed' && selectedDuration === row.durationMinutes;
-              return (
-                <label
-                  key={row.durationMinutes}
-                  className={`flex items-center justify-between p-3 rounded-sm border cursor-pointer transition-all ${
-                    checked
-                      ? 'border-[#0E7C86] bg-[#85CED1]/15'
-                      : 'border-slate-200 hover:border-[#85CED1]'
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5">
-                    <input
-                      type="radio"
-                      name="huddle-offer-mode"
-                      checked={checked}
-                      onChange={() => {
-                        setMode('listed');
-                        setSelectedDuration(row.durationMinutes);
-                      }}
-                    />
-                    <div>
-                      <span className="text-sm font-bold text-slate-950 block">
-                        {formatDurationLabel(row.durationMinutes)}
-                      </span>
-                      <span className="text-[11px] text-slate-500">Listed rate</span>
-                    </div>
-                  </div>
-                  <span className="text-sm font-extrabold text-[#0E7C86]">
-                    {formatRupees(row.usualPricePaise)}
-                  </span>
-                </label>
-              );
-            })}
-
-          {card.freeHuddles && (
-            <label
-              data-testid="free-huddle-option"
-              className={`flex items-center justify-between p-3 rounded-sm border cursor-pointer transition-all ${
-                mode === 'free'
-                  ? 'border-emerald-600 bg-emerald-50'
-                  : 'border-slate-200 hover:border-emerald-300'
-              }`}
-            >
-              <div className="flex items-center gap-2.5">
-                <input
-                  type="radio"
-                  name="huddle-offer-mode"
-                  checked={mode === 'free'}
-                  onChange={() => {
-                    setMode('free');
-                    if (!(HUDDLE_DURATIONS as readonly number[]).includes(selectedDuration)) {
-                      setSelectedDuration(30);
-                    }
-                  }}
-                />
-                <div>
-                  <span className="text-sm font-bold text-emerald-900 block">
-                    Free {HUDDLE_COPY.huddle}
-                  </span>
-                  <span className="text-[11px] text-emerald-700">₹0 · No fee</span>
-                </div>
-              </div>
-              <span className="text-sm font-extrabold text-emerald-700">Free</span>
-            </label>
-          )}
+      <fieldset>
+        <legend className="mb-2 text-sm font-semibold">Length and price</legend>
+        <div className="space-y-2">
+          {isPaidHuddlesEnabled() &&
+            card.paidHuddles &&
+            card.prices.map((row) =>
+              option(
+                row.durationMinutes,
+                mode === 'listed' && selectedDuration === row.durationMinutes,
+                () => {
+                  setMode('listed');
+                  setSelectedDuration(row.durationMinutes);
+                },
+                formatDurationLabel(row.durationMinutes),
+                formatRupees(row.usualPricePaise)
+              )
+            )}
+          {card.freeHuddles &&
+            option(
+              'free',
+              mode === 'free',
+              () => {
+                setMode('free');
+                if (!(HUDDLE_DURATIONS as readonly number[]).includes(selectedDuration)) {
+                  setSelectedDuration(30);
+                }
+              },
+              `Free ${HUDDLE_COPY.huddle}`,
+              '₹0',
+              'free-huddle-option'
+            )}
         </div>
 
-        {/* Propose my own button — HIDDEN if fixedPriceOnly */}
         {isPaidHuddlesEnabled() && !card.fixedPriceOnly && card.paidHuddles && card.prices.length > 0 && (
-          <button
+          <Button
             type="button"
+            variant="secondary"
+            aria-pressed={mode === 'custom'}
             data-testid="propose-own-button"
             onClick={() => {
               setMode('custom');
@@ -284,171 +254,122 @@ export const HuddleOfferSheet: React.FC<HuddleOfferSheetProps> = ({
                 setSelectedDuration(card.prices[0].durationMinutes);
               }
             }}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-sm border text-xs font-bold transition-all ${
-              mode === 'custom'
-                ? 'bg-[#85CED1] border-[#85CED1] text-slate-950'
-                : 'bg-white border-dashed border-[#85CED1] text-[#0E7C86] hover:bg-[#85CED1]/10'
-            }`}
+            className={cn('mt-2 w-full', mode === 'custom' && 'bg-foreground text-background hover:bg-foreground/90')}
           >
-            <Sparkles className="w-3.5 h-3.5" /> {HUDDLE_COPY.proposeMyOwn}
-          </button>
+            {HUDDLE_COPY.proposeMyOwn}
+          </Button>
         )}
-      </div>
+      </fieldset>
 
-      {/* Length Chips for Free or Custom */}
       {(mode === 'free' || (mode === 'custom' && !card.fixedPriceOnly)) && (
-        <div className="space-y-2">
-          <label className="block text-xs font-bold uppercase tracking-wider text-slate-700">
-            Accepted Lengths
-          </label>
+        <div role="group" aria-label="Length">
+          <p className="mb-2 text-sm font-semibold">Length</p>
           <div className="flex flex-wrap gap-2">
             {acceptedLengths.map((len) => (
-              <button
+              <Chip
                 key={len}
-                type="button"
+                selected={selectedDuration === len}
+                className={selectedDuration === len ? '' : 'bg-muted'}
                 onClick={() => setSelectedDuration(len)}
-                className={`px-3 py-1.5 rounded-sm border text-xs font-bold transition-all ${
-                  selectedDuration === len
-                    ? 'bg-[#85CED1] border-[#85CED1] text-slate-950'
-                    : 'bg-white border-slate-200 text-slate-700 hover:border-[#85CED1]'
-                }`}
               >
                 {formatDurationLabel(len)}
-              </button>
+              </Chip>
             ))}
           </div>
         </div>
       )}
 
-      {/* Custom Price Input with Floor Hint + Blocking Error */}
       {mode === 'custom' && !card.fixedPriceOnly && (
-        <div className="space-y-1.5">
-          <label
-            htmlFor="huddle-custom-price"
-            className="block text-xs font-bold uppercase tracking-wider text-slate-700"
-          >
-            Your Offer Price (₹)
-          </label>
-          <input
+        <div>
+          <FieldLabel htmlFor="huddle-custom-price">Your Offer Price (₹)</FieldLabel>
+          <Input
             id="huddle-custom-price"
             type="number"
+            inputMode="numeric"
             min={1}
             step={1}
+            aria-invalid={isBelowFloor}
+            aria-describedby="huddle-price-hint"
             value={customRupees}
             onChange={(e) => setCustomRupees(e.target.value)}
-            className="w-full bg-slate-50 border border-slate-200 rounded-sm px-3.5 py-2.5 text-sm font-bold text-slate-950 focus:outline-none focus:border-[#0E7C86]"
           />
-          <p className="text-xs text-slate-500">
+          <p id="huddle-price-hint" className="mt-2 text-[13px] text-muted-foreground">
             Minimum {formatRupees(floorPaise)} for this length
           </p>
           {isBelowFloor && (
-            <p className="text-xs font-bold text-red-600" role="alert">
+            <p className="mt-1 text-sm font-semibold text-destructive" role="alert">
               Offer cannot be below {formatRupees(floorPaise)} for this length.
             </p>
           )}
         </div>
       )}
 
-      {/* Slot Picker for 30 / 60 min Huddles */}
       {isShortDuration && (
-        <div className="space-y-1.5">
-          <label
-            htmlFor="huddle-starts-at"
-            className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-700"
-          >
-            <CalendarClock className="w-3.5 h-3.5 text-[#0E7C86]" />
-            Preferred Start Time (at least 2h ahead, within 14 days)
-          </label>
-          <input
+        <div>
+          <FieldLabel htmlFor="huddle-starts-at">Start time</FieldLabel>
+          <Input
             id="huddle-starts-at"
             type="datetime-local"
+            aria-describedby="huddle-start-hint"
             value={startsAtLocal}
             onChange={(e) => setStartsAtLocal(e.target.value)}
-            className="w-full bg-slate-50 border border-slate-200 rounded-sm px-3.5 py-2 text-sm text-slate-950 focus:outline-none focus:border-[#0E7C86]"
           />
-          {availabilityHints.length > 0 && (
-            <p className="text-[11px] text-[#0E7C86] font-medium">
-              Explorer availability (IST): {availabilityHints.join(', ')}
-            </p>
-          )}
+          <p id="huddle-start-hint" className="mt-2 text-[13px] text-muted-foreground">
+            At least 2 hours from now, within 14 days.
+            {availabilityHints.length > 0 && ` They are free (IST): ${availabilityHints.join(', ')}.`}
+          </p>
         </div>
       )}
 
-      {/* Question Box (max 500 chars) */}
-      <div className="space-y-1.5">
-        <div className="flex items-center justify-between">
-          <label
-            htmlFor="huddle-question"
-            className="text-xs font-bold uppercase tracking-wider text-slate-700"
-          >
-            Your Core Question
-          </label>
-          <span className="text-[11px] text-slate-500">{question.length}/500</span>
-        </div>
-        <textarea
+      <div>
+        <FieldLabel htmlFor="huddle-question" count={`${question.length}/500`}>
+          What do you want to ask?
+        </FieldLabel>
+        <Textarea
           id="huddle-question"
           rows={3}
           maxLength={500}
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
-          placeholder="What decision are you trying to make in this Huddle?"
-          className="w-full bg-slate-50 border border-slate-200 rounded-sm px-3.5 py-2.5 text-sm text-slate-950 focus:outline-none focus:border-[#0E7C86]"
+          placeholder="The decision you need help with"
         />
       </div>
 
-      {/* Live Total Breakdown */}
-      <div className="p-4 rounded-sm bg-slate-50 border border-[#85CED1]/60 space-y-1.5 text-xs">
-        <div className="flex justify-between text-slate-600">
-          <span>Agreed {HUDDLE_COPY.huddle} Price</span>
-          <span className="font-bold text-slate-900">
-            {effectivePricePaise === 0n ? 'Free' : formatRupees(effectivePricePaise, true)}
-          </span>
+      <dl className="space-y-2 rounded-2xl border border-brand bg-brand-soft/40 p-4 text-base">
+        <div className="flex justify-between gap-3">
+          <dt>{HUDDLE_COPY.huddle} price</dt>
+          <dd className="font-semibold">{effectivePricePaise === 0n ? 'Free' : formatRupees(effectivePricePaise, true)}</dd>
         </div>
         {effectivePricePaise > 0n && (
           <>
-            <div className="flex justify-between text-slate-600">
-              <span>Founder Platform Fee (3%)</span>
-              <span>{formatRupees(feePaise, true)}</span>
+            <div className="flex justify-between gap-3 text-sm text-muted-foreground">
+              <dt>Neesh fee (3%)</dt>
+              <dd>{formatRupees(feePaise, true)}</dd>
             </div>
-            <div className="flex justify-between text-slate-600">
-              <span>GST on Fee (18%)</span>
-              <span>{formatRupees(gstPaise, true)}</span>
+            <div className="flex justify-between gap-3 text-sm text-muted-foreground">
+              <dt>GST on the fee (18%)</dt>
+              <dd>{formatRupees(gstPaise, true)}</dd>
             </div>
           </>
         )}
-        <div className="flex justify-between pt-2 border-t border-slate-200 text-sm font-extrabold text-slate-950">
-          <span>Total Due If Agreed</span>
-          <span data-testid="offer-live-total">
-            {effectivePricePaise === 0n ? '₹0' : formatRupees(totalPaise, true)}
-          </span>
+        <div className="flex justify-between gap-3 border-t border-link/15 pt-2 font-bold">
+          <dt>You pay if they accept</dt>
+          <dd data-testid="offer-live-total">{effectivePricePaise === 0n ? '₹0' : formatRupees(totalPaise, true)}</dd>
         </div>
-      </div>
+      </dl>
 
-      {errorMsg && (
-        <div className="p-3 rounded-sm bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2">
-          <AlertCircle className="w-4 h-4 shrink-0" />
-          <span>{errorMsg}</span>
-        </div>
-      )}
+      {errorMsg && <ErrorLine>{errorMsg}</ErrorLine>}
 
-      <div className="flex items-center justify-end gap-2.5 pt-2">
+      <div className="grid gap-2 sm:grid-cols-2">
+        <Button type="submit" disabled={submitting || isBelowFloor || isAboveMax} className="sm:order-2">
+          {submitting && <Loader2 className="animate-spin" aria-hidden="true" />}
+          {submitting ? 'Sending' : 'Send Offer'}
+        </Button>
         {onCancel && (
-          <button
-            type="button"
-            onClick={onCancel}
-            className="px-4 py-2 rounded-sm border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50"
-          >
-            Cancel
-          </button>
+          <Button type="button" variant="secondary" onClick={onCancel}>
+            Back
+          </Button>
         )}
-        <button
-          type="submit"
-          disabled={submitting || isBelowFloor || isAboveMax}
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-sm bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 font-extrabold text-xs shadow-sm disabled:opacity-50"
-        >
-          <Send className="w-3.5 h-3.5" />
-          {submitting ? 'Sending...' : 'Send Offer'}
-        </button>
       </div>
     </form>
   );

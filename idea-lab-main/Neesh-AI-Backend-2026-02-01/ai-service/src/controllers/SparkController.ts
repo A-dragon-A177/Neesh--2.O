@@ -503,20 +503,29 @@ export class SparkController {
         }
       }
 
-      const [comments, ratedInteractionsRes] = await Promise.all([
+      const [comments, allSparkInteractionsRes] = await Promise.all([
         SparkCommentController.listCommentsForSpark(currentSpark.id),
         supabase
           .from('interactions')
-          .select('explorer_id, explorer_profiles!inner(user_id)')
-          .eq('spark_id', currentSpark.id)
-          .in('state', ['RATED', 'COMPLETE']),
+          .select('explorer_id, state, explorer_profiles!inner(user_id)')
+          .eq('spark_id', currentSpark.id),
       ]);
 
+      // Count each unique non-founder Explorer at most ONCE per Spark in signals
+      const uniqueSignalExplorers = new Set<string>();
       const ratedExplorers = new Set<string>();
-      for (const r of ratedInteractionsRes.data || []) {
+      for (const r of allSparkInteractionsRes.data || []) {
         const epUid = (r.explorer_profiles as any)?.user_id;
         if (epUid && epUid === currentSpark.founder_id) continue;
-        if (r.explorer_id) ratedExplorers.add(String(r.explorer_id));
+        if (!r.explorer_id) continue;
+        const eid = String(r.explorer_id);
+        uniqueSignalExplorers.add(eid);
+        if (r.state === 'RATED' || r.state === 'COMPLETE') {
+          ratedExplorers.add(eid);
+        }
+      }
+      for (const lit of localSparkInfo.interactions) {
+        if (lit.explorer_id) uniqueSignalExplorers.add(String(lit.explorer_id));
       }
 
       res.status(200).json({
@@ -539,7 +548,7 @@ export class SparkController {
         ),
         comments,
         state: currentSpark.state,
-        interactionCount: Math.max(currentSpark.interaction_count || 0, dbInteractions.length),
+        interactionCount: uniqueSignalExplorers.size,
         ratedCount: ratedExplorers.size,
         ratedTarget: SPARK_SPOTLIGHT_THRESHOLD,
         feedback_tags:

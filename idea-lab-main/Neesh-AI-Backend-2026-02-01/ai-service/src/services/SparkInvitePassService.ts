@@ -465,4 +465,69 @@ export class SparkInvitePassService {
 
     return this.getInviteStatus(sparkId, founderId);
   }
+
+  public static async listActivePassesForFounder(founderId: string) {
+    const nowMs = Date.now();
+    const { data: passes, error } = await supabase
+      .from('spark_invite_passes')
+      .select('id, spark_id, founder_id, amount_dollars, hours_granted, invites_limit, invites_used, starts_at, expires_at, status, created_at, sparks (id, startup_name, domain_id, state)')
+      .eq('founder_id', founderId)
+      .eq('status', 'ACTIVE')
+      .order('expires_at', { ascending: true });
+
+    if (error) {
+      throw new SparkInviteError(500, error.message || 'Failed to load active Spark passes');
+    }
+
+    const activePasses: Array<{
+      id: string;
+      sparkId: string;
+      sparkTitle: string;
+      amountDollars: number;
+      hoursGranted: number;
+      invitesLimit: number;
+      invitesUsed: number;
+      invitesRemaining: number;
+      expiresAt: string;
+      invitedExplorerIds: string[];
+    }> = [];
+
+    for (const pass of (passes || []) as any[]) {
+      const expiresMs = new Date(pass.expires_at).getTime();
+      const exhausted = Number(pass.invites_used || 0) >= Number(pass.invites_limit || 0);
+      const expired = expiresMs <= nowMs;
+
+      if (exhausted || expired) {
+        const nextStatus = exhausted ? 'EXHAUSTED' : 'EXPIRED';
+        await supabase
+          .from('spark_invite_passes')
+          .update({ status: nextStatus })
+          .eq('id', pass.id);
+        continue;
+      }
+
+      const { data: inviteRows } = await supabase
+        .from('spark_ignition_invites')
+        .select('explorer_id')
+        .eq('spark_id', pass.spark_id);
+
+      activePasses.push({
+        id: pass.id,
+        sparkId: pass.spark_id,
+        sparkTitle: pass.sparks?.startup_name || 'Untitled Spark',
+        amountDollars: Number(pass.amount_dollars || 0),
+        hoursGranted: Number(pass.hours_granted || 0),
+        invitesLimit: Number(pass.invites_limit || 0),
+        invitesUsed: Number(pass.invites_used || 0),
+        invitesRemaining: Math.max(0, Number(pass.invites_limit || 0) - Number(pass.invites_used || 0)),
+        expiresAt: pass.expires_at,
+        invitedExplorerIds: (inviteRows || []).map((r: any) => String(r.explorer_id)),
+      });
+    }
+
+    return {
+      serverNow: new Date(nowMs).toISOString(),
+      passes: activePasses,
+    };
+  }
 }

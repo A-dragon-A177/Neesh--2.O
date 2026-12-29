@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useState, useCallback, use
 import { User, Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import apiClient from "@/lib/api";
+import { isStoreApp, shareOrigin } from "@/lib/platform";
 
 interface AuthContextType {
   user: User | null;
@@ -140,7 +141,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const signUp = async (email: string, password: string) => {
-    const redirectUrl = `${window.location.origin}/dashboard`;
+    // The email opens in a browser, so it must point at the public website, also from the phone app.
+    const redirectUrl = `${shareOrigin()}/dashboard`;
     const cleanEmail = email.trim().toLowerCase();
 
     return await supabase.auth.signUp({
@@ -182,6 +184,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       sessionStorage.setItem('post_login_redirect', targetUrl);
     } catch {}
+    if (isStoreApp()) return (await import("@/lib/native/app")).signInInBrowser("google");
     return await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: { redirectTo: targetUrl },
@@ -193,6 +196,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       sessionStorage.setItem('post_login_redirect', targetUrl);
     } catch {}
+    if (isStoreApp()) return (await import("@/lib/native/app")).signInInBrowser("github");
     return await supabase.auth.signInWithOAuth({
       provider: 'github',
       options: { redirectTo: targetUrl },
@@ -201,6 +205,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const signOut = async () => {
     try {
+      if (isStoreApp()) await (await import("@/lib/native/push")).turnOffPush().catch(() => {});
       const { error } = await supabase.auth.signOut();
       syncedUserIdRef.current = null;
       currentUserIdRef.current = null;

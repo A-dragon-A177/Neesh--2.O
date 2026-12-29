@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { supabase } from '../config/supabase';
 import { PublicVisibilityService } from '../services/PublicVisibilityService';
 import { InAppNotificationService } from '../services/InAppNotificationService';
+import { PushService } from '../services/PushService';
 import { AbuseCaseService } from '../services/AbuseCaseService';
 import { HuddleError } from '../services/HuddleService';
 
@@ -441,6 +442,44 @@ export class ConnectionsController {
       res.json({ success: true });
     } catch {
       res.status(500).json({ error: 'Internal server error' });
+    }
+  }
+
+  public static async saveDevice(req: Request, res: Response): Promise<void> {
+    const userId = (req as any).user?.id;
+    if (!userId) {
+      res.status(401).json({ error: 'Authentication required' });
+      return;
+    }
+    const { token, platform } = req.body || {};
+    if (typeof token !== 'string' || token.length < 20 || token.length > 4096 || platform !== 'android') {
+      res.status(400).json({ error: 'This phone could not be saved.' });
+      return;
+    }
+    try {
+      await PushService.saveDevice(userId, token, platform);
+      res.json({ success: true });
+    } catch {
+      res.status(500).json({ error: 'This phone could not be saved.' });
+    }
+  }
+
+  public static async removeDevice(req: Request, res: Response): Promise<void> {
+    const userId = (req as any).user?.id;
+    if (!userId) {
+      res.status(401).json({ error: 'Authentication required' });
+      return;
+    }
+    const token = req.body?.token;
+    if (typeof token !== 'string' || !token) {
+      res.status(400).json({ error: 'Token is required.' });
+      return;
+    }
+    try {
+      await PushService.removeDevice(userId, token);
+      res.json({ success: true });
+    } catch {
+      res.status(500).json({ error: 'This phone could not be removed.' });
     }
   }
 

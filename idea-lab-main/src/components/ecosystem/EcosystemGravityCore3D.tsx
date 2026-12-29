@@ -37,7 +37,7 @@ export const EcosystemGravityCore3D: React.FC = () => {
       alpha: number;
     }[] = [];
 
-    const colors = ['#09daed', '#0ea5e9', '#38bdf8', '#0284c7', '#60a5fa', '#ffffff'];
+    const colors = ['#007AFF', '#0ea5e9', '#38bdf8', '#0284c7', '#60a5fa', '#ffffff'];
 
     for (let i = 0; i < particleCount; i++) {
       const maxOrbit = isMobile ? 140 : 190;
@@ -84,9 +84,9 @@ export const EcosystemGravityCore3D: React.FC = () => {
       ctx.save();
       ctx.beginPath();
       ctx.ellipse(centerX, centerY, planetRadius * 2.1, planetRadius * 0.65, -0.2, Math.PI, Math.PI * 2);
-      ctx.strokeStyle = 'rgba(9, 218, 237, 0.4)';
+      ctx.strokeStyle = 'rgba(0,122,255, 0.4)';
       ctx.lineWidth = isMobile ? 8 : 14;
-      ctx.shadowColor = '#09daed';
+      ctx.shadowColor = '#007AFF';
       ctx.shadowBlur = isMobile ? 12 : 25;
       ctx.stroke();
 
@@ -106,7 +106,7 @@ export const EcosystemGravityCore3D: React.FC = () => {
         centerY,
         planetRadius * 1.45
       );
-      atmosphereGlow.addColorStop(0, 'rgba(9, 218, 237, 0.5)');
+      atmosphereGlow.addColorStop(0, 'rgba(0,122,255, 0.5)');
       atmosphereGlow.addColorStop(0.5, 'rgba(14, 165, 233, 0.25)');
       atmosphereGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
 
@@ -129,7 +129,7 @@ export const EcosystemGravityCore3D: React.FC = () => {
         planetRadius
       );
       planetGradient.addColorStop(0, '#5eead4');
-      planetGradient.addColorStop(0.2, '#09daed');
+      planetGradient.addColorStop(0.2, '#007AFF');
       planetGradient.addColorStop(0.55, '#0284c7');
       planetGradient.addColorStop(0.85, '#075985');
       planetGradient.addColorStop(1, '#021329');
@@ -138,7 +138,7 @@ export const EcosystemGravityCore3D: React.FC = () => {
       ctx.beginPath();
       ctx.arc(centerX, centerY, planetRadius, 0, Math.PI * 2);
       ctx.fillStyle = planetGradient;
-      ctx.shadowColor = '#09daed';
+      ctx.shadowColor = '#007AFF';
       ctx.shadowBlur = isMobile ? 18 : 35;
       ctx.fill();
       ctx.clip();
@@ -173,7 +173,7 @@ export const EcosystemGravityCore3D: React.FC = () => {
         const nx = centerX + node.u * planetRadius * Math.cos(rotationAngle + idx);
         const ny = centerY + node.v * planetRadius;
         ctx.fillStyle = '#ffffff';
-        ctx.shadowColor = '#09daed';
+        ctx.shadowColor = '#007AFF';
         ctx.shadowBlur = 12;
         ctx.beginPath();
         ctx.arc(nx, ny, isMobile ? 2 : 3, 0, Math.PI * 2);
@@ -199,9 +199,9 @@ export const EcosystemGravityCore3D: React.FC = () => {
       ctx.save();
       ctx.beginPath();
       ctx.ellipse(centerX, centerY, planetRadius * 2.1, planetRadius * 0.65, -0.2, 0, Math.PI);
-      ctx.strokeStyle = 'rgba(9, 218, 237, 0.85)';
+      ctx.strokeStyle = 'rgba(0,122,255, 0.85)';
       ctx.lineWidth = isMobile ? 7 : 12;
-      ctx.shadowColor = '#09daed';
+      ctx.shadowColor = '#007AFF';
       ctx.shadowBlur = isMobile ? 10 : 20;
       ctx.stroke();
 

@@ -37,7 +37,7 @@ export default function FaqSection() {
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={inView ? { opacity: 1, y: 0 } : {}}
-            className="text-[#09daed] text-sm font-bold tracking-widest uppercase mb-4"
+            className="text-link text-sm font-bold tracking-widest uppercase mb-4"
           >
             Got Questions?
           </motion.div>
@@ -68,16 +68,16 @@ export default function FaqSection() {
                 initial={{ opacity: 0, y: 20 }}
                 animate={inView ? { opacity: 1, y: 0 } : {}}
                 transition={{ delay: index * 0.1 }}
-                className="border border-slate-200/80 bg-white rounded-xl overflow-hidden shadow-sm hover:border-[#09daed]/40 transition-colors"
+                className="border border-slate-200/80 bg-white rounded-xl overflow-hidden shadow-sm hover:border-foreground/25 transition-colors"
               >
                 <button
                   onClick={() => toggle(index)}
-                  className="w-full px-6 py-5 flex items-center justify-between text-left gap-4 font-bold text-gray-900 text-lg hover:text-[#09daed] transition-colors"
+                  className="w-full px-6 py-5 flex items-center justify-between text-left gap-4 font-bold text-gray-900 text-lg hover:text-link transition-colors"
                 >
                   <span>{item.question}</span>
                   <ChevronDown
                     className={`w-5 h-5 text-gray-400 transition-transform duration-300 ${
-                      isOpen ? "rotate-180 text-[#09daed]" : ""
+                      isOpen ? "rotate-180 text-link" : ""
                     }`}
                   />
                 </button>

@@ -1,5 +1,3 @@
-import { NeeshLogo } from "@/components/NeeshLogo";
-
 interface PoweredByBadgeProps {
   /** If true, show the badge (for Free users) */
   show: boolean;
@@ -39,9 +37,9 @@ const PoweredByBadge = ({ show, customLogoUrl, customBrandingText }: PoweredByBa
         href="https://neeshglobal.com"
         onClick={handleBadgeClick}
         data-analytics-event="badge_click"
-        className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-card border border-[#09daed]/50 text-foreground hover:border-[#09daed] text-xs md:text-sm font-bold transition-all shadow-sm"
+        className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-card border border-border text-foreground hover:border-foreground/25 text-xs md:text-sm font-bold transition-all shadow-sm"
       >
-        <span className="w-2.5 h-2.5 rounded-full bg-[#09daed] animate-pulse" />
+        
         Validated on Neesh AI | Test Your Startup Idea Free &rarr;
       </a>
     </div>

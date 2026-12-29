@@ -1,11 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import Navbar from '@/components/Navbar';
-import FooterSection from '@/components/sections/FooterSection';
+import { PublicPage } from '@/components/PublicPage';
+import { useSeo } from '@/components/SeoHead';
+import { Button } from '@/components/ui/button';
 import { CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
 import apiClient from '@/lib/api';
 
 export const UnsubscribePage: React.FC = () => {
+  useSeo({
+    title: 'Email settings | Neesh AI',
+    description: 'Stop getting emails from Neesh.',
+    path: '/unsubscribe',
+    noindex: true,
+  });
   const [params] = useSearchParams();
   const [status, setStatus] = useState<'loading' | 'ok' | 'error'>('loading');
   const [message, setMessage] = useState('');
@@ -32,28 +39,24 @@ export const UnsubscribePage: React.FC = () => {
   }, [params]);
 
   return (
-    <div className="min-h-screen bg-white text-slate-950 flex flex-col">
-      <Navbar />
-      <main className="flex-1 pt-28 pb-20 px-4 max-w-lg mx-auto w-full flex items-center justify-center">
-        <div className="border border-slate-200 rounded-sm p-8 bg-white shadow-sm text-center space-y-4 w-full">
-          {status === 'loading' ? (
-            <Loader2 className="w-8 h-8 animate-spin text-[#0E7C86] mx-auto" />
-          ) : status === 'ok' ? (
-            <CheckCircle2 className="w-10 h-10 text-emerald-600 mx-auto" />
-          ) : (
-            <AlertCircle className="w-10 h-10 text-amber-600 mx-auto" />
-          )}
-          <h1 className="text-xl font-extrabold text-slate-950">Email Notification Preferences</h1>
-          <p className="text-sm text-slate-600">{message || 'Updating preferences...'}</p>
-          <div className="pt-2">
-            <Link to="/profile" className="text-xs font-extrabold text-[#0E7C86] hover:underline">
-              Manage all notification settings →
-            </Link>
-          </div>
-        </div>
-      </main>
-      <FooterSection />
-    </div>
+    <PublicPage narrow>
+      <div className="hero-card mx-auto max-w-lg space-y-4 rounded-3xl border border-border px-6 py-12 text-center" role="status">
+        {status === 'loading' ? (
+          <Loader2 className="mx-auto h-10 w-10 animate-spin text-link" aria-hidden="true" />
+        ) : status === 'ok' ? (
+          <CheckCircle2 className="mx-auto h-10 w-10 text-icon" aria-hidden="true" />
+        ) : (
+          <AlertCircle className="mx-auto h-10 w-10 text-destructive" aria-hidden="true" />
+        )}
+        <h1 className="text-3xl font-extrabold tracking-tight">
+          Your <span className="text-link">Emails</span>
+        </h1>
+        <p className="text-base text-muted-foreground">{message || 'Updating your choice...'}</p>
+        <Button asChild variant="outline">
+          <Link to="/profile">Change all email settings</Link>
+        </Button>
+      </div>
+    </PublicPage>
   );
 };
 

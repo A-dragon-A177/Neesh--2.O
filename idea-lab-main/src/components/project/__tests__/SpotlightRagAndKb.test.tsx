@@ -73,16 +73,16 @@ describe("Part 4 Spotlight Editor, Sanitizer & Knowledge Base UI", () => {
     expect(clean).toContain("world");
   });
 
-  it("renders KnowledgeTab with Ready, Failed, Retry Indexing and Paste Text toggle", () => {
+  it("renders KnowledgeTab with Ready, Did not work, Try again and Text toggle", () => {
     render(
       <MemoryRouter>
         <KnowledgeTab projectId="proj-1" />
       </MemoryRouter>
     );
     expect(screen.getByText("Ready")).toBeInTheDocument();
-    expect(screen.getByText("Failed")).toBeInTheDocument();
-    expect(screen.getByText("Retry Indexing")).toBeInTheDocument();
-    expect(screen.getByText("Paste Text")).toBeInTheDocument();
+    expect(screen.getByText("Did not work")).toBeInTheDocument();
+    expect(screen.getByText("Try again")).toBeInTheDocument();
+    expect(screen.getByText("Text")).toBeInTheDocument();
   });
 
   it("allows editing headings in SpotlightEditorTab", () => {

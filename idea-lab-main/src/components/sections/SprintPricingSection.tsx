@@ -14,14 +14,7 @@ const DAY_PRICE_USD = 1;
 
 export default function SprintPricingSection() {
   return (
-    <section className="relative bg-slate-50/70 py-20 px-4 overflow-hidden border-b border-[#85CED1]/30">
-      <div
-        className="absolute inset-0 opacity-[0.12] pointer-events-none"
-        style={{
-          backgroundImage: `linear-gradient(#85CED1 1px, transparent 1px), linear-gradient(90deg, #85CED1 1px, transparent 1px)`,
-          backgroundSize: "60px 60px",
-        }}
-      />
+    <section className="relative bg-slate-50/70 py-20 px-4 overflow-hidden border-b border-border">
       <div className="max-w-4xl mx-auto relative z-10">
         <motion.div
           initial={{ opacity: 0, y: 24 }}
@@ -30,11 +23,11 @@ export default function SprintPricingSection() {
           transition={{ duration: 0.5 }}
           className="text-center mb-12"
         >
-          <span className="inline-flex items-center gap-2 px-3 py-1 border border-[#85CED1] bg-[#85CED1]/15 text-xs font-bold tracking-widest text-[#0E7C86] uppercase mb-4 rounded-sm">
+          <span className="inline-flex items-center gap-2 px-3 py-1 border border-border bg-tint text-xs font-bold tracking-widest text-link uppercase mb-4 rounded-sm">
             Sprint pricing
           </span>
           <h2 className="text-3xl md:text-4xl font-extrabold text-slate-950 tracking-tight">
-            Flexible validation <span className="text-[#0E7C86]">Sprints.</span>
+            Flexible validation <span className="text-link">Sprints.</span>
           </h2>
           <p className="text-slate-600 mt-3 max-w-xl mx-auto font-medium">
             Pick the duration that fits your validation window. 7-day and longer sprints are eligible for the
@@ -53,18 +46,18 @@ export default function SprintPricingSection() {
                 transition={{ duration: 0.4, delay: i * 0.08 }}
                 className={`rounded-sm border p-5 flex flex-col gap-3 relative transition-all ${
                   tier.popular
-                    ? "border-[#85CED1] bg-[#85CED1]/10 shadow-[0_0_24px_rgba(133,206,209,0.28)]"
-                    : "border-slate-200 bg-white hover:border-[#85CED1]"
+                    ? "border-border bg-brand-soft shadow-sm"
+                    : "border-slate-200 bg-white hover:border-foreground/25"
                 }`}
               >
                 {tier.popular && (
-                  <span className="absolute -top-3 left-1/2 -translate-x-1/2 bg-[#85CED1] text-slate-950 text-[11px] font-extrabold px-3 py-0.5 rounded-sm whitespace-nowrap shadow-sm">
+                  <span className="absolute -top-3 left-1/2 -translate-x-1/2 bg-brand text-slate-950 text-[11px] font-extrabold px-3 py-0.5 rounded-sm whitespace-nowrap shadow-sm">
                     Most popular
                   </span>
                 )}
                 <div className="text-center">
                   <p className="text-xl font-extrabold text-slate-950">{tier.label}</p>
-                  <p className="text-xs text-slate-500 font-medium mt-0.5">Validation Sprint</p>
+                  <p className="text-xs text-slate-600 font-medium mt-0.5">Validation Sprint</p>
                 </div>
                 <div className="text-center">
                   {tier.days >= 7 && (
@@ -83,21 +76,21 @@ export default function SprintPricingSection() {
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
           transition={{ duration: 0.4, delay: 0.5 }}
-          className="mt-10 rounded-sm border border-[#85CED1]/60 bg-white p-6 flex flex-col sm:flex-row items-start sm:items-center gap-4 shadow-sm"
+          className="mt-10 rounded-sm border border-border bg-white p-6 flex flex-col sm:flex-row items-start sm:items-center gap-4 shadow-sm"
         >
-          <div className="w-10 h-10 rounded-sm bg-[#85CED1]/20 border border-[#85CED1] flex items-center justify-center flex-shrink-0">
-            <ShieldCheck className="w-6 h-6 text-[#0E7C86]" />
+          <div className="w-10 h-10 rounded-sm bg-brand-soft border border-border flex items-center justify-center flex-shrink-0">
+            <ShieldCheck className="w-6 h-6 text-link" />
           </div>
           <div className="flex-1">
             <p className="font-bold text-slate-950">Sprint Guarantee</p>
             <p className="text-sm text-slate-600 mt-1">
-              If your Sprint ends with fewer than 3 Pioneer engagements, claim a full refund within 13 days.
+              If fewer than 3 Rising or Pro Explorers take part, claim the full price back as account credit within 13 days.
               Applies to all Sprints of 7 days or longer.
             </p>
           </div>
           <Link
             to="/for-founders"
-            className="text-sm text-[#0E7C86] font-bold flex items-center gap-1 hover:underline flex-shrink-0"
+            className="min-h-11 text-sm text-link font-bold flex items-center gap-1 hover:underline flex-shrink-0"
           >
             Learn more <Zap className="w-3.5 h-3.5" />
           </Link>
@@ -112,7 +105,7 @@ export default function SprintPricingSection() {
         >
           <Link
             to="/onboarding/founder"
-            className="inline-flex items-center gap-2 bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 px-8 py-3.5 rounded-sm font-extrabold text-sm transition-all animate-pulse-glow"
+            className="inline-flex items-center gap-2 bg-brand hover:bg-brand-hover text-slate-950 px-8 py-3.5 rounded-full font-extrabold text-sm transition-all"
           >
             <Zap className="w-4 h-4" /> Start your first Sprint
           </Link>

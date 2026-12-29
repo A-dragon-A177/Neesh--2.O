@@ -1,64 +1,18 @@
 import { useState, useEffect, useRef } from "react";
-import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
-import { X, ChevronRight, ChevronLeft, Check, Compass, MoveUpLeft } from "lucide-react";
 
 export interface TourStep {
   id: string;
   tab: "overview" | "blog" | "knowledge" | "audience" | "elevator-pitch" | "chatbot";
   title: string;
-  subtitle: string;
   description: string;
-  badgeText: string;
-  targetLabel: string;
 }
 
 export const TOUR_STEPS: TourStep[] = [
-  {
-    id: "stage1_overview",
-    tab: "overview",
-    title: "Reality Check & Validation Core",
-    subtitle: "Stage 1 — Reality Check",
-    description: "Track your startup's core validation score, market potential, and interest signals at a glance.",
-    badgeText: "Step 1",
-    targetLabel: "Project Overview Tab",
-  },
-  {
-    id: "stage2_spotlight",
-    tab: "blog",
-    title: "Spotlight Engine & Landing Page",
-    subtitle: "Stage 2 — High-Converting Pitch",
-    description: "Build an interactive, high-converting product spotlight page to capture customer intent and interest signals.",
-    badgeText: "Step 2",
-    targetLabel: "Spotlight Editor Tab",
-  },
-  {
-    id: "stage2_knowledge",
-    tab: "knowledge",
-    title: "AI Knowledge Base",
-    subtitle: "Stage 2 — Customer Q&A Context",
-    description: "Upload product specs, FAQs, and docs so the AI chatbot accurately answers visitor questions 24/7.",
-    badgeText: "Step 3",
-    targetLabel: "Knowledge Base Tab",
-  },
-  {
-    id: "stage3_audience",
-    tab: "audience",
-    title: "Audience Hub & Explorer Profiles",
-    subtitle: "Stage 3 — Audience Signals",
-    description: "View every Explorer who opened or interacted with your Spotlight, filter by tags, build your shortlist, and respond to feedback & chatbot questions.",
-    badgeText: "Step 4",
-    targetLabel: "Audience Tab",
-  },
-  {
-    id: "stage3_insights",
-    tab: "audience",
-    title: "AI Insights & Confusion Points",
-    subtitle: "Stage 3 — Data-Driven Iteration",
-    description: "Analyze audience personas, top confusion points, and AI-suggested pitch improvements based on real feedback.",
-    badgeText: "Step 5",
-    targetLabel: "Audience Insights Tab",
-  },
+  { id: "stage1_overview", tab: "overview", title: "Overview", description: "See who opened your page, who is interested and what they did." },
+  { id: "stage2_spotlight", tab: "blog", title: "Spotlight page", description: "Write the page people see when they open your startup." },
+  { id: "stage2_knowledge", tab: "knowledge", title: "Teach your chatbot", description: "Add your files and answers, so the chatbot can reply to visitors for you." },
+  { id: "stage3_audience", tab: "audience", title: "Audience", description: "Everyone who visited or replied is here. Save the best ones and answer them." },
 ];
 
 interface GuidedProductTourProps {
@@ -122,102 +76,32 @@ export default function GuidedProductTour({
   };
 
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <div className="fixed bottom-3 left-4 right-4 sm:left-auto sm:right-6 sm:bottom-6 z-50 pointer-events-none max-w-[285px] xs:max-w-[300px] sm:max-w-[320px] w-auto sm:w-full mx-auto sm:mx-0">
-          <motion.div
-            initial={{ opacity: 0, scale: 0.9, y: 20 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.9, y: 20 }}
-            transition={{ duration: 0.22, ease: "easeOut" }}
-            className="pointer-events-auto relative bg-white/95 backdrop-blur-2xl rounded-2xl p-3 sm:p-4 border-2 border-cyan-400/70 shadow-[0_10px_35px_rgba(8,145,178,0.18)] text-slate-900 overflow-hidden"
-          >
-            {/* Top Cyan Laser Accent Line */}
-            <div className="absolute top-0 inset-x-0 h-[2.5px] bg-gradient-to-r from-transparent via-cyan-400 to-transparent" />
-
-            {/* Subtle Ambient Corner Glow */}
-            <div className="absolute -top-10 -right-10 w-24 h-24 bg-cyan-400/10 rounded-full blur-2xl pointer-events-none" />
-
-            {/* Header: Step Badge & Close */}
-            <div className="flex items-center justify-between gap-2 mb-1.5">
-              <div className="flex items-center gap-1.5">
-                <span className="font-mono text-[9.5px] sm:text-[10px] font-extrabold tracking-wider text-[hsl(190,85%,35%)] bg-cyan-50/90 px-2 sm:px-2.5 py-0.5 rounded-full border border-cyan-200/80 flex items-center gap-1.5 shadow-sm">
-                  <span className="relative flex h-1.5 w-1.5">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75"></span>
-                    <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-[hsl(190,85%,38%)]"></span>
-                  </span>
-                  STEP {currentStepIndex + 1} OF {TOUR_STEPS.length}
-                </span>
-              </div>
-
-              <div className="flex items-center gap-1">
-                <button
-                  onClick={onClose}
-                  className="text-[11px] font-medium text-slate-400 hover:text-slate-700 px-1.5 py-0.5 rounded transition-colors active:scale-95"
-                  title="Skip tour"
-                >
-                  Skip
-                </button>
-                <button
-                  onClick={onClose}
-                  className="w-6 h-6 rounded-full bg-slate-100 text-slate-500 hover:text-slate-800 hover:bg-slate-200 flex items-center justify-center transition-all border border-slate-200/80 active:scale-95"
-                  title="Close"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-
-            {/* Main Content: Heading & Description */}
-            <div className="space-y-1 my-1">
-              <h4 className="text-xs sm:text-sm font-bold text-slate-900 tracking-tight leading-snug flex items-center gap-1">
-                <span className="text-[hsl(190,85%,38%)] font-mono font-normal">//</span> {step.title}
-              </h4>
-              <p className="text-[11px] sm:text-xs text-slate-600 leading-relaxed font-normal">
-                {step.description}
-              </p>
-            </div>
-
-            {/* Progress Line */}
-            <div className="w-full bg-cyan-50 h-1 rounded-full overflow-hidden my-2 border border-cyan-100">
-              <motion.div
-                className="h-full bg-gradient-to-r from-[hsl(190,85%,38%)] to-cyan-400 rounded-full shadow-[0_0_8px_rgba(8,145,178,0.3)]"
-                initial={{ width: 0 }}
-                animate={{ width: `${((currentStepIndex + 1) / TOUR_STEPS.length) * 100}%` }}
-                transition={{ duration: 0.3 }}
-              />
-            </div>
-
-            {/* Footer Navigation Controls */}
-            <div className="flex items-center justify-between pt-1">
-              <button
-                onClick={handlePrev}
-                disabled={isFirstStep}
-                className="h-8 sm:h-8.5 px-3 text-xs font-semibold text-slate-500 hover:text-slate-800 hover:bg-slate-100 disabled:opacity-30 !rounded-md rounded-md transition-colors flex items-center gap-1 active:scale-95"
-              >
-                <ChevronLeft className="w-3.5 h-3.5" />
-                Back
-              </button>
-
-              <button
-                onClick={handleNext}
-                className="h-8.5 sm:h-9 px-5 text-xs sm:text-[13px] font-bold bg-gradient-to-r from-[hsl(190,90%,40%)] to-cyan-500 text-white hover:opacity-95 shadow-[0_4px_14px_rgba(6,182,212,0.35)] !rounded-md rounded-md transition-all border border-cyan-300/40 flex items-center justify-center gap-1.5 active:scale-95 shrink-0"
-              >
-                {isLastStep ? (
-                  <>
-                    Finish <Check className="w-4 h-4" />
-                  </>
-                ) : (
-                  <>
-                    Next <ChevronRight className="w-4 h-4" />
-                  </>
-                )}
-              </button>
-            </div>
-          </motion.div>
-        </div>
-      )}
-    </AnimatePresence>
+    <div
+      role="dialog"
+      aria-label="Show me around"
+      onKeyDown={(e) => e.key === "Escape" && onClose()}
+      className="fixed inset-x-3 bottom-[calc(var(--bottom-nav-h)+env(safe-area-inset-bottom,0px))] z-50 rounded-3xl border border-border bg-card p-5 shadow-xl motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-4 md:inset-x-auto md:bottom-6 md:right-6 md:w-96"
+    >
+      <p className="text-sm font-semibold text-link">
+        {currentStepIndex + 1} of {TOUR_STEPS.length}
+      </p>
+      <div aria-live="polite">
+        <h2 className="mt-1 text-xl font-bold tracking-tight">{step.title}</h2>
+        <p className="mt-1 text-base text-muted-foreground">{step.description}</p>
+      </div>
+      <div className="mt-4 flex gap-2">
+        <Button onClick={handleNext}>{isLastStep ? "Done" : "Next"}</Button>
+        {!isFirstStep && (
+          <Button variant="secondary" onClick={handlePrev}>
+            Back
+          </Button>
+        )}
+        {!isLastStep && (
+          <Button variant="ghost" className="ml-auto" onClick={onClose}>
+            Skip
+          </Button>
+        )}
+      </div>
+    </div>
   );
 }
-

@@ -1,6 +1,10 @@
 {
   "headers": [
     {
+      "source": "/sw.js",
+      "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
+    },
+    {
       "source": "/(.*)",
       "headers": [
         { "key": "X-Frame-Options", "value": "DENY" },
@@ -9,46 +13,44 @@
         { "key": "X-XSS-Protection", "value": "1; mode=block" },
         { "key": "Permissions-Policy", "value": "camera=self, microphone=self, geolocation=()" },
         { "key": "Strict-Transport-Security", "value": "max-age=31536000; includeSubDomains" },
-        { "key": "Content-Security-Policy", "value": "default-src 'self'; script-src 'self' https://sdk.cashfree.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.cashfree.com https://sandbox.cashfree.com https://generativelanguage.googleapis.com https://api.openai.com; frame-ancestors 'none'" }
+        { "key": "Content-Security-Policy", "value": "default-src 'self'; script-src 'self' https://sdk.cashfree.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://*.supabase.co https://lh3.googleusercontent.com https://avatars.githubusercontent.com; media-src 'self' blob: https://*.supabase.co; worker-src 'self' blob:; manifest-src 'self'; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.cashfree.com https://sandbox.cashfree.com https://generativelanguage.googleapis.com https://api.openai.com; frame-ancestors 'none'" }
       ]
     }
   ],
+  "trailingSlash": false,
+  "redirects": [
+    { "source": "/@:username", "destination": "/explorer/:username", "permanent": true },
+    { "source": "/simulation", "destination": "/for-founders", "permanent": true },
+    { "source": "/ideas", "destination": "/sparks", "permanent": true },
+    { "source": "/ideas/:category", "destination": "/sparks", "permanent": true }
+  ],
   "rewrites": [
-    {
-      "source": "/p/:slug*",
-      "destination": "/api/ssr?slug=:slug*"
-    },
-    {
-      "source": "/ideas",
-      "destination": "/api/ideas-ssr"
-    },
-    {
-      "source": "/ideas/:category",
-      "destination": "/api/ideas-ssr?category=:category"
-    },
-    {
-      "source": "/(features|pricing|space|pitches|spotlight-info|simulation|login|signup)",
-      "destination": "/api/static-ssr?route=$1"
-    },
-    {
-      "source": "/sitemap-core.xml",
-      "destination": "/api/sitemap-core"
-    },
-    {
-      "source": "/sitemap-ideas.xml",
-      "destination": "/api/sitemap-ideas"
-    },
-    {
-      "source": "/sitemap.xml",
-      "destination": "/api/sitemap-core"
-    },
-    {
-      "source": "/sitemap-explorers.xml",
-      "destination": "/api/sitemap-explorers"
-    },
-    {
-      "source": "/(.*)",
-      "destination": "/index.html"
-    }
+    { "source": "/p/:slug*", "destination": "/api/ssr?slug=:slug*" },
+    { "source": "/(for-founders|for-explorers|explorer-faq|features|pricing|space|sparks|spotlight|pitches|explorers|spotlight-info|login|signup)", "destination": "/api/static-ssr?route=$1" },
+    { "source": "/sitemap.xml", "destination": "/api/sitemap-index" },
+    { "source": "/sitemap-core.xml", "destination": "/api/sitemap-core" },
+    { "source": "/sitemap-sparks.xml", "destination": "/api/sitemap-sparks" },
+    { "source": "/sitemap-ideas.xml", "destination": "/api/sitemap-ideas" },
+    { "source": "/sitemap-explorers.xml", "destination": "/api/sitemap-explorers" },
+    { "source": "/(admin|battle-of-innovation|cases|contact|create-spark|dashboard|following|join-as-explorer|pitch|privacy|profile|search|terms|unsubscribe)", "destination": "/app.html" },
+    { "source": "/admin/login", "destination": "/app.html" },
+    { "source": "/feed/sparks", "destination": "/app.html" },
+    { "source": "/dashboard/(founder|explorer|wallet)", "destination": "/app.html" },
+    { "source": "/onboarding/(founder|explorer|senior-fast-track)", "destination": "/app.html" },
+    { "source": "/spark/(create|new)", "destination": "/app.html" },
+    { "source": "/project/:id", "destination": "/app.html" },
+    { "source": "/project/:id/(feedback|preview)", "destination": "/app.html" },
+    { "source": "/sprint/:id", "destination": "/app.html" },
+    { "source": "/sprint/:id/checkout", "destination": "/app.html" },
+    { "source": "/huddles/:id", "destination": "/app.html" },
+    { "source": "/huddles/:id/pay", "destination": "/app.html" },
+    { "source": "/guarantee-claim/:id", "destination": "/app.html" },
+    { "source": "/domain/:slug", "destination": "/app.html" },
+    { "source": "/blog/:slug", "destination": "/app.html" },
+    { "source": "/founder/:id", "destination": "/app.html" },
+    { "source": "/explorer/:name", "destination": "/app.html" },
+    { "source": "/spark/:id", "destination": "/api/spark-page?kind=spark&id=:id" },
+    { "source": "/spotlight/:id", "destination": "/api/spark-page?kind=spotlight&id=:id" },
+    { "source": "/(.*)", "destination": "/api/not-found" }
   ]
 }

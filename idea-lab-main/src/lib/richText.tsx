@@ -51,7 +51,7 @@ export const RichFeedbackText: React.FC<{
           href={safeHref}
           target="_blank"
           rel="noopener noreferrer"
-          className="text-[#0E7C86] underline decoration-[#85CED1] underline-offset-2 hover:text-[#095961] break-all"
+          className="text-link underline decoration-link underline-offset-2 hover:text-[#095961] break-all"
         >
           {cleanUrlText}
         </a>

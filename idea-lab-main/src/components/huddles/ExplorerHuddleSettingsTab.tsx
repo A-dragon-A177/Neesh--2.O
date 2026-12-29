@@ -1,16 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import {
-  Briefcase,
-  CalendarClock,
-  Check,
-  EyeOff,
-  Loader2,
-  Pin,
-  PinOff,
-  Plus,
-  ShieldCheck,
-  Trash2,
-} from 'lucide-react';
+import { Briefcase, CalendarClock, Check, EyeOff, IndianRupee, NotebookPen, Pin, PinOff, Plus, ShieldCheck, Trash2, Users } from 'lucide-react';
+import { Field } from '@/components/auth/AuthParts';
+import { CardSkeletons, SectionTitle, Tag } from '@/components/feed/FeedParts';
+import { panel } from '@/components/PublicPage';
+import { Button } from '@/components/ui/button';
+import { Switch } from '@/components/ui/switch';
 import { toast } from 'sonner';
 import { isHuddlesEnabled, isPaidHuddlesEnabled } from '@/lib/featureFlags';
 import {
@@ -117,7 +111,7 @@ export const ExplorerHuddleSettingsTab: React.FC = () => {
 
       const nextDrafts: Record<number, PriceDraft> = {};
       for (const dur of HUDDLE_DURATIONS) {
-        const found = data.prices.find((p) => p.durationMinutes === dur);
+        const found = data.prices?.find((p) => p.durationMinutes === dur);
         nextDrafts[dur] = found
           ? {
               enabled: true,
@@ -132,7 +126,7 @@ export const ExplorerHuddleSettingsTab: React.FC = () => {
       if (apiErr?.status === 404 || apiErr?.status === 403) {
         setNotExplorer(true);
       } else {
-        toast.error(apiErr?.message || `Failed to load ${HUDDLE_COPY.huddle} settings`);
+        toast.error(apiErr?.message || 'We could not load your settings.');
       }
     } finally {
       setLoading(false);
@@ -149,17 +143,11 @@ export const ExplorerHuddleSettingsTab: React.FC = () => {
 
   if (!isHuddlesEnabled()) return null;
 
-  if (loading) {
-    return (
-      <div className="p-8 bg-card border border-border/30 rounded-lg flex items-center justify-center gap-2 text-sm text-muted-foreground">
-        <Loader2 className="w-4 h-4 animate-spin" /> Loading {HUDDLE_COPY.huddles} settings...
-      </div>
-    );
-  }
+  if (loading) return <CardSkeletons count={2} label="Loading your settings" />;
 
   if (notExplorer) {
     return (
-      <div className="p-6 bg-card border border-border/30 rounded-lg text-sm text-muted-foreground">
+      <div className="rounded-3xl border border-border bg-card p-6 text-base text-muted-foreground">
         {HUDDLE_COPY.huddles} settings are available once your verified Explorer profile is active.
       </div>
     );
@@ -213,7 +201,7 @@ export const ExplorerHuddleSettingsTab: React.FC = () => {
       setPaidEnabled(updated.paidEnabled);
       setFreeEnabled(updated.freeEnabled);
       setFixedPriceOnly(updated.fixedPriceOnly);
-      toast.success(`${HUDDLE_COPY.huddles} preferences saved.`);
+      toast.success('Saved.');
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Could not save preferences.');
     } finally {
@@ -225,12 +213,12 @@ export const ExplorerHuddleSettingsTab: React.FC = () => {
     e.preventDefault();
     const cleaned = panInput.trim().toUpperCase();
     if (!/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(cleaned)) {
-      toast.error('PAN must match format ABCDE1234F');
+      toast.error('A PAN looks like ABCDE1234F.');
       return;
     }
     const cleanedPhone = panPhone.replace(/^\+91/, '').replace(/\D/g, '');
     if (!/^[6-9]\d{9}$/.test(cleanedPhone)) {
-      toast.error('Enter a valid 10-digit Indian mobile number for Cashfree KYC');
+      toast.error('Write a 10-digit Indian mobile number.');
       return;
     }
     setSavingPan(true);
@@ -259,7 +247,7 @@ export const ExplorerHuddleSettingsTab: React.FC = () => {
       setPanLast4(res.panLast4);
       setPanVerified(res.panVerified);
       setPanKycStatus(res.panKycStatus);
-      toast.success(`Cashfree KYC status: ${res.panKycStatus}`);
+      toast.success(res.panKycStatus === 'VERIFIED' ? 'Your PAN is checked.' : 'Your PAN is not checked yet.');
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Could not check KYC status.');
     } finally {
@@ -282,9 +270,9 @@ export const ExplorerHuddleSettingsTab: React.FC = () => {
         })
       );
       await updateExplorerHuddlePrices(rows);
-      toast.success('Huddle price table saved.');
+      toast.success('Prices saved.');
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Failed to save prices.');
+      toast.error(err instanceof Error ? err.message : 'We could not save your prices.');
     } finally {
       setSavingPrices(false);
     }
@@ -292,7 +280,7 @@ export const ExplorerHuddleSettingsTab: React.FC = () => {
 
   const handleSaveRole = async () => {
     if (!roleTitle.trim() || !roleCompany.trim()) {
-      toast.error('Both role title and company are required.');
+      toast.error('Add your job title and your company.');
       return;
     }
     setSavingRole(true);
@@ -302,7 +290,7 @@ export const ExplorerHuddleSettingsTab: React.FC = () => {
         company: roleCompany.trim(),
       });
       setRoleStatus(res.role.status as 'NONE' | 'SELF_REPORTED' | 'VERIFIED');
-      toast.success('Role updated (queued for admin verification).');
+      toast.success('Saved. We will check it soon.');
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Could not update role.');
     } finally {
@@ -315,7 +303,7 @@ export const ExplorerHuddleSettingsTab: React.FC = () => {
     try {
       const res = await updateExplorerAvailability(availability);
       setAvailability(res.availability);
-      toast.success('Weekly IST availability saved.');
+      toast.success('Saved.');
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Could not save availability.');
     } finally {
@@ -326,7 +314,7 @@ export const ExplorerHuddleSettingsTab: React.FC = () => {
   const handleTogglePin = async (note: ExplorerShowcaseNoteSummaryDTO) => {
     const pinnedCount = showcaseNotes.filter((n) => n.pinned).length;
     if (!note.pinned && pinnedCount >= 3) {
-      toast.error('You can pin at most 3 showcase notes.');
+      toast.error('You can pin 3 notes. Unpin one first.');
       return;
     }
     setShowcaseBusyId(note.huddleId);
@@ -335,7 +323,7 @@ export const ExplorerHuddleSettingsTab: React.FC = () => {
       setShowcaseNotes((prev) =>
         prev.map((n) => (n.huddleId === note.huddleId ? { ...n, pinned: !note.pinned } : n))
       );
-      toast.success(!note.pinned ? 'Pinned to top of your card.' : 'Unpinned.');
+      toast.success(!note.pinned ? 'Pinned.' : 'Unpinned.');
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Could not update pin.');
     } finally {
@@ -348,7 +336,7 @@ export const ExplorerHuddleSettingsTab: React.FC = () => {
     try {
       await updateShowcaseConsent(huddleId, { consent: false });
       setShowcaseNotes((prev) => prev.filter((n) => n.huddleId !== huddleId));
-      toast.success('Note hidden from your public showcase.');
+      toast.success('Hidden from your profile.');
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Could not hide note.');
     } finally {
@@ -356,459 +344,211 @@ export const ExplorerHuddleSettingsTab: React.FC = () => {
     }
   };
 
+  const switches = [
+    { on: freeEnabled, set: setFreeEnabled, show: true, label: HUDDLE_COPY.freeHuddles, text: 'Earn Signatures. No PAN needed.' },
+    { on: paidEnabled, set: setPaidEnabled, show: paidHuddlesOn, label: HUDDLE_COPY.paidHuddles, text: 'You need a checked PAN, a UPI ID and one price.' },
+    { on: fixedPriceOnly, set: setFixedPriceOnly, show: paidHuddlesOn, label: HUDDLE_COPY.fixedPriceOnly, text: 'Founders cannot offer another price.' },
+    { on: gstRegistered, set: setGstRegistered, show: paidHuddlesOn, label: 'I have a GST number', text: 'We then take 0.5% TCS.' },
+  ].filter((x) => x.show);
+  const setPrice = (dur: (typeof HUDDLE_DURATIONS)[number], change: Partial<(typeof priceDrafts)[(typeof HUDDLE_DURATIONS)[number]]>) =>
+    setPriceDrafts((prev) => ({ ...prev, [dur]: { ...prev[dur], ...change } }));
+  const setWindow = (idx: number, change: Partial<(typeof availability)[number]>) => setAvailability((prev) => prev.map((w, i) => (i === idx ? { ...w, ...change } : w)));
+  const timeBox = 'h-11 rounded-xl border border-input bg-card px-3 text-base';
+
   return (
     <div className="space-y-6">
-      {/* Toggles, UPI & GST */}
-      <div className="bg-card border border-border/30 rounded-lg p-6 shadow-sm space-y-4">
-        <h3 className="text-sm font-semibold uppercase tracking-wider text-foreground">
-          {paidHuddlesOn ? `${HUDDLE_COPY.huddles} Mode & Payouts` : `${HUDDLE_COPY.huddles} Mode`}
-        </h3>
-
-        <div className="grid sm:grid-cols-2 gap-3 text-sm">
-          {paidHuddlesOn && (
-            <label className="flex items-center justify-between p-3 rounded border border-border/50">
-              <div>
-                <div className="font-semibold">{HUDDLE_COPY.paidHuddles}</div>
-                <div className="text-xs text-muted-foreground">Requires PAN + UPI + at least 1 price</div>
-              </div>
-              <input
-                type="checkbox"
-                checked={paidEnabled}
-                onChange={(e) => setPaidEnabled(e.target.checked)}
-                className="h-4 w-4 accent-[#0E7C86]"
-              />
-            </label>
-          )}
-
-          <label className="flex items-center justify-between p-3 rounded border border-border/50">
-            <div>
-              <div className="font-semibold">{HUDDLE_COPY.freeHuddles}</div>
-              <div className="text-xs text-muted-foreground">Builds {HUDDLE_COPY.assists} &amp; domain count without PAN</div>
-            </div>
-            <input
-              type="checkbox"
-              checked={freeEnabled}
-              onChange={(e) => setFreeEnabled(e.target.checked)}
-              className="h-4 w-4 accent-[#0E7C86]"
-            />
-          </label>
-
-          {paidHuddlesOn && (
-            <>
-              <label className="flex items-center justify-between p-3 rounded border border-border/50">
-                <div>
-                  <div className="font-semibold">{HUDDLE_COPY.fixedPriceOnly}</div>
-                  <div className="text-xs text-muted-foreground">Disable bargaining & custom offers</div>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={fixedPriceOnly}
-                  onChange={(e) => setFixedPriceOnly(e.target.checked)}
-                  className="h-4 w-4 accent-[#0E7C86]"
-                />
+      <section aria-labelledby="huddle-mode" className={panel}>
+        <SectionTitle icon={Users} id="huddle-mode">
+          Your {HUDDLE_COPY.huddles}
+        </SectionTitle>
+        <ul className="mt-3 divide-y divide-border">
+          {switches.map((x) => (
+            <li key={x.label}>
+              <label className="flex min-h-16 cursor-pointer items-center justify-between gap-4 py-3">
+                <span className="min-w-0">
+                  <span className="block font-bold">{x.label}</span>
+                  <span className="block text-[15px] text-muted-foreground">{x.text}</span>
+                </span>
+                <Switch aria-label={x.label} checked={x.on} onCheckedChange={x.set} />
               </label>
-
-              <label className="flex items-center justify-between p-3 rounded border border-border/50">
-                <div>
-                  <div className="font-semibold">GST Registered</div>
-                  <div className="text-xs text-muted-foreground">Applies 0.5% TCS when registered</div>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={gstRegistered}
-                  onChange={(e) => setGstRegistered(e.target.checked)}
-                  className="h-4 w-4 accent-[#0E7C86]"
-                />
-              </label>
-            </>
-          )}
-        </div>
-
+            </li>
+          ))}
+        </ul>
         {paidHuddlesOn && (
-          <div className="max-w-sm space-y-1.5">
-            <label className="text-xs font-medium text-muted-foreground">UPI ID for Payouts</label>
-            <input
-              type="text"
-              value={upiId}
-              onChange={(e) => setUpiId(e.target.value)}
-              placeholder="name@okhdfcbank"
-              className="w-full px-3 py-2 text-sm rounded border border-border bg-background"
-            />
+          <div className="mt-3 max-w-sm">
+            <Field label="UPI ID, where we pay you" value={upiId} onChange={(e) => setUpiId(e.target.value)} placeholder="name@okhdfcbank" autoComplete="off" />
           </div>
         )}
+        <Button className="mt-5" onClick={handleSaveToggles} disabled={savingSettings}>
+          {savingSettings ? 'Saving...' : 'Save'}
+        </Button>
+      </section>
 
-        <button
-          type="button"
-          onClick={handleSaveToggles}
-          disabled={savingSettings}
-          className="px-4 py-2 rounded bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 text-xs font-bold disabled:opacity-50"
-        >
-          {savingSettings ? 'Saving...' : 'Save Preferences'}
-        </button>
-      </div>
-
-      {/* PAN KYC (masked) — hidden when paid Huddles are off */}
       {paidHuddlesOn && (
-      <form
-        onSubmit={handleSubmitPan}
-        className="bg-card border border-border/30 rounded-lg p-6 shadow-sm space-y-3"
-      >
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-semibold uppercase tracking-wider text-foreground flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-[#0E7C86]" /> PAN Verification (Cashfree KYC)
-          </h3>
+        <form onSubmit={handleSubmitPan} aria-labelledby="pan-title" className={panel}>
+          <SectionTitle icon={ShieldCheck} id="pan-title">
+            PAN check
+          </SectionTitle>
+          <p className="mt-2 text-[15px] leading-relaxed text-muted-foreground">
+            We send your PAN to Cashfree, our payment partner. We keep only the last 4 characters. Paid {HUDDLE_COPY.huddles} open when Cashfree says yes.
+          </p>
           {panLast4 && (
-            <div className="flex items-center gap-2">
-              <span
-                className={`text-xs font-mono px-2 py-0.5 rounded border ${
-                  panVerified
-                    ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                    : panKycStatus === 'FAILED'
-                      ? 'bg-red-50 border-red-200 text-red-700'
-                      : 'bg-amber-50 border-amber-200 text-amber-700'
-                }`}
-              >
-                ••••••{panLast4} · {panVerified ? 'Verified' : panKycStatus === 'FAILED' ? 'Failed' : 'Pending'}
-              </span>
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              <Tag tone={panVerified ? 'lime' : 'grey'}>
+                Ends in {panLast4}: {panVerified ? 'checked' : panKycStatus === 'FAILED' ? 'not accepted' : 'waiting'}
+              </Tag>
               {!panVerified && (
-                <button
-                  type="button"
-                  onClick={handleRecheckPanStatus}
-                  disabled={checkingPanStatus}
-                  className="text-xs font-semibold text-[#0E7C86] hover:underline disabled:opacity-50"
-                >
-                  {checkingPanStatus ? 'Checking...' : 'Check Status'}
-                </button>
+                <Button type="button" variant="outline" onClick={handleRecheckPanStatus} disabled={checkingPanStatus}>
+                  {checkingPanStatus ? 'Looking...' : 'Look again'}
+                </Button>
               )}
             </div>
           )}
-        </div>
-        <p className="text-xs text-muted-foreground">
-          Full PAN is sent directly to Cashfree vendor onboarding and is never stored here (only last 4 digits are retained). Paid Huddles unlock once Cashfree confirms ACTIVE status.
-        </p>
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            type="password"
-            maxLength={10}
-            value={panInput}
-            onChange={(e) => setPanInput(e.target.value.toUpperCase())}
-            placeholder="PAN (ABCDE1234F)"
-            className="px-3 py-2 text-sm rounded border border-border bg-background font-mono uppercase w-48"
-          />
-          <input
-            type="tel"
-            maxLength={14}
-            value={panPhone}
-            onChange={(e) => setPanPhone(e.target.value)}
-            placeholder="10-digit mobile"
-            className="px-3 py-2 text-sm rounded border border-border bg-background font-mono w-44"
-          />
-          <button
-            type="submit"
-            disabled={savingPan || !panInput || !panPhone}
-            className="px-4 py-2 rounded bg-slate-950 hover:bg-slate-800 text-white text-xs font-bold disabled:opacity-50"
-          >
-            {savingPan ? 'Submitting...' : panLast4 ? 'Update PAN' : 'Verify PAN'}
-          </button>
-        </div>
-      </form>
+          <div className="mt-5 grid gap-5 sm:grid-cols-2">
+            <Field label="PAN" type="password" autoComplete="off" maxLength={10} value={panInput} onChange={(e) => setPanInput(e.target.value.toUpperCase())} placeholder="ABCDE1234F" />
+            <Field label="Mobile number" type="tel" autoComplete="tel" maxLength={14} value={panPhone} onChange={(e) => setPanPhone(e.target.value)} placeholder="98765 43210" />
+          </div>
+          <Button type="submit" className="mt-5" disabled={savingPan || !panInput || !panPhone}>
+            {savingPan ? 'Sending...' : panLast4 ? 'Change PAN' : 'Check my PAN'}
+          </Button>
+        </form>
       )}
 
-      {/* Price Table — hidden when paid Huddles are off */}
       {paidHuddlesOn && (
-      <div className="bg-card border border-border/30 rounded-lg p-6 shadow-sm space-y-4">
-        <div>
-          <h3 className="text-sm font-semibold uppercase tracking-wider text-foreground">
-            Prices & Floor per Length
-          </h3>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Rules: ₹199 ≤ floor ≤ usual price ≤ ₹10,000.
-          </p>
-        </div>
-
-        <div className="space-y-2.5">
-          {HUDDLE_DURATIONS.map((dur) => {
-            const draft = priceDrafts[dur];
-            return (
-              <div
-                key={dur}
-                className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center p-3 rounded border border-border/50"
-              >
-                <label className="sm:col-span-4 flex items-center gap-2 text-sm font-semibold">
-                  <input
-                    type="checkbox"
-                    checked={draft.enabled}
-                    onChange={(e) =>
-                      setPriceDrafts((prev) => ({
-                        ...prev,
-                        [dur]: { ...prev[dur], enabled: e.target.checked },
-                      }))
-                    }
-                    className="h-4 w-4 accent-[#0E7C86]"
-                  />
-                  {formatDurationLabel(dur)}
-                </label>
-                <div className="sm:col-span-4 flex items-center gap-1.5">
-                  <span className="text-xs text-muted-foreground">Usual ₹</span>
-                  <input
-                    type="number"
-                    min={199}
-                    max={10000}
-                    disabled={!draft.enabled}
-                    value={draft.usualRupees}
-                    onChange={(e) =>
-                      setPriceDrafts((prev) => ({
-                        ...prev,
-                        [dur]: { ...prev[dur], usualRupees: e.target.value },
-                      }))
-                    }
-                    className="w-full px-2.5 py-1.5 text-xs rounded border border-border bg-background disabled:opacity-50"
-                  />
-                </div>
-                <div className="sm:col-span-4 flex items-center gap-1.5">
-                  <span className="text-xs text-muted-foreground">Floor ₹</span>
-                  <input
-                    type="number"
-                    min={199}
-                    max={10000}
-                    disabled={!draft.enabled}
-                    value={draft.floorRupees}
-                    onChange={(e) =>
-                      setPriceDrafts((prev) => ({
-                        ...prev,
-                        [dur]: { ...prev[dur], floorRupees: e.target.value },
-                      }))
-                    }
-                    className="w-full px-2.5 py-1.5 text-xs rounded border border-border bg-background disabled:opacity-50"
-                  />
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        {priceValidationError && (
-          <p className="text-xs font-semibold text-rose-700">{priceValidationError}</p>
-        )}
-
-        <button
-          type="button"
-          onClick={handleSavePrices}
-          disabled={savingPrices || Boolean(priceValidationError)}
-          className="px-4 py-2 rounded bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 text-xs font-bold disabled:opacity-50"
-        >
-          {savingPrices ? 'Saving Prices...' : 'Save Prices'}
-        </button>
-      </div>
+        <section aria-labelledby="price-title" className={panel}>
+          <SectionTitle icon={IndianRupee} id="price-title">
+            Your prices
+          </SectionTitle>
+          <p className="mt-2 text-[15px] text-muted-foreground">From ₹199 to ₹10,000. The lowest price is private, and founders cannot offer less.</p>
+          <ul className="mt-4 space-y-3">
+            {HUDDLE_DURATIONS.map((dur) => {
+              const draft = priceDrafts[dur];
+              return (
+                <li key={dur} className="rounded-2xl border border-border p-4">
+                  <label className="flex min-h-11 cursor-pointer items-center justify-between gap-4 font-bold">
+                    {formatDurationLabel(dur)}
+                    <Switch aria-label={formatDurationLabel(dur)} checked={draft.enabled} onCheckedChange={(enabled) => setPrice(dur, { enabled })} />
+                  </label>
+                  {draft.enabled && (
+                    <div className="mt-3 grid grid-cols-2 gap-4">
+                      <Field label="Usual price, ₹" type="number" inputMode="numeric" min={199} max={10000} value={draft.usualRupees} onChange={(e) => setPrice(dur, { usualRupees: e.target.value })} />
+                      <Field label="Lowest price, ₹" type="number" inputMode="numeric" min={199} max={10000} value={draft.floorRupees} onChange={(e) => setPrice(dur, { floorRupees: e.target.value })} />
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          {priceValidationError && (
+            <p role="alert" className="mt-4 text-[15px] font-semibold text-destructive">
+              {priceValidationError}
+            </p>
+          )}
+          <Button className="mt-5" onClick={handleSavePrices} disabled={savingPrices || Boolean(priceValidationError)}>
+            {savingPrices ? 'Saving...' : 'Save prices'}
+          </Button>
+        </section>
       )}
 
-      {/* Role Verification */}
-      <div className="bg-card border border-border/30 rounded-lg p-6 shadow-sm space-y-3">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-semibold uppercase tracking-wider text-foreground flex items-center gap-2">
-            <Briefcase className="w-4 h-4 text-[#0E7C86]" /> Public Role
-          </h3>
+      <section aria-labelledby="role-title" className={panel}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <SectionTitle icon={Briefcase} id="role-title">
+            Your job
+          </SectionTitle>
           {roleStatus === 'VERIFIED' ? (
-            <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold">
-              <Check className="w-3 h-3" /> Verified
-            </span>
+            <Tag tone="lime" icon={Check}>
+              Checked
+            </Tag>
           ) : roleStatus === 'SELF_REPORTED' ? (
-            <span className="text-xs px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-600">
-              Self-reported (pending admin check)
-            </span>
+            <Tag>Waiting for a check</Tag>
           ) : null}
         </div>
-        <div className="grid sm:grid-cols-2 gap-3">
-          <input
-            type="text"
-            value={roleTitle}
-            onChange={(e) => setRoleTitle(e.target.value)}
-            placeholder="Role title (e.g. Senior PM)"
-            maxLength={120}
-            className="px-3 py-2 text-sm rounded border border-border bg-background"
-          />
-          <input
-            type="text"
-            value={roleCompany}
-            onChange={(e) => setRoleCompany(e.target.value)}
-            placeholder="Company (e.g. Razorpay)"
-            maxLength={120}
-            className="px-3 py-2 text-sm rounded border border-border bg-background"
-          />
+        <div className="mt-5 grid gap-5 sm:grid-cols-2">
+          <Field label="Job title" autoComplete="organization-title" maxLength={120} value={roleTitle} onChange={(e) => setRoleTitle(e.target.value)} placeholder="Clinic manager" />
+          <Field label="Company" autoComplete="organization" maxLength={120} value={roleCompany} onChange={(e) => setRoleCompany(e.target.value)} placeholder="Where you work" />
         </div>
-        <button
-          type="button"
-          onClick={handleSaveRole}
-          disabled={savingRole}
-          className="px-4 py-2 rounded bg-slate-950 hover:bg-slate-800 text-white text-xs font-bold disabled:opacity-50"
-        >
-          {savingRole ? 'Saving Role...' : 'Save Role'}
-        </button>
-      </div>
+        <Button className="mt-5" onClick={handleSaveRole} disabled={savingRole}>
+          {savingRole ? 'Saving...' : 'Save job'}
+        </Button>
+      </section>
 
-      {/* Weekly Availability (IST) */}
-      <div className="bg-card border border-border/30 rounded-lg p-6 shadow-sm space-y-3">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-semibold uppercase tracking-wider text-foreground flex items-center gap-2">
-            <CalendarClock className="w-4 h-4 text-[#0E7C86]" /> Weekly Availability (IST)
-          </h3>
-          <button
-            type="button"
-            onClick={() =>
-              setAvailability((prev) => [
-                ...prev,
-                { weekday: 1, startMinute: 20 * 60, endMinute: 22 * 60 },
-              ])
-            }
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-border text-xs font-semibold hover:bg-muted"
-          >
-            <Plus className="w-3.5 h-3.5" /> Add Window
-          </button>
-        </div>
-
-        {availability.length === 0 ? (
-          <p className="text-xs text-muted-foreground">No weekly availability windows set.</p>
-        ) : (
-          <div className="space-y-2">
+      <section aria-labelledby="time-title" className={panel}>
+        <SectionTitle icon={CalendarClock} id="time-title">
+          When you are free
+        </SectionTitle>
+        <p className="mt-2 text-[15px] text-muted-foreground">Every week, in Indian time.</p>
+        {availability.length > 0 && (
+          <ul className="mt-4 space-y-3">
             {availability.map((win, idx) => (
-              <div key={idx} className="flex flex-wrap items-center gap-2">
-                <select
-                  value={win.weekday}
-                  onChange={(e) =>
-                    setAvailability((prev) =>
-                      prev.map((w, i) => (i === idx ? { ...w, weekday: Number(e.target.value) } : w))
-                    )
-                  }
-                  className="px-2.5 py-1.5 text-xs rounded border border-border bg-background"
-                >
+              <li key={idx} className="flex flex-wrap items-center gap-2 rounded-2xl border border-border p-3">
+                <select aria-label="Day" value={win.weekday} onChange={(e) => setWindow(idx, { weekday: Number(e.target.value) })} className={timeBox}>
                   {WEEKDAYS.map((day, dIdx) => (
                     <option key={dIdx} value={dIdx}>
                       {day}
                     </option>
                   ))}
                 </select>
-                <input
-                  type="time"
-                  value={minutesToTimeInput(win.startMinute)}
-                  onChange={(e) =>
-                    setAvailability((prev) =>
-                      prev.map((w, i) =>
-                        i === idx ? { ...w, startMinute: timeInputToMinutes(e.target.value) } : w
-                      )
-                    )
-                  }
-                  className="px-2.5 py-1.5 text-xs rounded border border-border bg-background"
-                />
-                <span className="text-xs text-muted-foreground">to</span>
-                <input
-                  type="time"
-                  value={minutesToTimeInput(win.endMinute)}
-                  onChange={(e) =>
-                    setAvailability((prev) =>
-                      prev.map((w, i) =>
-                        i === idx ? { ...w, endMinute: timeInputToMinutes(e.target.value) } : w
-                      )
-                    )
-                  }
-                  className="px-2.5 py-1.5 text-xs rounded border border-border bg-background"
-                />
-                <button
-                  type="button"
-                  onClick={() => setAvailability((prev) => prev.filter((_, i) => i !== idx))}
-                  className="p-1.5 rounded text-rose-600 hover:bg-rose-50"
-                  aria-label="Remove availability window"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
+                <input type="time" aria-label="From" value={minutesToTimeInput(win.startMinute)} onChange={(e) => setWindow(idx, { startMinute: timeInputToMinutes(e.target.value) })} className={timeBox} />
+                <span className="text-[15px]">to</span>
+                <input type="time" aria-label="Until" value={minutesToTimeInput(win.endMinute)} onChange={(e) => setWindow(idx, { endMinute: timeInputToMinutes(e.target.value) })} className={timeBox} />
+                <Button type="button" variant="ghost" size="icon" className="ml-auto text-destructive" aria-label="Remove this time" onClick={() => setAvailability((prev) => prev.filter((_, i) => i !== idx))}>
+                  <Trash2 aria-hidden="true" />
+                </Button>
+              </li>
             ))}
-          </div>
+          </ul>
         )}
-
-        <button
-          type="button"
-          onClick={handleSaveAvailability}
-          disabled={savingAvail}
-          className="px-4 py-2 rounded bg-[#85CED1] hover:bg-[#6EC0C4] text-slate-950 text-xs font-bold disabled:opacity-50"
-        >
-          {savingAvail ? 'Saving...' : 'Save Availability'}
-        </button>
-      </div>
-
-      {/* S13: Showcase Manager */}
-      <div className="bg-card border border-border/30 rounded-lg p-6 shadow-sm space-y-3">
-        <div>
-          <h3 className="text-sm font-semibold uppercase tracking-wider text-foreground">
-            Showcase Notes Manager (max 3 pinned)
-          </h3>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Only {HUDDLE_COPY.closingNote}s consented by both you and the founder appear here. Pin up to 3 or hide any note anytime.
-          </p>
+        <div className="mt-5 flex flex-wrap gap-3">
+          <Button type="button" variant="outline" onClick={() => setAvailability((prev) => [...prev, { weekday: 1, startMinute: 20 * 60, endMinute: 22 * 60 }])}>
+            <Plus className="text-icon" aria-hidden="true" /> Add a time
+          </Button>
+          <Button onClick={handleSaveAvailability} disabled={savingAvail}>
+            {savingAvail ? 'Saving...' : 'Save times'}
+          </Button>
         </div>
+      </section>
 
+      <section aria-labelledby="notes-title" className={panel}>
+        <SectionTitle icon={NotebookPen} id="notes-title">
+          Notes on your profile
+        </SectionTitle>
+        <p className="mt-2 text-[15px] leading-relaxed text-muted-foreground">
+          You see a {HUDDLE_COPY.closingNote} here when you and the founder both agree to show it. Pin up to 3.
+        </p>
         {showcaseNotes.length === 0 ? (
-          <p className="text-xs text-muted-foreground">No mutually consented closing notes yet.</p>
+          <p className="mt-4 text-[15px]">No notes yet.</p>
         ) : (
-          <div className="space-y-3">
+          <ul className="mt-4 space-y-3">
             {showcaseNotes.map((note) => (
-              <div
-                key={note.huddleId}
-                className="p-4 rounded border border-border/50 bg-muted/20 space-y-2"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <div className="flex items-center gap-2">
-                    <span className="font-semibold text-foreground">
-                      {note.domainName || 'Domain'}
-                    </span>
-                    <span className="text-muted-foreground">· {note.attribution}</span>
-                    {note.pinned && (
-                      <span className="px-1.5 py-0.5 rounded bg-[#85CED1]/20 text-[#0E7C86] font-bold text-[10px]">
-                        Pinned
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={showcaseBusyId === note.huddleId}
-                      onClick={() => handleTogglePin(note)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-border text-xs font-semibold hover:bg-muted disabled:opacity-50"
-                    >
-                      {note.pinned ? (
-                        <>
-                          <PinOff className="w-3 h-3" /> Unpin
-                        </>
-                      ) : (
-                        <>
-                          <Pin className="w-3 h-3" /> Pin
-                        </>
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={showcaseBusyId === note.huddleId}
-                      onClick={() => handleHideShowcase(note.huddleId)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-semibold disabled:opacity-50"
-                    >
-                      <EyeOff className="w-3 h-3" /> Hide
-                    </button>
-                  </div>
+              <li key={note.huddleId} className="rounded-2xl border border-border p-4 text-[15px] leading-relaxed">
+                <div className="flex flex-wrap items-center gap-2">
+                  {note.domainName && <Tag tone="blue">{note.domainName}</Tag>}
+                  {note.pinned && <Tag tone="lime">Pinned</Tag>}
+                  <span className="text-muted-foreground">{note.attribution}</span>
                 </div>
                 {note.found && (
-                  <p className="text-xs text-foreground">
+                  <p className="mt-3 break-words">
                     <strong>What we found:</strong> {note.found}
                   </p>
                 )}
                 {note.nextSteps && (
-                  <p className="text-xs text-foreground">
+                  <p className="mt-1 break-words">
                     <strong>Next steps:</strong> {note.nextSteps}
                   </p>
                 )}
-              </div>
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <Button variant="outline" disabled={showcaseBusyId === note.huddleId} onClick={() => handleTogglePin(note)}>
+                    {note.pinned ? <PinOff className="text-icon" aria-hidden="true" /> : <Pin className="text-icon" aria-hidden="true" />} {note.pinned ? 'Unpin' : 'Pin'}
+                  </Button>
+                  <Button variant="outline" disabled={showcaseBusyId === note.huddleId} onClick={() => handleHideShowcase(note.huddleId)}>
+                    <EyeOff className="text-icon" aria-hidden="true" /> Hide
+                  </Button>
+                </div>
+              </li>
             ))}
-          </div>
+          </ul>
         )}
-      </div>
+      </section>
     </div>
   );
 };

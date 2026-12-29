@@ -19,7 +19,7 @@ const PHASES: JourneyPhase[] = [
     title: 'The Spark',
     subtitle: 'Idea Conception & Initial Gravitational Pulse',
     icon: Lightbulb,
-    color: '#09daed',
+    color: '#007AFF',
     founderAction: 'Founder enters the ecosystem with a raw problem statement, vision, or napkin sketch.',
     ecosystemReaction: 'Neesh AI validates market signals, generates real-time feedback loops, and indexes the mission.',
     result: 'Verified Idea Nucleus deployed into the public gravitational field.',
@@ -70,14 +70,14 @@ export const OrbitalJourneyTimeline: React.FC = () => {
       <div className="max-w-6xl mx-auto space-y-10 sm:space-y-16">
         {/* Section Header */}
         <div className="text-center max-w-3xl mx-auto space-y-3 sm:space-y-4">
-          <div className="text-[10px] sm:text-xs font-mono text-[#09daed] tracking-widest uppercase">
+          <div className="text-[10px] sm:text-xs font-mono text-link tracking-widest uppercase">
             ORBITAL EVOLUTION TIMELINE
           </div>
           <h2 className="text-2xl sm:text-3xl md:text-5xl font-extrabold text-white font-sans">
-            From <span className="text-[#09daed]">Spark</span> to <span className="text-sky-400">Supernova</span>
+            From <span className="text-link">Spark</span> to <span className="text-sky-400">Supernova</span>
           </h2>
           <p className="text-slate-300 text-sm sm:text-base md:text-lg font-['Inter']">
-            How an idea transforms into a thriving enterprise inside the <span className="font-['Outfit'] font-extrabold text-[#09daed]">NEESH AI</span> Ecosystem.
+            How an idea transforms into a thriving enterprise inside the <span className="font-['Outfit'] font-extrabold text-link">NEESH AI</span> Ecosystem.
           </p>
         </div>
 
@@ -95,7 +95,7 @@ export const OrbitalJourneyTimeline: React.FC = () => {
                   onClick={() => handleStepClick(idx)}
                   className={`snap-start shrink-0 w-[200px] sm:w-auto relative p-4 sm:p-5 rounded-xl border text-left transition-all duration-300 ${
                     isActive
-                      ? 'bg-slate-900/90 border-[#09daed] shadow-[0_0_20px_rgba(9,218,237,0.25)]'
+                      ? 'bg-slate-900/90 border-border shadow-sm'
                       : 'bg-slate-950/60 border-slate-800 hover:border-slate-700'
                   }`}
                 >
@@ -112,7 +112,7 @@ export const OrbitalJourneyTimeline: React.FC = () => {
                     </span>
 
                     {isCompleted ? (
-                      <CheckCircle2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#09daed]" />
+                      <CheckCircle2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-link" />
                     ) : (
                       <Icon className="w-3.5 h-3.5 sm:w-4 sm:h-4" style={{ color: phase.color }} />
                     )}
@@ -160,7 +160,7 @@ export const OrbitalJourneyTimeline: React.FC = () => {
                   {activeStepIndex < PHASES.length - 1 && (
                     <button
                       onClick={() => handleStepClick(activeStepIndex + 1)}
-                      className="px-3 py-1.5 rounded bg-sky-950 border border-[#09daed]/40 text-[10px] sm:text-xs font-mono text-[#09daed] hover:bg-sky-900 flex items-center gap-1"
+                      className="px-3 py-1.5 rounded bg-sky-950 border border-border text-[10px] sm:text-xs font-mono text-link hover:bg-sky-900 flex items-center gap-1"
                     >
                       NEXT <ChevronRight className="w-3 h-3" />
                     </button>
@@ -171,7 +171,7 @@ export const OrbitalJourneyTimeline: React.FC = () => {
               {/* 3 Step Matrix Grid */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6">
                 <div className="p-4 sm:p-5 rounded-xl bg-slate-900/60 border border-slate-800 space-y-2">
-                  <span className="text-[10px] sm:text-xs font-mono text-[#09daed] uppercase tracking-wide">
+                  <span className="text-[10px] sm:text-xs font-mono text-link uppercase tracking-wide">
                     01. Founder Action
                   </span>
                   <p className="text-slate-200 text-xs sm:text-sm leading-relaxed font-['Inter']">

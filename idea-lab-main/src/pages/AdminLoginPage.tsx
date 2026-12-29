@@ -35,7 +35,7 @@ export default function AdminLoginPage() {
         return;
       }
       setAdminSession(res.token, res.displayName || "Admin");
-      toast.success("Admin login successful.");
+      toast.success("You are signed in.");
       navigate("/admin", { replace: true });
     } catch (err: any) {
       setError(err?.message || "Invalid admin credentials.");
@@ -45,25 +45,25 @@ export default function AdminLoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-white border border-slate-200 rounded-sm shadow-sm p-8 space-y-6">
+    <div className="page-grid min-h-screen bg-background flex items-center justify-center p-4">
+      <div className="w-full max-w-md bg-card border border-border rounded-3xl shadow-sm p-6 sm:p-8 space-y-6">
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 text-slate-950">
-            <Shield className="w-6 h-6 text-[#0E7C86]" />
-            <h1 className="text-xl font-extrabold">Admin Sign In</h1>
+          <div className="flex items-center gap-2 text-foreground">
+            <span className="flex h-11 w-11 items-center justify-center rounded-lg border border-link/25 bg-tint"><Shield className="w-5 h-5 text-icon" aria-hidden="true" /></span>
+            <h1 className="text-2xl font-extrabold tracking-tight">Admin Sign In</h1>
           </div>
-          <Link to="/" className="text-xs text-slate-500 hover:text-slate-900 inline-flex items-center gap-1">
+          <Link to="/" className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-link hover:underline">
             <ArrowLeft className="w-3.5 h-3.5" /> Home
           </Link>
         </div>
 
-        <p className="text-xs text-slate-600">
-          Dedicated sign-in for Neesh administrators. Standard founders and Explorers should use{" "}
-          <Link to="/login" className="text-[#0E7C86] font-semibold hover:underline">/login</Link>.
+        <p className="text-[15px] text-muted-foreground">
+          This page is for Neesh admins. Founders and Explorers sign in at{" "}
+          <Link to="/login" className="text-link font-semibold hover:underline">/login</Link>.
         </p>
 
         {error && (
-          <div className="p-3 rounded-sm border border-rose-200 bg-rose-50 text-xs text-rose-800">
+          <div role="alert" className="p-3 rounded-xl border border-destructive/30 bg-destructive/5 text-sm font-semibold text-destructive">
             {error}
           </div>
         )}
@@ -93,11 +93,11 @@ export default function AdminLoginPage() {
               disabled={submitting}
             />
           </div>
-          <Button type="submit" className="w-full" disabled={submitting}>
+          <Button type="submit" size="lg" className="w-full" disabled={submitting}>
             {submitting ? (
-              <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Signing in...</>
+              <><Loader2 className="w-4 h-4 animate-spin" /> Signing in...</>
             ) : (
-              <><Lock className="w-4 h-4 mr-2" /> Sign in to Admin</>
+              <><Lock className="w-4 h-4" /> Sign in to Admin</>
             )}
           </Button>
         </form>

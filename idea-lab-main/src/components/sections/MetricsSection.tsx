@@ -3,7 +3,7 @@ import { motion } from "framer-motion";
 import { useInView } from "../../hooks/useScrollProgress";
 
 const METRICS = [
-  { label: "Clarity Index", value: 87, color: "#09daed", desc: "How well users understand your idea" },
+  { label: "Clarity Index", value: 87, color: "#007AFF", desc: "How well users understand your idea" },
   { label: "Market Signal", value: 72, color: "#7c3aed", desc: "Alignment with real market demand" },
   { label: "Gap Velocity", value: 61, color: "#f59e0b", desc: "Speed of detecting missing content" },
   { label: "Validation Momentum", value: 94, color: "#10b981", desc: "Forward movement in validation loop" },
@@ -21,7 +21,7 @@ function CircleProgress({ value, color, size = 100 }: { value: number; color: st
 
   return (
     <svg ref={ref} width={size} height={size} className="progress-ring">
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgba(9,218,237,0.08)" strokeWidth="8" />
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgba(0,122,255,0.08)" strokeWidth="8" />
       <circle
         cx={size / 2}
         cy={size / 2}
@@ -53,7 +53,7 @@ function ParticleField() {
       {particles.map((p) => (
         <motion.div
           key={p.id}
-          className="absolute bg-[#09daed]"
+          className="absolute bg-brand"
           style={{ left: `${p.x}%`, top: `${p.y}%`, width: p.size, height: p.size, opacity: 0.25 }}
           animate={{ y: [0, -40, 0], opacity: [0.25, 0.5, 0] }}
           transition={{ duration: p.duration, delay: p.delay, repeat: Infinity, ease: "easeInOut" }}
@@ -68,7 +68,7 @@ export default function MetricsSection() {
 
   return (
     <section className="relative bg-white/50 py-24 overflow-hidden">
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(9,218,237,0.04)_0%,transparent_70%)]" />
+      <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(0,122,255,0.04)_0%,transparent_70%)]" />
       <ParticleField />
 
       <div className="max-w-[1440px] mx-auto px-6 relative z-10">
@@ -76,10 +76,10 @@ export default function MetricsSection() {
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={inView ? { opacity: 1, y: 0 } : {}}
-            className="inline-flex items-center gap-2 px-3 py-1.5 border border-[#09daed]/25 bg-[#09daed]/5 mb-6"
+            className="inline-flex items-center gap-2 px-3 py-1.5 border border-border bg-tint mb-6"
           >
-            <div className="w-1.5 h-1.5 bg-[#09daed] animate-pulse" />
-            <span className="text-[#09daed] text-xs font-bold tracking-widest uppercase">AI Core • Live</span>
+            <div className="w-1.5 h-1.5 bg-brand animate-pulse" />
+            <span className="text-link text-xs font-bold tracking-widest uppercase">AI Core • Live</span>
           </motion.div>
           <motion.h2
             initial={{ opacity: 0, y: 20 }}
@@ -88,7 +88,7 @@ export default function MetricsSection() {
             className="text-4xl md:text-5xl font-extrabold text-gray-950 mb-4"
           >
             Not guesses.{" "}
-            <span className="text-[#09daed]">Measured validation.</span>
+            <span className="text-link">Measured validation.</span>
           </motion.h2>
         </div>
 
@@ -128,7 +128,7 @@ export default function MetricsSection() {
         </div>
       </div>
 
-      <div className="absolute bottom-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-[#09daed]/20 to-transparent" />
+      <div className="absolute bottom-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-tint to-transparent" />
     </section>
   );
 }

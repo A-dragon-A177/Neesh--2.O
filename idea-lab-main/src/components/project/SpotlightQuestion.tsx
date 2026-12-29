@@ -35,14 +35,14 @@ const SpotlightQuestion = ({
   const progressPercent = ((currentStep) / totalSteps) * 100;
 
   return (
-    <div className="min-h-screen bg-white flex flex-col">
+    <div className="min-h-screen bg-background flex flex-col">
       {/* Progress bar */}
       <div className="w-full h-1.5 bg-gray-100">
         <div
           className="h-full transition-all duration-500 ease-out"
           style={{
             width: `${progressPercent}%`,
-            background: "linear-gradient(90deg, hsl(190, 85%, 38%), hsl(186, 93%, 48%))",
+            background: "linear-gradient(90deg, hsl(212, 100%, 44%), hsl(212, 100%, 44%))",
           }}
         />
       </div>
@@ -67,7 +67,7 @@ const SpotlightQuestion = ({
           {/* Title */}
           <h1
             className="text-3xl md:text-4xl lg:text-5xl font-bold text-center leading-tight"
-            style={{ color: "hsl(190, 85%, 38%)" }}
+            style={{ color: "hsl(212, 100%, 44%)" }}
           >
             {title}
           </h1>
@@ -91,16 +91,16 @@ const SpotlightQuestion = ({
                   focus:outline-none focus:ring-0 transition-all duration-200
                   placeholder:text-gray-400"
                 style={{
-                  border: "2px solid hsl(190, 85%, 55%)",
-                  boxShadow: "0 2px 12px rgba(9, 218, 237, 0.08)",
+                  border: "2px solid hsl(212, 100%, 60%)",
+                  boxShadow: "0 2px 12px rgba(0,122,255, 0.08)",
                 }}
                 onFocus={(e) => {
-                  e.target.style.border = "2px solid hsl(190, 85%, 38%)";
-                  e.target.style.boxShadow = "0 4px 20px rgba(9, 218, 237, 0.15)";
+                  e.target.style.border = "2px solid hsl(212, 100%, 44%)";
+                  e.target.style.boxShadow = "0 4px 20px rgba(0,122,255, 0.15)";
                 }}
                 onBlur={(e) => {
-                  e.target.style.border = "2px solid hsl(190, 85%, 55%)";
-                  e.target.style.boxShadow = "0 2px 12px rgba(9, 218, 237, 0.08)";
+                  e.target.style.border = "2px solid hsl(212, 100%, 60%)";
+                  e.target.style.boxShadow = "0 2px 12px rgba(0,122,255, 0.08)";
                 }}
               />
             </div>
@@ -113,7 +113,7 @@ const SpotlightQuestion = ({
               disabled={isSubmitting || (!customInput && !value.trim())}
               className="px-10 py-3 text-base font-semibold rounded-xl gap-2 min-w-[180px]"
               style={{
-                background: "linear-gradient(135deg, hsl(190, 85%, 38%), hsl(186, 93%, 48%))",
+                background: "linear-gradient(135deg, hsl(212, 100%, 44%), hsl(212, 100%, 44%))",
               }}
             >
               {isSubmitting ? (

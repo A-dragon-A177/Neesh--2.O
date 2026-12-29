@@ -691,7 +691,7 @@ export class ExplorerController {
           verified_interaction_count, avg_founder_rating, bio,
           linkedin_verified, linkedin_domain_tenure_years,
           fee_min_paise, fee_max_paise,
-          is_founding_explorer,
+          is_founding_explorer, is_banned,
           domains (name, slug)
         `)
         .eq('username', cleanUsername)
@@ -702,11 +702,11 @@ export class ExplorerController {
         return;
       }
 
-      // Suspended, deleted, or unverified accounts are hidden (prevents enumeration)
+      // Suspended, deleted, or banned accounts are hidden (prevents enumeration)
       if (
+        profile.is_banned ||
         profile.pioneer_grade === 'SUSPENDED' ||
-        profile.pioneer_grade === 'DELETED' ||
-        !profile.linkedin_verified
+        profile.pioneer_grade === 'DELETED'
       ) {
         res.status(404).json({ error: 'Profile not found' });
         return;
@@ -753,6 +753,7 @@ export class ExplorerController {
         fee_min_paise: profile.fee_min_paise || 0,
         fee_max_paise: profile.fee_max_paise || 0,
         is_founding_explorer: profile.is_founding_explorer || false,
+        linkedin_verified: Boolean(profile.linkedin_verified),
         domain: profile.domains
           ? { name: (profile.domains as any).name, slug: (profile.domains as any).slug }
           : null,

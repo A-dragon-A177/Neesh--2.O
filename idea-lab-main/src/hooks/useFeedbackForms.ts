@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { useBlogs } from "./useBlogs";
@@ -58,6 +58,30 @@ export function useFeedbackForms(projectId: string | undefined) {
   const [selectedFieldId, setSelectedFieldId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const { getBlog, upsertBlog } = useBlogs();
+
+  useEffect(() => {
+    if (!projectId) return;
+    let active = true;
+    getBlog(projectId)
+      .then((existingBlog) => {
+        if (!active || !existingBlog) return;
+        const customFields = Array.isArray(existingBlog.custom_fields)
+          ? existingBlog.custom_fields
+          : [];
+        const existingForm = customFields.find((f: any) => f?.type === "feedback");
+        if (existingForm) {
+          if (existingForm.title) setFormTitle(existingForm.title);
+          if (existingForm.description !== undefined) setFormDescription(existingForm.description);
+          if (Array.isArray(existingForm.fields) && existingForm.fields.length > 0) {
+            setFields(existingForm.fields);
+          }
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [projectId]);
 
   const selectedField = fields.find(f => f.id === selectedFieldId);
 
@@ -166,7 +190,7 @@ export function useFeedbackForms(projectId: string | undefined) {
 
   const saveForm = useCallback(async () => {
     if (!projectId) {
-      toast.error("Project ID is required");
+      toast.error("Open a startup first.");
       return false;
     }
 
@@ -200,11 +224,11 @@ export function useFeedbackForms(projectId: string | undefined) {
         custom_fields: updatedFields,
       });
 
-      toast.success("Feedback form saved and added to blog!");
+      toast.success("Questions saved.");
       return true;
     } catch (error) {
       console.error("Error saving feedback form:", error);
-      toast.error("Failed to save feedback form");
+      toast.error("We could not save the questions.");
       return false;
     } finally {
       setSaving(false);

@@ -48,8 +48,8 @@ const PublicBlog = () => {
 
   if (loading || !projectId) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background text-muted-foreground">
-        Loading blog...
+      <div role="status" className="flex min-h-screen items-center justify-center bg-background text-muted-foreground">
+        Loading
       </div>
     );
   }

@@ -1,0 +1,28 @@
+# Neesh AI
+
+> Neesh is a social app for startups, where founders post ideas, share short pitch videos and hear from people who know the market.
+
+Neesh is not an investment platform. Posting a Spark and answering one are free.
+
+## Words used on Neesh
+
+- Spark: a short post about a startup idea, a problem or a question
+- Spotlight: a page for one startup, with its story, a pitch video and a chatbot
+- Pitch: a short startup video, 30 to 60 seconds recommended
+- Explorer: someone who knows a field and tells founders what they think
+- Huddle: a private one to one talk between a founder and an Explorer
+- Signature: a founder's thank you for a useful answer
+
+## Main pages
+
+- [For founders](https://neeshglobal.com/for-founders): how to test a startup idea on Neesh
+- [For Explorers](https://neeshglobal.com/for-explorers): how to discover startups and help founders
+- [Features](https://neeshglobal.com/features): what you can do on Neesh
+- [Pricing](https://neeshglobal.com/pricing): what is free and what costs money
+- [Questions](https://neeshglobal.com/explorer-faq): short answers about Neesh
+
+## Explore
+
+- [Sparks](https://neeshglobal.com/sparks): new startup ideas and problems
+- [Spotlights](https://neeshglobal.com/spotlight): startup pages
+- [Pitches](https://neeshglobal.com/pitches): short pitch videos

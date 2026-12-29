@@ -1,9 +1,29 @@
-import { useEffect, useState } from "react";
-import { getAdminSafetyQueues, postAdminSafetyAction } from "@/lib/adminApi";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Loader2, ShieldAlert, RotateCcw } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { ShieldAlert } from "lucide-react";
 import { toast } from "sonner";
+import { Field } from "@/components/auth/AuthParts";
+import { CardSkeletons, Chip, ChipRow, Notice, SectionTitle, Tag } from "@/components/feed/FeedParts";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { getAdminSafetyQueues, postAdminSafetyAction } from "@/lib/adminApi";
+import { cn } from "@/lib/utils";
+
+const caseCard = "rounded-3xl border border-border bg-card p-5 shadow-sm";
+
+/** "RATING_THREAT" becomes "Rating threat". */
+const words = (code: unknown) => {
+  const text = String(code || "").toLowerCase().replace(/_/g, " ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+};
+
+function CaseHead({ title, status }: { title: string; status?: string | null }) {
+  return (
+    <div className="flex items-start justify-between gap-3">
+      <h3 className="min-w-0 break-words font-extrabold">{title}</h3>
+      {status && <Tag tone={["OPEN", "PENDING", "APPEALED"].includes(status) ? "blue" : "grey"}>{words(status)}</Tag>}
+    </div>
+  );
+}
 
 interface SafetyQueues {
   abuseCases: any[];
@@ -20,6 +40,8 @@ export function AdminSafetyQueuesTab() {
   const [loading, setLoading] = useState(true);
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [open, setOpen] = useState("reports");
+  const [confirm, setConfirm] = useState<{ key: string; label: string; url: string; body: Record<string, any> } | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -27,7 +49,7 @@ export function AdminSafetyQueuesTab() {
       const data = await getAdminSafetyQueues<SafetyQueues>();
       setQueues(data);
     } catch (err: any) {
-      toast.error(err?.message || "Failed to load safety queues");
+      toast.error(err?.message || "We could not load the safety cases.");
     } finally {
       setLoading(false);
     }
@@ -37,378 +59,203 @@ export function AdminSafetyQueuesTab() {
     load();
   }, []);
 
-  const runAction = async (key: string, label: string, url: string, body: Record<string, any>) => {
-    const reason = (reasons[key] || "").trim();
-    if (reason.length < 5) {
-      toast.error("Please enter a reason (5+ characters) first.");
+  const askFirst = (key: string, label: string, url: string, body: Record<string, any>) => {
+    if ((reasons[key] || "").trim().length < 5) {
+      toast.error("Write your reason first, in at least 5 letters.");
       return;
     }
-    if (!window.confirm(`Confirm: ${label}?`)) return;
+    setConfirm({ key, label, url, body });
+  };
+
+  const runAction = async (key: string, label: string, url: string, body: Record<string, any>) => {
+    const reason = (reasons[key] || "").trim();
     setBusyId(key);
     try {
       await postAdminSafetyAction(url, { ...body, reason, note: reason });
-      toast.success(`${label} completed.`);
+      toast.success("Decision saved.");
       await load();
     } catch (err: any) {
-      toast.error(err?.message || `Failed to complete ${label}.`);
+      toast.error(err?.message || "We could not save your decision.");
     } finally {
       setBusyId(null);
     }
   };
 
-  if (loading) {
-    return (
-      <div className="py-12 text-center">
-        <Loader2 className="w-6 h-6 animate-spin text-[#0E7C86] mx-auto" />
+  if (loading) return <CardSkeletons count={3} label="Loading safety cases" />;
+
+  /** Reason box and buttons that every case has. */
+  const decide = (key: string, actions: { text: string; label: string; url: string; body?: Record<string, any> }[]) => (
+    <div className="mt-4">
+      <Field label="Your reason" value={reasons[key] || ""} onChange={(e) => setReasons((prev) => ({ ...prev, [key]: e.target.value }))} />
+      <div className="mt-4 flex flex-wrap gap-3">
+        {actions.map((a, i) => (
+          <Button key={a.text} variant={i === 0 ? "default" : "outline"} disabled={busyId === key} onClick={() => askFirst(key, a.label, a.url, a.body || {})}>
+            {a.text}
+          </Button>
+        ))}
       </div>
-    );
-  }
+    </div>
+  );
+
+  const complaintBody = (c: any, decision: string) => ({
+    founderId: c.founder_id,
+    explorerId: c.explorer_id,
+    huddleId: c.huddle_id,
+    summary: c.summary || "Complaint reviewed",
+    decision,
+  });
+
+  const groups: { id: string; title: string; rows: any[]; row: (x: any) => ReactNode }[] = [
+    {
+      id: "reports",
+      title: "Reports",
+      rows: queues?.reports || [],
+      row: (r) => (
+        <li key={r.id} className={caseCard}>
+          <CaseHead title={`${words(r.target_type)} ${String(r.target_id).slice(0, 8)}`} status={r.status} />
+          <p className="mt-2 break-words text-[15px]">{r.reason}</p>
+          {Array.isArray(r.chatContext) && r.chatContext.length > 0 && (
+            <ul aria-label="Messages around the reported one" className="mt-3 space-y-2 text-[15px]">
+              {r.chatContext.map((m: any) => (
+                <li key={m.id} className={cn("break-words rounded-xl border border-border px-3 py-2", m.isReported && "border-destructive bg-destructive/5 font-bold")}>
+                  <span className="mr-2 text-sm font-normal text-muted-foreground">{new Date(m.createdAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}</span>
+                  {m.body}
+                </li>
+              ))}
+            </ul>
+          )}
+          {r.status === "OPEN" &&
+            decide(`rep_${r.id}`, [
+              { text: "Hide it", label: "Hide what was reported", url: `/api/admin/reports/${r.id}/decide`, body: { status: "RESOLVED" } },
+              { text: "Leave it", label: "Close the report", url: `/api/admin/reports/${r.id}/decide`, body: { status: "DISMISSED" } },
+            ])}
+          {r.status === "RESOLVED" && !r.restored_at && decide(`rep_${r.id}`, [{ text: "Show it again", label: "Show the hidden post again", url: `/api/admin/reports/${r.id}/restore` }])}
+        </li>
+      ),
+    },
+    {
+      id: "cases",
+      title: "Abuse cases",
+      rows: queues?.abuseCases || [],
+      row: (c) => (
+        <li key={c.id} className={caseCard}>
+          <CaseHead title={`Case ${String(c.id).slice(0, 8)}, step ${c.step}: ${words(c.type)}`} status={c.status} />
+          {c.status === "OPEN" && decide(`case_${c.id}`, [{ text: "Apply this step", label: `Apply step ${c.step} to this person`, url: `/api/admin/abuse-cases/${c.id}/decide` }])}
+        </li>
+      ),
+    },
+    {
+      id: "appeals",
+      title: "Appeals",
+      rows: queues?.appeals || [],
+      row: (a) => (
+        <li key={a.id} className={caseCard}>
+          <CaseHead title={`Case ${String(a.id).slice(0, 8)}, step ${a.step}: ${words(a.type)}`} status={a.status} />
+          {a.appeal_text && <p className="mt-2 break-words text-[15px]">{a.appeal_text}</p>}
+          {decide(`app_${a.id}`, [
+            { text: "Take the penalty back", label: "Take the penalty back", url: `/api/admin/abuse-cases/${a.id}/appeal-decide`, body: { decision: "REVERSE" } },
+            { text: "Keep the penalty", label: "Keep the penalty", url: `/api/admin/abuse-cases/${a.id}/appeal-decide`, body: { decision: "UPHOLD" } },
+          ])}
+        </li>
+      ),
+    },
+    {
+      id: "complaints",
+      title: "Complaints",
+      rows: queues?.complaints || [],
+      row: (c) => (
+        <li key={c.id} className={caseCard}>
+          <CaseHead title={`Complaint ${String(c.id).slice(0, 8)}`} status={c.decision || "PENDING"} />
+          <p className="mt-2 break-words text-[15px]">{c.summary || c.note || "Nothing written"}</p>
+          {(!c.decision || c.decision === "PENDING") &&
+            decide(`cmp_${c.id}`, [
+              { text: "It is true", label: "Accept the complaint", url: "/api/admin/complaints", body: complaintBody(c, "UPHELD") },
+              { text: "It is not true", label: "Close the complaint", url: "/api/admin/complaints", body: complaintBody(c, "DISMISSED") },
+            ])}
+        </li>
+      ),
+    },
+    {
+      id: "payouts",
+      title: "Names on payouts",
+      rows: queues?.payoutReviews || [],
+      row: (p) => (
+        <li key={p.explorer_id} className={caseCard}>
+          <CaseHead title={`Explorer ${String(p.explorer_id).slice(0, 8)}`} status={p.payout_name_review_status} />
+          {decide(`pay_${p.explorer_id}`, [
+            { text: "The name is fine", label: "Approve the payout name", url: `/api/admin/payout-reviews/${p.explorer_id}/decide`, body: { approve: true } },
+            { text: "Reject the name", label: "Reject the payout name", url: `/api/admin/payout-reviews/${p.explorer_id}/decide`, body: { approve: false } },
+          ])}
+        </li>
+      ),
+    },
+    {
+      id: "identity",
+      title: "Same person?",
+      rows: queues?.identityMatches || [],
+      row: (m) => (
+        <li key={m.id} className={caseCard}>
+          <CaseHead title={words(m.match_type || m.reason || String(m.id).slice(0, 8))} status={m.status || "OPEN"} />
+          {decide(`idm_${m.id}`, [
+            { text: "Different people", label: "Mark as different people", url: `/api/admin/safety-queues/identity/${m.id}/decide`, body: { status: "CLEARED" } },
+            { text: "Same person", label: "Mark as the same person", url: `/api/admin/safety-queues/identity/${m.id}/decide`, body: { status: "CONFIRMED" } },
+          ])}
+        </li>
+      ),
+    },
+    {
+      id: "refunds",
+      title: "Failed refunds",
+      rows: queues?.refundFailures || [],
+      row: (f) => (
+        <li key={f.id} className={caseCard}>
+          <CaseHead title={`Huddle ${String(f.huddle_id || f.id).slice(0, 8)}`} status={f.status} />
+          <p className="mt-2 break-words text-[15px]">{f.last_error || "We will try again."}</p>
+          {decide(`ref_${f.id}`, [{ text: "Try the refund now", label: "Try the refund now", url: `/api/admin/safety-queues/refunds/${f.huddle_id || f.id}/retry` }])}
+        </li>
+      ),
+    },
+  ];
+  const current = groups.find((g) => g.id === open) || groups[0];
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h3 className="font-bold text-sm flex items-center gap-2">
-          <ShieldAlert className="w-4 h-4 text-[#0E7C86]" /> Safety &amp; Moderation Queues
-        </h3>
-        <Button variant="outline" size="sm" onClick={load}>Refresh</Button>
+      <div className="flex items-center justify-between gap-3">
+        <SectionTitle icon={ShieldAlert}>Safety</SectionTitle>
+        <Button variant="outline" onClick={load}>
+          Reload
+        </Button>
       </div>
-
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        {[
-          { label: "Abuse Cases", count: queues?.abuseCases.length || 0 },
-          { label: "Appeals", count: queues?.appeals.length || 0 },
-          { label: "Complaints", count: queues?.complaints.length || 0 },
-          { label: "Payout Reviews", count: queues?.payoutReviews.length || 0 },
-          { label: "Identity Matches", count: queues?.identityMatches.length || 0 },
-          { label: "Failed Refunds", count: queues?.refundFailures.length || 0 },
-          { label: "User Reports", count: queues?.reports.length || 0 },
-        ].map((q) => (
-          <div key={q.label} className="p-3 rounded-sm border border-slate-200 bg-white">
-            <div className="text-[11px] uppercase font-bold text-slate-500">{q.label}</div>
-            <div className="text-xl font-black text-slate-950">{q.count}</div>
-          </div>
+      <ChipRow label="Kinds of safety cases">
+        {groups.map((g) => (
+          <Chip key={g.id} tone="lime" selected={current.id === g.id} onClick={() => setOpen(g.id)}>
+            {g.title} ({g.rows.length})
+          </Chip>
         ))}
-      </div>
+      </ChipRow>
+      {current.rows.length === 0 ? <Notice title="Nothing to do" text="New cases show up here." /> : <ul className="grid items-start gap-4 lg:grid-cols-2">{current.rows.map(current.row)}</ul>}
 
-      {/* Content Reports Queue */}
-      <div className="p-4 rounded-sm border border-slate-200 bg-white space-y-3">
-        <h4 className="font-bold text-sm">Content Reports ({queues?.reports.length || 0})</h4>
-        {(queues?.reports || []).length === 0 ? (
-          <p className="text-xs text-slate-500">No reports in queue.</p>
-        ) : (
-          <div className="space-y-3">
-            {(queues?.reports || []).map((r: any) => (
-              <div key={r.id} className="p-3 rounded-sm border border-slate-200 bg-slate-50 space-y-2 text-xs">
-                <div className="flex flex-wrap justify-between gap-2">
-                  <span className="font-bold">{r.target_type} · {r.target_id}</span>
-                  <span className="px-2 py-0.5 rounded-full bg-slate-200 font-bold">{r.status}</span>
-                </div>
-                <p className="text-slate-700">{r.reason}</p>
-
-                {Array.isArray(r.chatContext) && r.chatContext.length > 0 && (
-                  <div className="p-2 rounded bg-white border border-slate-200 space-y-1">
-                    <div className="font-bold text-[11px] text-slate-500">Chat context (±2 messages):</div>
-                    {r.chatContext.map((m: any) => (
-                      <div
-                        key={m.id}
-                        className={`px-2 py-1 rounded ${m.isReported ? "bg-rose-50 border border-rose-200 font-semibold" : "bg-slate-50"}`}
-                      >
-                        <span className="text-slate-500 mr-1.5">{new Date(m.createdAt).toLocaleTimeString()}:</span>
-                        <span>{m.body}</span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <Input
-                    value={reasons[`rep_${r.id}`] || ""}
-                    onChange={(e) => setReasons((prev) => ({ ...prev, [`rep_${r.id}`]: e.target.value }))}
-                    placeholder="Required decision reason..."
-                    className="h-8 text-xs"
-                  />
-                  {r.status === "OPEN" && (
-                    <>
-                      <Button
-                        size="sm"
-                        disabled={busyId === `rep_${r.id}`}
-                        onClick={() => runAction(`rep_${r.id}`, "Uphold & hide content", `/api/admin/reports/${r.id}/decide`, { status: "RESOLVED" })}
-                      >
-                        Uphold &amp; Hide
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={busyId === `rep_${r.id}`}
-                        onClick={() => runAction(`rep_${r.id}`, "Dismiss report", `/api/admin/reports/${r.id}/decide`, { status: "DISMISSED" })}
-                      >
-                        Dismiss
-                      </Button>
-                    </>
-                  )}
-                  {r.status === "RESOLVED" && !r.restored_at && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={busyId === `rep_${r.id}`}
-                      onClick={() => runAction(`rep_${r.id}`, "Restore hidden content", `/api/admin/reports/${r.id}/restore`, {})}
-                    >
-                      <RotateCcw className="w-3.5 h-3.5 mr-1" /> Restore
-                    </Button>
-                  )}
-                </div>
-              </div>
-            ))}
+      <Dialog open={Boolean(confirm)} onOpenChange={(o) => !o && setConfirm(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{confirm?.label}?</DialogTitle>
+            <DialogDescription>We save your name and your reason with this decision.</DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+            <Button variant="outline" onClick={() => setConfirm(null)}>
+              Go back
+            </Button>
+            <Button
+              onClick={() => {
+                if (confirm) runAction(confirm.key, confirm.label, confirm.url, confirm.body);
+                setConfirm(null);
+              }}
+            >
+              Yes, do it
+            </Button>
           </div>
-        )}
-      </div>
-
-      {/* Abuse Cases Queue */}
-      <div className="p-4 rounded-sm border border-slate-200 bg-white space-y-3">
-        <h4 className="font-bold text-sm">Abuse Cases ({queues?.abuseCases.length || 0})</h4>
-        {(queues?.abuseCases || []).length === 0 ? (
-          <p className="text-xs text-slate-500">No abuse cases.</p>
-        ) : (
-          <div className="space-y-2">
-            {(queues?.abuseCases || []).map((c: any) => (
-              <div key={c.id} className="p-3 rounded-sm border border-slate-200 bg-slate-50 space-y-2 text-xs">
-                <div className="flex flex-wrap justify-between gap-2">
-                  <span className="font-bold">Case #{String(c.id).slice(0, 8)} · Step {c.step} · {c.type}</span>
-                  <span className="px-2 py-0.5 rounded-full bg-slate-200 font-bold">{c.status}</span>
-                </div>
-                {c.status === "OPEN" && (
-                  <div className="flex flex-col sm:flex-row gap-2">
-                    <Input
-                      value={reasons[`case_${c.id}`] || ""}
-                      onChange={(e) => setReasons((prev) => ({ ...prev, [`case_${c.id}`]: e.target.value }))}
-                      placeholder="Required decision reason..."
-                      className="h-8 text-xs"
-                    />
-                    <Button
-                      size="sm"
-                      disabled={busyId === `case_${c.id}`}
-                      onClick={() => runAction(`case_${c.id}`, "Apply abuse case decision", `/api/admin/abuse-cases/${c.id}/decide`, {})}
-                    >
-                      Apply Decision
-                    </Button>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Appeals Queue */}
-      <div className="p-4 rounded-sm border border-slate-200 bg-white space-y-3">
-        <h4 className="font-bold text-sm">Appeals ({queues?.appeals.length || 0})</h4>
-        {(queues?.appeals || []).length === 0 ? (
-          <p className="text-xs text-slate-500">No pending appeals.</p>
-        ) : (
-          <div className="space-y-2">
-            {(queues?.appeals || []).map((a: any) => (
-              <div key={a.id} className="p-3 rounded-sm border border-slate-200 bg-slate-50 space-y-2 text-xs">
-                <div className="flex flex-wrap justify-between gap-2">
-                  <span className="font-bold">Appeal #{String(a.id).slice(0, 8)} · Step {a.step} ({a.type})</span>
-                  <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold">{a.status}</span>
-                </div>
-                {a.appeal_text && <p className="text-slate-700">“{a.appeal_text}”</p>}
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <Input
-                    value={reasons[`app_${a.id}`] || ""}
-                    onChange={(e) => setReasons((prev) => ({ ...prev, [`app_${a.id}`]: e.target.value }))}
-                    placeholder="Required appeal decision reason..."
-                    className="h-8 text-xs"
-                  />
-                  <Button
-                    size="sm"
-                    disabled={busyId === `app_${a.id}`}
-                    onClick={() => runAction(`app_${a.id}`, "Reverse penalty", `/api/admin/abuse-cases/${a.id}/appeal-decide`, { decision: "REVERSE" })}
-                  >
-                    Reverse
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={busyId === `app_${a.id}`}
-                    onClick={() => runAction(`app_${a.id}`, "Uphold penalty", `/api/admin/abuse-cases/${a.id}/appeal-decide`, { decision: "UPHOLD" })}
-                  >
-                    Uphold
-                  </Button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Payout Name Reviews */}
-      <div className="p-4 rounded-sm border border-slate-200 bg-white space-y-3">
-        <h4 className="font-bold text-sm">Payout Name Reviews ({queues?.payoutReviews.length || 0})</h4>
-        {(queues?.payoutReviews || []).length === 0 ? (
-          <p className="text-xs text-slate-500">No pending payout reviews.</p>
-        ) : (
-          <div className="space-y-2">
-            {(queues?.payoutReviews || []).map((p: any) => (
-              <div key={p.explorer_id} className="p-3 rounded-sm border border-slate-200 bg-slate-50 space-y-2 text-xs">
-                <div className="font-bold">Explorer {p.explorer_id} · {p.payout_name_review_status}</div>
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <Input
-                    value={reasons[`pay_${p.explorer_id}`] || ""}
-                    onChange={(e) => setReasons((prev) => ({ ...prev, [`pay_${p.explorer_id}`]: e.target.value }))}
-                    placeholder="Required review reason..."
-                    className="h-8 text-xs"
-                  />
-                  <Button
-                    size="sm"
-                    disabled={busyId === `pay_${p.explorer_id}`}
-                    onClick={() => runAction(`pay_${p.explorer_id}`, "Approve payout name", `/api/admin/payout-reviews/${p.explorer_id}/decide`, { approve: true })}
-                  >
-                    Approve
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={busyId === `pay_${p.explorer_id}`}
-                    onClick={() => runAction(`pay_${p.explorer_id}`, "Reject payout name", `/api/admin/payout-reviews/${p.explorer_id}/decide`, { approve: false })}
-                  >
-                    Reject
-                  </Button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Complaints, Identity Matches, Failed Refunds (K2d: working actions with reason + confirm) */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="p-4 rounded-sm border border-slate-200 bg-white space-y-2 text-xs">
-          <h4 className="font-bold text-sm">Complaints ({queues?.complaints.length || 0})</h4>
-          {(queues?.complaints || []).length === 0 ? (
-            <p className="text-slate-500">None.</p>
-          ) : (
-            (queues?.complaints || []).map((c: any) => (
-              <div key={c.id} className="p-2 rounded bg-slate-50 border border-slate-200 space-y-2">
-                <div className="font-bold">{c.decision || "PENDING"}</div>
-                <p className="text-slate-600">{c.summary || c.note || c.id}</p>
-                {(!c.decision || c.decision === "PENDING") && (
-                  <div className="space-y-1.5">
-                    <Input
-                      value={reasons[`cmp_${c.id}`] || ""}
-                      onChange={(e) => setReasons((prev) => ({ ...prev, [`cmp_${c.id}`]: e.target.value }))}
-                      placeholder="Decision reason (5+ chars)..."
-                      className="h-7 text-[11px]"
-                    />
-                    <div className="flex gap-1.5">
-                      <Button
-                        size="sm"
-                        className="h-7 text-[11px]"
-                        disabled={busyId === `cmp_${c.id}`}
-                        onClick={() => runAction(`cmp_${c.id}`, "Uphold complaint", `/api/admin/complaints`, {
-                          founderId: c.founder_id,
-                          explorerId: c.explorer_id,
-                          huddleId: c.huddle_id,
-                          summary: c.summary || "Complaint reviewed",
-                          decision: "UPHELD",
-                        })}
-                      >
-                        Uphold
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="h-7 text-[11px]"
-                        disabled={busyId === `cmp_${c.id}`}
-                        onClick={() => runAction(`cmp_${c.id}`, "Dismiss complaint", `/api/admin/complaints`, {
-                          founderId: c.founder_id,
-                          explorerId: c.explorer_id,
-                          huddleId: c.huddle_id,
-                          summary: c.summary || "Complaint reviewed",
-                          decision: "DISMISSED",
-                        })}
-                      >
-                        Dismiss
-                      </Button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            ))
-          )}
-        </div>
-
-        <div className="p-4 rounded-sm border border-slate-200 bg-white space-y-2 text-xs">
-          <h4 className="font-bold text-sm">Identity Matches ({queues?.identityMatches.length || 0})</h4>
-          {(queues?.identityMatches || []).length === 0 ? (
-            <p className="text-slate-500">None.</p>
-          ) : (
-            (queues?.identityMatches || []).map((m: any) => (
-              <div key={m.id} className="p-2 rounded bg-slate-50 border border-slate-200 space-y-2">
-                <div className="font-bold">{m.status || "OPEN"}</div>
-                <p className="text-slate-600">{m.match_type || m.reason || m.id}</p>
-                <div className="space-y-1.5">
-                  <Input
-                    value={reasons[`idm_${m.id}`] || ""}
-                    onChange={(e) => setReasons((prev) => ({ ...prev, [`idm_${m.id}`]: e.target.value }))}
-                    placeholder="Decision reason (5+ chars)..."
-                    className="h-7 text-[11px]"
-                  />
-                  <div className="flex gap-1.5">
-                    <Button
-                      size="sm"
-                      className="h-7 text-[11px]"
-                      disabled={busyId === `idm_${m.id}`}
-                      onClick={() => runAction(`idm_${m.id}`, "Approve identity match", `/api/admin/safety-queues/identity/${m.id}/decide`, { status: "CLEARED" })}
-                    >
-                      Clear
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="h-7 text-[11px]"
-                      disabled={busyId === `idm_${m.id}`}
-                      onClick={() => runAction(`idm_${m.id}`, "Flag identity match", `/api/admin/safety-queues/identity/${m.id}/decide`, { status: "CONFIRMED" })}
-                    >
-                      Confirm Fraud
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            ))
-          )}
-        </div>
-
-        <div className="p-4 rounded-sm border border-slate-200 bg-white space-y-2 text-xs">
-          <h4 className="font-bold text-sm">Failed Refunds ({queues?.refundFailures.length || 0})</h4>
-          {(queues?.refundFailures || []).length === 0 ? (
-            <p className="text-slate-500">None.</p>
-          ) : (
-            (queues?.refundFailures || []).map((f: any) => (
-              <div key={f.id} className="p-2 rounded bg-slate-50 border border-slate-200 space-y-2">
-                <div className="font-bold">Huddle {String(f.huddle_id || f.id).slice(0, 8)} · {f.status}</div>
-                <p className="text-rose-700">{f.last_error || "Pending retry"}</p>
-                <div className="space-y-1.5">
-                  <Input
-                    value={reasons[`ref_${f.id}`] || ""}
-                    onChange={(e) => setReasons((prev) => ({ ...prev, [`ref_${f.id}`]: e.target.value }))}
-                    placeholder="Retry reason (5+ chars)..."
-                    className="h-7 text-[11px]"
-                  />
-                  <Button
-                    size="sm"
-                    className="h-7 text-[11px]"
-                    disabled={busyId === `ref_${f.id}`}
-                    onClick={() => runAction(`ref_${f.id}`, "Retry refund now", `/api/admin/safety-queues/refunds/${f.huddle_id || f.id}/retry`, {})}
-                  >
-                    Retry Refund
-                  </Button>
-                </div>
-              </div>
-            ))
-          )}
-        </div>
-      </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

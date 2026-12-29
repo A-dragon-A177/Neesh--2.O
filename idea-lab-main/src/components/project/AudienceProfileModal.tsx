@@ -1,42 +1,12 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
+import { ChevronDown, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
-import {
-    X,
-    Mail,
-    User,
-    MessageSquare,
-    HelpCircle,
-    Send,
-    ChevronDown,
-    ChevronRight,
-    CheckCircle2,
-    Clock,
-    Calendar,
-    Briefcase,
-    Activity,
-    Target,
-    Loader2,
-} from "lucide-react";
+import { Avatar, Chip, ChipRow, Tag } from "@/components/feed/FeedParts";
 import type { AudienceMemberDetail, AudienceQuestionDTO } from "@/hooks/useResponsePage";
-
-// Occupation tag colors
-const occupationColors: Record<string, { bg: string; text: string; border: string }> = {
-    Developer: { bg: "bg-blue-500/15", text: "text-blue-600", border: "border-blue-500/30" },
-    Marketer: { bg: "bg-emerald-500/15", text: "text-emerald-600", border: "border-emerald-500/30" },
-    Investor: { bg: "bg-amber-500/15", text: "text-amber-600", border: "border-amber-500/30" },
-    Designer: { bg: "bg-purple-500/15", text: "text-purple-600", border: "border-purple-500/30" },
-    Entrepreneur: { bg: "bg-orange-500/15", text: "text-orange-600", border: "border-orange-500/30" },
-    Researcher: { bg: "bg-teal-500/15", text: "text-teal-600", border: "border-teal-500/30" },
-    "Marketing Manager": { bg: "bg-emerald-500/15", text: "text-emerald-600", border: "border-emerald-500/30" },
-    "Content Writer": { bg: "bg-cyan-500/15", text: "text-cyan-600", border: "border-cyan-500/30" },
-    "Business Man": { bg: "bg-blue-500/15", text: "text-blue-600", border: "border-blue-500/30" },
-};
-
-const getOccupationStyle = (occupation: string | null) => {
-    if (!occupation) return { bg: "bg-gray-500/15", text: "text-gray-600", border: "border-gray-500/30" };
-    return occupationColors[occupation] || { bg: "bg-gray-500/15", text: "text-gray-600", border: "border-gray-500/30" };
-};
+import { timeAgo } from "@/lib/timeAgo";
+import { cn } from "@/lib/utils";
 
 const isQuestionAnswered = (q: AudienceQuestionDTO): boolean => {
     if (q.customAdminAnswer && q.customAdminAnswer.trim().length > 0) return true;
@@ -93,391 +63,156 @@ const AudienceProfileModal = ({ member, onClose, onAnswerQuestion, answeringId }
     };
 
     const formatDate = (dateStr: string | null) => {
-        if (!dateStr) return "N/A";
-        return new Date(dateStr).toLocaleDateString("en-US", {
+        if (!dateStr) return "Not yet";
+        return new Date(dateStr).toLocaleDateString(undefined, {
             month: "short",
             day: "numeric",
             year: "numeric",
         });
     };
 
-    const formatDateTime = (dateStr: string | null) => {
-        if (!dateStr) return "N/A";
-        return new Date(dateStr).toLocaleString("en-US", {
-            month: "short",
-            day: "numeric",
-            year: "numeric",
-            hour: "2-digit",
-            minute: "2-digit",
-        });
-    };
-
-    const occStyle = getOccupationStyle(member.occupation);
+    const questions = activeSection === "answered" ? answeredQuestions : unansweredQuestions;
+    const { comment, items } = splitFeedback(member.feedbackText);
 
     return (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
-            <div className="bg-card rounded-t-3xl sm:rounded-2xl border-t sm:border border-border/30 shadow-2xl w-full max-w-5xl h-[85vh] sm:max-h-[92vh] flex flex-col overflow-hidden animate-in slide-in-from-bottom sm:zoom-in duration-300">
-                {/* Header */}
-                <div className="p-6 border-b border-border/50 flex items-center justify-between bg-gradient-to-r from-primary/5 to-transparent">
-                    <div className="flex items-center gap-4">
-                        <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-primary/20 to-accent/20 flex items-center justify-center ring-2 ring-primary/20">
-                            <User className="w-8 h-8 text-primary" />
-                        </div>
-                        <div>
-                            <h2 className="font-display font-bold text-2xl text-slate-900 dark:text-white">{member.name}</h2>
-                            <div className="flex items-center gap-2 mt-1">
-                                <span className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold border ${occStyle.bg} ${occStyle.text} ${occStyle.border}`}>
-                                    {member.occupation || "Unknown"}
-                                </span>
-                                <span className="text-sm font-medium text-slate-600 dark:text-slate-300">{member.email}</span>
+        <Dialog open onOpenChange={(open) => !open && onClose()}>
+            <DialogContent
+                aria-describedby={undefined}
+                onOpenAutoFocus={(e) => {
+                    e.preventDefault();
+                    (e.currentTarget as HTMLElement).focus();
+                }}
+                className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
+                <div className="flex items-start gap-4 pr-12">
+                    <Avatar name={member.name} className="h-16 w-16 text-2xl" />
+                    <div className="min-w-0">
+                        <DialogTitle className="break-words text-xl font-bold leading-snug">{member.name}</DialogTitle>
+                        <p className="break-all text-sm text-muted-foreground">{member.email}</p>
+                        {member.occupation && (
+                            <div className="mt-2">
+                                <Tag tone="blue">{member.occupation}</Tag>
                             </div>
-                        </div>
+                        )}
                     </div>
-                    <Button variant="ghost" size="icon" onClick={onClose} className="rounded-xl hover:bg-destructive/10 hover:text-destructive">
-                        <X className="w-5 h-5" />
-                    </Button>
                 </div>
 
-                {/* Content */}
-                <div className="flex-1 overflow-y-auto">
-                    <div className="p-6 space-y-6">
-                        {/* Section A: Profile Information */}
-                        <div className="bg-muted/30 rounded-2xl p-6 border border-border/30">
-                            <h3 className="font-semibold text-lg mb-4 flex items-center gap-2 text-slate-900 dark:text-white">
-                                <User className="w-5 h-5 text-primary" />
-                                Profile Information
-                            </h3>
-                            <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-                                <InfoCard icon={<Mail className="w-4 h-4" />} label="Email" value={member.email} />
-                                <InfoCard icon={<Briefcase className="w-4 h-4" />} label="Occupation" value={member.occupation || "N/A"} />
-                                <InfoCard icon={<Target className="w-4 h-4" />} label="Persona Confidence" value={member.confidenceScore ? `${Math.round(member.confidenceScore * 100)}%` : "N/A"} />
-                                <InfoCard icon={<Calendar className="w-4 h-4" />} label="First Visit" value={formatDate(member.firstInteractionAt)} />
-                                <InfoCard icon={<Clock className="w-4 h-4" />} label="Last Interaction" value={formatDate(member.lastInteractionAt)} />
-                                <InfoCard icon={<Activity className="w-4 h-4" />} label="Engagement Score" value={member.engagementScore ? `${member.engagementScore}/100` : "N/A"} />
-                            </div>
+                <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-2xl bg-muted p-4 text-sm sm:grid-cols-3">
+                    {[
+                        ["First visit", formatDate(member.firstInteractionAt)],
+                        ["Last visit", formatDate(member.lastInteractionAt)],
+                        ["Activity score", member.engagementScore ? `${member.engagementScore} of 100` : "Not yet"],
+                    ].map(([label, value]) => (
+                        <div key={label}>
+                            <dt className="text-[13px] text-muted-foreground">{label}</dt>
+                            <dd className="mt-0.5 font-semibold">{value}</dd>
                         </div>
+                    ))}
+                </dl>
 
-                        {/* Section B: Feedback */}
-                        <div className="bg-muted/30 rounded-2xl p-6 border border-border/30">
-                            <h3 className="font-semibold text-lg mb-4 flex items-center gap-2 text-slate-900 dark:text-white">
-                                <MessageSquare className="w-5 h-5 text-accent" />
-                                Feedback
-                            </h3>
-                            {member.feedbackText ? (() => {
-                                // Parse feedbackText: lines like "Question?: Answer" or plain comment lines
-                                const lines = member.feedbackText.split('\n').filter(l => l.trim());
-                                const commentsList: string[] = [];
-                                const feedbackItems: { label: string; value: string }[] = [];
-
-                                for (const line of lines) {
-                                    const colonIdx = line.indexOf(':');
-                                    if (colonIdx === -1) {
-                                        // Plain comment line without a colon
-                                        commentsList.push(line.trim());
-                                        continue;
-                                    }
-                                    const key = line.substring(0, colonIdx).trim();
-                                    const val = line.substring(colonIdx + 1).trim();
-
-                                    // Check if key represents comments, feedback, notes, thoughts, or messages
-                                    const isCommentKey = /comment|feedback|notes?|thought|message|opinion/i.test(key);
-                                    if (isCommentKey) {
-                                        if (val) commentsList.push(val);
-                                    } else if (val) {
-                                        feedbackItems.push({ label: key.replace(/\?$/, '').trim(), value: val });
-                                    }
-                                }
-
-                                const mainComment = commentsList.join('\n\n');
-
-                                return (
-                                    <div className="space-y-4">
-                                        {/* Main feedback / Comments block */}
-                                        {mainComment && (
-                                            <div className="bg-card p-4 rounded-xl border border-border/30">
-                                                <p className="text-xs text-muted-foreground uppercase tracking-wide mb-1.5 font-medium">Feedback / Additional Comments</p>
-                                                <p className="text-foreground leading-relaxed whitespace-pre-wrap">{mainComment}</p>
-                                            </div>
-                                        )}
-
-                                        {/* Structured feedback items grid */}
-                                        {feedbackItems.length > 0 && (
-                                            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-                                                {feedbackItems.map((item, i) => (
-                                                    <div key={i} className="bg-card p-3 rounded-xl border border-border/30">
-                                                        <p className="text-[11px] text-muted-foreground uppercase tracking-wide mb-1 font-medium">{item.label}</p>
-                                                        <p className="text-foreground text-sm font-semibold">{item.value}</p>
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        )}
-
-                                        {/* Fallback if parsing produced no outputs */}
-                                        {!mainComment && feedbackItems.length === 0 && (
-                                            <div className="bg-card p-4 rounded-xl border border-border/30">
-                                                <p className="text-foreground leading-relaxed whitespace-pre-wrap">{member.feedbackText}</p>
-                                            </div>
-                                        )}
-
-                                        <div className="flex items-center gap-4 text-sm text-muted-foreground">
-                                            {member.feedbackSubmittedAt && (
-                                                <span className="flex items-center gap-1">
-                                                    <Clock className="w-3.5 h-3.5" />
-                                                    {formatDateTime(member.feedbackSubmittedAt)}
-                                                </span>
-                                            )}
-                                            {member.feedbackSource && (
-                                                <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary border border-primary/20">
-                                                    {member.feedbackSource}
-                                                </span>
-                                            )}
-                                        </div>
-                                    </div>
-                                );
-                            })() : (
-                                <p className="text-muted-foreground italic">No feedback submitted yet</p>
+                <section>
+                    <h3 className="text-lg font-bold tracking-tight">Feedback</h3>
+                    {!member.feedbackText ? (
+                        <p className="mt-1 text-base text-muted-foreground">No feedback yet.</p>
+                    ) : (
+                        <div className="mt-2 space-y-2">
+                            {(comment || items.length === 0) && (
+                                <p className="whitespace-pre-wrap break-words rounded-2xl bg-tint p-4 text-base leading-relaxed">{comment || member.feedbackText}</p>
                             )}
+                            {items.length > 0 && (
+                                <dl className="grid gap-2 sm:grid-cols-2">
+                                    {items.map((item, i) => (
+                                        <div key={i} className="rounded-2xl bg-muted p-4">
+                                            <dt className="text-[13px] text-muted-foreground">{item.label}</dt>
+                                            <dd className="mt-0.5 break-words text-sm font-semibold">{item.value}</dd>
+                                        </div>
+                                    ))}
+                                </dl>
+                            )}
+                            {member.feedbackSubmittedAt && <p className="text-[13px] text-muted-foreground">Sent {timeAgo(member.feedbackSubmittedAt).toLowerCase()}</p>}
                         </div>
+                    )}
+                </section>
 
-                        {/* Section C: Chatbot Interaction */}
-                        <div className="bg-muted/30 rounded-2xl p-6 border border-border/30">
-                            <h3 className="font-semibold text-lg mb-4 flex items-center gap-2 text-slate-900 dark:text-white">
-                                <HelpCircle className="w-5 h-5 text-primary" />
-                                Chatbot Interactions
-                            </h3>
-
-                            {/* Tabs */}
-                            <div className="flex items-center gap-2 mb-5">
-                                <button
-                                    onClick={() => setActiveSection("answered")}
-                                    className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all ${activeSection === "answered"
-                                        ? "bg-emerald-500/15 text-emerald-700 border border-emerald-500/30 shadow-sm"
-                                        : "text-muted-foreground hover:bg-muted border border-transparent"
-                                        }`}
-                                >
-                                    <CheckCircle2 className="w-4 h-4" />
-                                    Answered Questions
-                                    <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${activeSection === "answered" ? "bg-emerald-500/20" : "bg-muted-foreground/15"
-                                        }`}>
-                                        {answeredQuestions.length}
-                                    </span>
-                                </button>
-                                <button
-                                    onClick={() => setActiveSection("unanswered")}
-                                    className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all ${activeSection === "unanswered"
-                                        ? "bg-amber-500/15 text-amber-700 border border-amber-500/30 shadow-sm"
-                                        : "text-muted-foreground hover:bg-muted border border-transparent"
-                                        }`}
-                                >
-                                    <HelpCircle className="w-4 h-4" />
-                                    Unanswered Questions
-                                    <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${activeSection === "unanswered" ? "bg-amber-500/20" : "bg-muted-foreground/15"
-                                        }`}>
-                                        {unansweredQuestions.length}
-                                    </span>
-                                </button>
-                            </div>
-
-                            {/* Questions List */}
-                            <div className="space-y-3">
-                                {activeSection === "answered" ? (
-                                    answeredQuestions.length > 0 ? (
-                                        answeredQuestions.map((q) => (
-                                            <AnsweredQuestionItem
-                                                key={q.id}
-                                                question={q}
-                                                expanded={expandedQuestionId === q.id}
-                                                onToggle={() => toggleQuestion(q.id)}
-                                                replyText={replyTexts[q.id] || ""}
-                                                onReplyChange={(text) => handleReplyChange(q.id, text)}
-                                                onReplyAndNotify={() => handleReplyAndNotify(q.id)}
-                                                isAnswering={answeringId === q.id}
-                                            />
-                                        ))
-                                    ) : (
-                                        <EmptyState message="No answered questions yet" />
-                                    )
-                                ) : unansweredQuestions.length > 0 ? (
-                                    unansweredQuestions.map((q) => (
-                                        <UnansweredQuestionItem
-                                            key={q.id}
-                                            question={q}
-                                            expanded={expandedQuestionId === q.id}
-                                            onToggle={() => toggleQuestion(q.id)}
-                                            replyText={replyTexts[q.id] || ""}
-                                            onReplyChange={(text) => handleReplyChange(q.id, text)}
-                                            onReplyAndNotify={() => handleReplyAndNotify(q.id)}
-                                            isAnswering={answeringId === q.id}
-                                        />
-                                    ))
-                                ) : (
-                                    <EmptyState message="No unanswered questions — all caught up! 🎉" />
-                                )}
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
+                <section>
+                    <h3 className="text-lg font-bold tracking-tight">Chatbot questions</h3>
+                    <ChipRow label="Questions" className="mt-1 mx-0 px-0 sm:mx-0">
+                        <Chip selected={activeSection === "unanswered"} className={activeSection === "unanswered" ? "" : "bg-muted"} onClick={() => setActiveSection("unanswered")}>
+                            Not answered ({unansweredQuestions.length})
+                        </Chip>
+                        <Chip selected={activeSection === "answered"} className={activeSection === "answered" ? "" : "bg-muted"} onClick={() => setActiveSection("answered")}>
+                            Answered ({answeredQuestions.length})
+                        </Chip>
+                    </ChipRow>
+                    {questions.length === 0 ? (
+                        <p className="mt-3 text-base text-muted-foreground">
+                            {activeSection === "answered" ? "No answered questions yet." : "Nothing is waiting for an answer."}
+                        </p>
+                    ) : (
+                        <ul className="mt-3 space-y-2">
+                            {questions.map((q) => {
+                                const open = expandedQuestionId === q.id;
+                                const sending = answeringId === q.id;
+                                return (
+                                    <li key={q.id} className="rounded-2xl border-2 border-border">
+                                        <button type="button" aria-expanded={open} onClick={() => toggleQuestion(q.id)} className="flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl p-4 text-left">
+                                            <span className="min-w-0">
+                                                <span className="block break-words text-base font-semibold">{q.questionText}</span>
+                                                {q.askedAt && <span className="block text-[13px] text-muted-foreground">{timeAgo(q.askedAt)}</span>}
+                                            </span>
+                                            <ChevronDown className={cn("h-5 w-5 shrink-0 text-icon transition-transform", open && "rotate-180")} aria-hidden="true" />
+                                        </button>
+                                        {open && (
+                                            <div className="space-y-3 px-4 pb-4">
+                                                {q.chatbotAnswer && (
+                                                    <div className="rounded-2xl bg-muted p-4">
+                                                        <p className="text-[13px] font-semibold text-muted-foreground">Chatbot said</p>
+                                                        <p className="mt-1 break-words text-sm leading-relaxed">{q.chatbotAnswer}</p>
+                                                    </div>
+                                                )}
+                                                {q.customAdminAnswer && (
+                                                    <div className="rounded-2xl bg-tint p-4">
+                                                        <p className="text-[13px] font-semibold text-link">You replied</p>
+                                                        <p className="mt-1 break-words text-sm leading-relaxed">{q.customAdminAnswer}</p>
+                                                    </div>
+                                                )}
+                                                <label htmlFor={`answer-${q.id}`} className="block text-sm font-semibold">
+                                                    {activeSection === "answered" ? "Send a new reply" : "Your reply"}
+                                                </label>
+                                                <Textarea id={`answer-${q.id}`} rows={3} value={replyTexts[q.id] || ""} onChange={(e) => handleReplyChange(q.id, e.target.value)} />
+                                                <Button disabled={!replyTexts[q.id]?.trim() || sending} onClick={() => handleReplyAndNotify(q.id)}>
+                                                    {sending && <Loader2 className="animate-spin" aria-hidden="true" />}
+                                                    {sending ? "Sending" : "Send reply"}
+                                                </Button>
+                                            </div>
+                                        )}
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                    )}
+                </section>
+            </DialogContent>
+        </Dialog>
     );
 };
 
-// ===== Sub-components =====
-
-const InfoCard = ({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) => (
-    <div className="bg-card rounded-xl p-3.5 border border-border/30">
-        <div className="flex items-center gap-2 mb-1.5">
-            <span className="text-primary">{icon}</span>
-            <span className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider">{label}</span>
-        </div>
-        <p className="font-bold text-slate-900 dark:text-white text-sm">{value}</p>
-    </div>
-);
-
-const AnsweredQuestionItem = ({
-    question,
-    expanded,
-    onToggle,
-    replyText,
-    onReplyChange,
-    onReplyAndNotify,
-    isAnswering,
-}: {
-    question: AudienceQuestionDTO;
-    expanded: boolean;
-    onToggle: () => void;
-    replyText: string;
-    onReplyChange: (text: string) => void;
-    onReplyAndNotify: () => void;
-    isAnswering: boolean;
-}) => (
-    <div className="rounded-xl border border-border/30 overflow-hidden bg-card transition-all">
-        <button
-            onClick={onToggle}
-            className="w-full flex items-center justify-between p-4 hover:bg-muted/30 transition-colors text-left"
-        >
-            <div className="flex-1 pr-4">
-                <p className="font-semibold text-slate-900 dark:text-white text-sm">{question.questionText}</p>
-                <p className="text-xs text-muted-foreground mt-1">
-                    {question.askedAt ? new Date(question.askedAt).toLocaleDateString() : ""}
-                </p>
-            </div>
-            <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-                {expanded ? <ChevronDown className="w-4 h-4 text-muted-foreground" /> : <ChevronRight className="w-4 h-4 text-muted-foreground" />}
-            </div>
-        </button>
-        {expanded && (
-            <div className="px-4 pb-4 space-y-3 border-t border-border/30 pt-3 animate-slide-down">
-                <div>
-                    <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1">Full Question</p>
-                    <p className="text-slate-900 dark:text-white text-sm">{question.questionText}</p>
-                </div>
-                {question.chatbotAnswer && (
-                    <div>
-                        <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1">Chatbot Answer</p>
-                        <p className="text-slate-900 dark:text-slate-200 text-sm bg-muted/30 p-3 rounded-lg border border-border/30">{question.chatbotAnswer}</p>
-                    </div>
-                )}
-                {question.customAdminAnswer && (
-                    <div>
-                        <p className="text-xs font-medium text-emerald-600 uppercase tracking-wider mb-1">Admin Reply</p>
-                        <p className="text-slate-900 dark:text-white text-sm bg-emerald-500/10 p-3 rounded-lg border border-emerald-500/20">{question.customAdminAnswer}</p>
-                    </div>
-                )}
-                <div className="pt-2">
-                    <p className="text-xs font-medium text-muted-foreground mb-2">Edit reply (overrides chatbot response):</p>
-                    <div className="flex gap-2">
-                        <Textarea
-                            placeholder="Type a new reply..."
-                            value={replyText}
-                            onChange={(e) => onReplyChange(e.target.value)}
-                            className="flex-1 min-h-[70px] resize-none rounded-xl text-sm"
-                        />
-                        <Button
-                            onClick={onReplyAndNotify}
-                            disabled={!replyText.trim() || isAnswering}
-                            size="sm"
-                            className="rounded-xl self-end"
-                        >
-                            {isAnswering ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : <Send className="w-4 h-4 mr-1" />}
-                            Reply & Notify
-                        </Button>
-                    </div>
-                </div>
-            </div>
-        )}
-    </div>
-);
-
-const UnansweredQuestionItem = ({
-    question,
-    expanded,
-    onToggle,
-    replyText,
-    onReplyChange,
-    onReplyAndNotify,
-    isAnswering,
-}: {
-    question: AudienceQuestionDTO;
-    expanded: boolean;
-    onToggle: () => void;
-    replyText: string;
-    onReplyChange: (text: string) => void;
-    onReplyAndNotify: () => void;
-    isAnswering: boolean;
-}) => (
-    <div className="rounded-xl border border-amber-500/30 overflow-hidden bg-card transition-all">
-        <button
-            onClick={onToggle}
-            className="w-full flex items-center justify-between p-4 hover:bg-amber-500/5 transition-colors text-left"
-        >
-            <div className="flex-1 pr-4">
-                <p className="font-semibold text-slate-900 dark:text-white text-sm">{question.questionText}</p>
-                <p className="text-xs text-muted-foreground mt-1">
-                    {question.askedAt ? new Date(question.askedAt).toLocaleDateString() : ""}
-                </p>
-            </div>
-            <div className="flex items-center gap-2">
-                <div className="w-3 h-3 rounded-full bg-amber-500 animate-pulse" />
-                {expanded ? <ChevronDown className="w-4 h-4 text-muted-foreground" /> : <ChevronRight className="w-4 h-4 text-muted-foreground" />}
-            </div>
-        </button>
-        {expanded && (
-            <div className="px-4 pb-4 space-y-3 border-t border-amber-500/20 pt-3 animate-slide-down">
-                <div>
-                    <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1">Full Question</p>
-                    <p className="text-slate-900 dark:text-white text-sm">{question.questionText}</p>
-                </div>
-                <div>
-                    <p className="text-xs font-medium text-muted-foreground mb-2">Your answer:</p>
-                    <Textarea
-                        placeholder="Type your answer here..."
-                        value={replyText}
-                        onChange={(e) => onReplyChange(e.target.value)}
-                        className="min-h-[90px] resize-none rounded-xl text-sm"
-                    />
-                </div>
-                <div className="flex justify-end">
-                    <Button
-                        onClick={onReplyAndNotify}
-                        disabled={!replyText.trim() || isAnswering}
-                        className="rounded-xl gap-2"
-                    >
-                        {isAnswering ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-                        Reply & Notify
-                    </Button>
-                </div>
-            </div>
-        )}
-    </div>
-);
-
-const EmptyState = ({ message }: { message: string }) => (
-    <div className="p-8 text-center text-muted-foreground border border-dashed border-border/50 rounded-xl">
-        <HelpCircle className="w-8 h-8 mx-auto mb-2 text-muted-foreground/50" />
-        <p className="text-sm">{message}</p>
-    </div>
-);
+/** Feedback arrives as "Question: answer" lines, with free comments in between. */
+function splitFeedback(text: string | null) {
+    const comments: string[] = [];
+    const items: { label: string; value: string }[] = [];
+    for (const line of (text || "").split("\n").filter((l) => l.trim())) {
+        const colon = line.indexOf(":");
+        if (colon === -1) {
+            comments.push(line.trim());
+            continue;
+        }
+        const key = line.substring(0, colon).trim();
+        const value = line.substring(colon + 1).trim();
+        if (!value) continue;
+        if (/comment|feedback|notes?|thought|message|opinion/i.test(key)) comments.push(value);
+        else items.push({ label: key.replace(/\?$/, "").trim(), value });
+    }
+    return { comment: comments.join("\n\n"), items };
+}
 
 export default AudienceProfileModal;

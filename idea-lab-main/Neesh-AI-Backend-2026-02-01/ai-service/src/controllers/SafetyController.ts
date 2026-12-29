@@ -798,6 +798,10 @@ export class SafetyController {
         errors.push(...list);
       }
 
+      // Stop phone notifications. A missing table only means this feature is not set up yet.
+      const { error: pushErr } = await supabase.from('push_devices').delete().eq('user_id', userId);
+      if (pushErr && !['42P01', 'PGRST205'].includes(pushErr.code)) errors.push(`push_devices: ${pushErr.message}`);
+
       // 5. Close Sparks & delete comments
       const { error: spErr } = await supabase
         .from('sparks')
