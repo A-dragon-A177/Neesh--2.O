@@ -483,10 +483,10 @@ function generateSsrHtml(meta, canonicalUrl, siteUrl, buildAssets) {
 </html>`;
 }
 
-// ── Discover SPA build assets from index.html ────────────────────────
+// ── Discover SPA build assets from app.html, the page without home-only files ────────────────────────
 async function discoverBuildAssets(origin) {
   try {
-    const res = await fetch(`${origin}/index.html`, {
+    const res = await fetch(`${origin}/app.html`, {
       signal: AbortSignal.timeout(2000),
     });
     if (!res.ok) return getDefaultAssets();

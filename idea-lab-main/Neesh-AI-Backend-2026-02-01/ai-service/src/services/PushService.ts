@@ -61,9 +61,17 @@ export class PushService {
     return data.access_token;
   }
 
-  public static async send(userId: string, message: { title: string; body: string; link?: string | null }): Promise<void> {
+  /** True when this person uses the phone app with notifications on. */
+  public static async hasPhone(userId: string): Promise<boolean> {
+    if (!this.account()) return false;
+    const { data } = await supabase.from('push_devices').select('token').eq('user_id', userId).limit(1);
+    return Boolean(data?.length);
+  }
+
+  /** Answers true when Firebase accepted the message for at least one of the person's phones. */
+  public static async send(userId: string, message: { title: string; body: string; link?: string | null }): Promise<boolean> {
     const account = this.account();
-    if (!account) return;
+    if (!account) return false;
     try {
       const { data: devices } = await supabase
         .from('push_devices')
@@ -71,10 +79,10 @@ export class PushService {
         .eq('user_id', userId)
         .order('updated_at', { ascending: false })
         .limit(MAX_DEVICES);
-      if (!devices?.length) return;
+      if (!devices?.length) return false;
 
       const accessToken = await this.getAccessToken(account);
-      await Promise.allSettled(
+      const results = await Promise.allSettled(
         devices.map(async ({ token }) => {
           const res = await fetch(`https://fcm.googleapis.com/v1/projects/${account.project_id}/messages:send`, {
             method: 'POST',
@@ -84,6 +92,8 @@ export class PushService {
                 token,
                 notification: { title: message.title.slice(0, 160), body: message.body.slice(0, 500) },
                 data: message.link ? { link: message.link } : {},
+                // Arrives at once, even when the phone is asleep.
+                android: { priority: 'high' },
               },
             }),
             signal: AbortSignal.timeout(10_000),
@@ -91,10 +101,13 @@ export class PushService {
           // 404 means the app was removed from that phone.
           if (res.status === 404) await supabase.from('push_devices').delete().eq('token', token);
           else if (!res.ok) console.warn(`[PushService] Firebase answered ${res.status}`);
+          return res.ok;
         })
       );
+      return results.some((r) => r.status === 'fulfilled' && r.value);
     } catch (err: any) {
       console.warn('[PushService] send failed:', err?.message || err);
+      return false;
     }
   }
 }

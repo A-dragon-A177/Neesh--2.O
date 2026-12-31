@@ -132,7 +132,7 @@ export class SparkSpotlightService {
         kind: 'SPOTLIGHT_UNLOCKED',
         title: `${spark.startup_name || 'Your Spark'} unlocked Spotlight!`,
         body: '5 Explorers have reviewed your Spark. Create your Spotlight workspace.',
-        link: `/spark/${sparkId}`,
+        link: `/spark/${sparkId}?manage=1`,
         dedupKey: `spotlight_unlocked_${sparkId}`,
       });
     } catch (notifyErr) {

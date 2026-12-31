@@ -68,10 +68,11 @@ interface WarningBannerData {
 }
 
 interface ExplorerDashboardData {
-  pioneerGrade: PioneerGrade;
+  isExplorer?: boolean;
+  pioneerGrade: PioneerGrade | null;
   pioneerPoints: number;
   gradeProgressPercent: number;
-  gradeProgress?: GradeProgressSummary;
+  gradeProgress?: GradeProgressSummary | null;
   warningBanner?: WarningBannerData;
   activeInteractions: ActiveInteraction[];
   pendingDirectRequests: PendingDirectRequest[];
@@ -126,16 +127,37 @@ export const ExplorerDashboard = () => {
       ]
     : [];
 
+  const isRegisteredExplorer = data ? data.isExplorer !== false : true;
+
   return (
     <div className="min-h-screen bg-background text-foreground">
       <main className="mx-auto w-full max-w-6xl space-y-10 px-4 pb-20 pt-6 sm:px-6 lg:px-8">
         <div className="space-y-4">
-          <PageHero icon={Compass} label="Explorer space" title="Your Grade and" accent="Huddles" text="See what you need for the next grade, and who is waiting for you." className="mb-6">
-            <Button asChild size="lg">
-              <Link to="/sparks">
-                <Flame aria-hidden="true" /> Answer a Spark
-              </Link>
-            </Button>
+          <PageHero
+            icon={Compass}
+            label="Explorer space"
+            title={isRegisteredExplorer ? 'Your Grade and' : 'Become an'}
+            accent={isRegisteredExplorer ? 'Huddles' : 'Explorer'}
+            text={
+              isRegisteredExplorer
+                ? 'See what you need for the next grade, and who is waiting for you.'
+                : 'Comment, follow, and post freely anytime. Register as an Explorer to submit graded Signals, join Huddles, and earn.'
+            }
+            className="mb-6"
+          >
+            {isRegisteredExplorer ? (
+              <Button asChild size="lg">
+                <Link to="/sparks">
+                  <Flame aria-hidden="true" /> Answer a Spark
+                </Link>
+              </Button>
+            ) : (
+              <Button asChild size="lg">
+                <Link to="/onboarding/explorer">
+                  <Compass aria-hidden="true" /> Register as an Explorer
+                </Link>
+              </Button>
+            )}
           </PageHero>
 
           {!loading && error && (
@@ -144,7 +166,7 @@ export const ExplorerDashboard = () => {
             </Notice>
           )}
 
-          {data?.warningBanner?.active && (
+          {data?.warningBanner?.active && isRegisteredExplorer && (
             <section aria-label="Rating warning" className="rounded-3xl border border-warning bg-warning/10 p-5 sm:p-6">
               <h2 className="flex items-center gap-2 text-lg font-extrabold">
                 <AlertTriangle className="h-5 w-5 shrink-0" aria-hidden="true" /> Your rating is too low for your grade
@@ -168,6 +190,32 @@ export const ExplorerDashboard = () => {
 
           {loading ? (
             <CardSkeletons count={1} label="Loading your grade" />
+          ) : data && !isRegisteredExplorer ? (
+            <section aria-labelledby="register-explorer-title" className={panel}>
+              <Tag tone="blue">Not registered yet</Tag>
+              <h2 id="register-explorer-title" className="mt-4 text-xl font-extrabold leading-snug tracking-tight sm:text-2xl">
+                Complete your Explorer application to unlock Huddles and grading
+              </h2>
+              <p className="mt-2 max-w-2xl text-[15px] leading-relaxed text-muted-foreground">
+                With your regular account you can already browse, comment, follow, express interest, post Sparks and Spotlights, and invite Explorers to Huddles. To submit graded Spark Signals, earn Signatures, move up grades, and host Huddles to earn money, register as an Explorer.
+              </p>
+              <ul className="mt-5 grid gap-2 text-[15px] sm:grid-cols-2">
+                <li className="rounded-xl border border-border px-4 py-3"><strong>Starts at:</strong> New Explorer (NEW) instantly</li>
+                <li className="rounded-xl border border-border px-4 py-3"><strong>Moving up:</strong> Manual admin review for next grades</li>
+                <li className="rounded-xl border border-border px-4 py-3"><strong>Required:</strong> Domain, LinkedIn, name, username</li>
+                <li className="rounded-xl border border-border px-4 py-3"><strong>Also required:</strong> Role, company, email &amp; detailed bio</li>
+              </ul>
+              <div className="mt-6 flex flex-wrap gap-3">
+                <Button asChild size="lg">
+                  <Link to="/onboarding/explorer">
+                    <Compass aria-hidden="true" /> Register as an Explorer <ArrowRight aria-hidden="true" />
+                  </Link>
+                </Button>
+                <Button asChild size="lg" variant="outline">
+                  <Link to="/sparks">Keep browsing Sparks</Link>
+                </Button>
+              </div>
+            </section>
           ) : (
             data && (
               <section aria-labelledby="grade-title" className={panel}>
@@ -209,23 +257,25 @@ export const ExplorerDashboard = () => {
             )
           )}
 
-          <Link to="/dashboard/wallet" className="flex min-h-16 items-center gap-4 rounded-3xl border border-border bg-card p-4 shadow-sm transition-colors hover:border-link/40 sm:px-6">
-            <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-link/25 bg-tint text-icon">
-              <Wallet className="h-5 w-5" />
-            </span>
-            <span className="flex-1">
-              <span className="block text-sm text-muted-foreground">Earned so far</span>
-              <span className="block text-xl font-extrabold">{loading ? '...' : `₹${totalEarningsRupees.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`}</span>
-            </span>
-            <span className="flex items-center gap-1 text-[15px] font-bold text-link">
-              Wallet <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </span>
-          </Link>
+          {isRegisteredExplorer && (
+            <Link to="/dashboard/wallet" className="flex min-h-16 items-center gap-4 rounded-3xl border border-border bg-card p-4 shadow-sm transition-colors hover:border-link/40 sm:px-6">
+              <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-link/25 bg-tint text-icon">
+                <Wallet className="h-5 w-5" />
+              </span>
+              <span className="flex-1">
+                <span className="block text-sm text-muted-foreground">Earned so far</span>
+                <span className="block text-xl font-extrabold">{loading ? '...' : `₹${totalEarningsRupees.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`}</span>
+              </span>
+              <span className="flex items-center gap-1 text-[15px] font-bold text-link">
+                Wallet <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </span>
+            </Link>
+          )}
         </div>
 
-        {isHuddlesEnabled() && <HuddlesInboxPanel role="explorer" />}
+        {isRegisteredExplorer && isHuddlesEnabled() && <HuddlesInboxPanel role="explorer" />}
 
-        {!isHuddlesEnabled() && data?.pendingDirectRequests && data.pendingDirectRequests.length > 0 && (
+        {isRegisteredExplorer && !isHuddlesEnabled() && data?.pendingDirectRequests && data.pendingDirectRequests.length > 0 && (
           <section aria-labelledby="requests-title">
             <SectionTitle icon={Inbox} id="requests-title" className="mb-4">
               Requests from founders
@@ -302,7 +352,7 @@ export const ExplorerDashboard = () => {
           </section>
         )}
 
-        {!loading && !error && (
+        {isRegisteredExplorer && !loading && !error && (
           <section aria-labelledby="answers-title">
             <SectionTitle icon={Flame} id="answers-title" className="mb-4">
               My answers

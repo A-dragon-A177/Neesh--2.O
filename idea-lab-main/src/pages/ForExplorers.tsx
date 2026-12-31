@@ -5,6 +5,7 @@ import { GradeTable } from "@/components/GradeTable";
 import { InfoCard, PublicPage, panel } from "@/components/PublicPage";
 import { useSeo } from "@/components/SeoHead";
 import { Button } from "@/components/ui/button";
+import { FOUNDING_EXPLORER_COMMISSION_FREE_DAYS, FOUNDING_EXPLORER_MAX_CAP } from "@/constants/pricing";
 import { isPaidHuddlesEnabled } from "@/lib/featureFlags";
 import { isStoreApp } from "@/lib/platform";
 
@@ -23,7 +24,7 @@ export const ForExplorers = () => {
     paid
       ? { icon: Handshake, title: "Work up to paid Huddles", text: "From Seed grade you can set a price for one to one talks." }
       : { icon: Handshake, title: "Talk in Huddles", text: "Meet founders one to one and help them decide." },
-    { icon: Award, title: "Founding Explorer", text: paid ? "The first 65 Explorers get a badge and pay no commission for 90 days." : "The first 65 Explorers get a badge on their profile." },
+    { icon: Award, title: "Founding Explorer", text: paid ? `The first ${FOUNDING_EXPLORER_MAX_CAP} Explorers get a badge and pay no commission for ${FOUNDING_EXPLORER_COMMISSION_FREE_DAYS} days.` : "The first 65 Explorers get a badge on their profile." },
   ];
 
   return (

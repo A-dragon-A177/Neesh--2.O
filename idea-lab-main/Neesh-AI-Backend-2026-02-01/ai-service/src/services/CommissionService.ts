@@ -9,7 +9,7 @@
  *    - ₹3,001 to ₹6,000 (300,001 to 600,000 paise): 12%
  *    - ₹6,001 to ₹10,000 (600,001 to 1,000,000 paise): 10%
  * 2. BigInt integer arithmetic enforces strict mathematical FLOOR division.
- * 3. Founding Explorer Override: 0% platform commission within the 90-day window.
+ * 3. Founding Explorer Override: 0% platform commission within the first FOUNDING_EXPLORER_COMMISSION_FREE_DAYS days.
  *    Explorer receives 100% of the fee.
  */
 
@@ -46,7 +46,7 @@ export class CommissionService {
   }
 
   /**
-   * Determines if an explorer has active Founding Explorer commission-free status (90 days).
+   * Determines if an explorer has active Founding Explorer commission-free status (saved end date not passed).
    */
   public static async isFoundingExplorerCommissionFree(explorerId: string): Promise<boolean> {
     if (!explorerId) return false;

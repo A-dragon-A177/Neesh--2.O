@@ -19,7 +19,9 @@ import {
   HuddleService,
 } from './HuddleService';
 import { LocalHuddleStore, isSchemaCacheMissingError } from './LocalHuddleStore';
-import { NotificationService } from './NotificationService';
+import { NotificationService, type NotificationType } from './NotificationService';
+import { InAppNotificationService } from './InAppNotificationService';
+import { PushService } from './PushService';
 
 export interface HuddleOfferRow {
   id: string;
@@ -682,6 +684,10 @@ export class HuddleOfferService {
       if (!explorer.paid_huddles_enabled) {
         throw new HuddleError(422, 'PAID_NOT_OFFERED', 'This Explorer does not offer Paid Huddles');
       }
+      // Free Huddles need no LinkedIn check. Money does.
+      if (explorer.linkedin_verified === false) {
+        throw new HuddleError(422, 'EXPLORER_INACTIVE', 'This Explorer can only take free Huddles until their LinkedIn is checked');
+      }
       const grade = explorer.pioneer_grade || 'NEW';
       const gradeMax = gradeMaxPricePaise(grade);
       if (!canCharge(grade) || gradeMax <= 0n) {
@@ -714,6 +720,49 @@ export class HuddleOfferService {
 
     // Step 7: Start time validation
     return this.validateStartTime(durationMinutes, startsAtRaw, availability, now);
+  }
+
+  /**
+   * Tells one person about a Huddle in the bell, and on their phone if they use the app. Without the app they get an
+   * email instead. Payment emails always go out. Never blocks the request.
+   */
+  private static tell(to: {
+    userId: string;
+    email?: string | null;
+    senderUserId: string;
+    huddleId: string;
+    emailType?: NotificationType;
+    data?: Record<string, unknown>;
+    /** Leave out when HuddleNotices already shows this step in the bell. */
+    bell?: { title: string; body: string; dedup: string };
+  }): void {
+    // The bell also sends the phone notification. Test stores have no real people to tell.
+    const real = this.store === defaultSupabaseStore;
+    const email = async () => {
+      if (!to.emailType || !to.email) return;
+      await NotificationService.send({
+        userId: real ? to.userId : undefined,
+        type: to.emailType,
+        recipientEmail: to.email,
+        data: { huddleId: to.huddleId, ...to.data },
+      });
+    };
+    if (real && to.bell) {
+      void InAppNotificationService.notify({
+        userId: to.userId,
+        senderUserId: to.senderUserId,
+        kind: 'HUDDLE',
+        title: to.bell.title,
+        body: to.bell.body,
+        link: `/huddles/${to.huddleId}`,
+        dedupKey: `huddle_${to.bell.dedup}_${to.huddleId}`,
+        emailInstead: email,
+      });
+      return;
+    }
+    // HuddleNotices already sent this step to the phone.
+    const phoneIsEnough = real && to.emailType !== 'HUDDLE_AGREED_PAY_NOW' ? PushService.hasPhone(to.userId) : Promise.resolve(false);
+    void phoneIsEnough.then((yes) => (yes ? undefined : email())).catch(() => {});
   }
 
   /**
@@ -755,7 +804,6 @@ export class HuddleOfferService {
       await SafetyEnforcementService.assertNotBlocked(founderUserId, explorer.user_id, 'invite this Explorer to a Huddle');
     }
     if (
-      explorer.linkedin_verified === false ||
       explorer.pioneer_grade === 'SUSPENDED' ||
       explorer.pioneer_grade === 'DELETED'
     ) {
@@ -914,17 +962,19 @@ export class HuddleOfferService {
     });
 
     const offerRecipientEmail = explorer.email || (await HuddleService.resolveUserEmail(explorer.user_id));
-    if (offerRecipientEmail) {
-      NotificationService.send({
-        type: 'HUDDLE_OFFER',
-        recipientEmail: offerRecipientEmail,
-        data: {
-          huddleId: created.huddle.id,
-          pricePaise: Number(pricePaise),
-          durationMinutes,
-        },
-      }).catch(() => {});
-    }
+    this.tell({
+      userId: explorer.user_id,
+      email: offerRecipientEmail,
+      senderUserId: founderUserId,
+      huddleId: created.huddle.id,
+      emailType: 'HUDDLE_OFFER',
+      data: { pricePaise: Number(pricePaise), durationMinutes, question },
+      bell: {
+        title: pricePaise > 0n ? 'You have a new Huddle invite' : 'You have a new free Huddle invite',
+        body: question,
+        dedup: 'offer_1',
+      },
+    });
 
     return { ...created, warnings };
   }
@@ -1032,17 +1082,19 @@ export class HuddleOfferService {
     const recipientEmail =
       (role === 'FOUNDER' ? explorer.email : undefined) ||
       (await HuddleService.resolveUserEmail(recipientUserId));
-    if (recipientEmail) {
-      NotificationService.send({
-        type: 'HUDDLE_COUNTER',
-        recipientEmail,
-        data: {
-          huddleId,
-          round: nextRound,
-          pricePaise: Number(pricePaise),
-        },
-      }).catch(() => {});
-    }
+    this.tell({
+      userId: recipientUserId,
+      email: recipientEmail,
+      senderUserId: callerUserId,
+      huddleId,
+      emailType: 'HUDDLE_COUNTER',
+      data: { round: nextRound, pricePaise: Number(pricePaise) },
+      bell: {
+        title: 'New terms for your Huddle',
+        body: 'Open the Huddle to accept or decline them.',
+        dedup: `offer_${nextRound}`,
+      },
+    });
 
     return { huddle, offer: counter, warnings };
   }
@@ -1152,30 +1204,28 @@ export class HuddleOfferService {
           { reason: 'FREE_LONG_HUDDLE_OPENED' }
         );
         const { founderEmail, explorerEmail } = await HuddleService.resolveParticipantEmails(updatedHuddle);
-        if (founderEmail) {
-          NotificationService.send({
-            type: 'HUDDLE_OPEN',
-            recipientEmail: founderEmail,
-            data: { huddleId },
-          }).catch(() => {});
-        }
-        if (explorerEmail) {
-          NotificationService.send({
-            type: 'HUDDLE_OPEN',
-            recipientEmail: explorerEmail,
-            data: { huddleId },
-          }).catch(() => {});
+        for (const person of [
+          { userId: huddle.founder_id, email: founderEmail },
+          { userId: expCtx.user_id, email: explorerEmail },
+        ]) {
+          this.tell({
+            ...person,
+            senderUserId: callerUserId,
+            huddleId,
+            emailType: 'HUDDLE_OPEN',
+          });
         }
       }
     } else {
       const founderEmail = await HuddleService.resolveUserEmail(huddle.founder_id);
-      if (founderEmail) {
-        NotificationService.send({
-          type: 'HUDDLE_AGREED_PAY_NOW',
-          recipientEmail: founderEmail,
-          data: { huddleId, payBy: payBy?.toISOString() },
-        }).catch(() => {});
-      }
+      this.tell({
+        userId: huddle.founder_id,
+        email: founderEmail,
+        senderUserId: expCtx.user_id,
+        huddleId,
+        emailType: 'HUDDLE_AGREED_PAY_NOW',
+        data: { payBy: payBy?.toISOString() },
+      });
     }
 
     return {

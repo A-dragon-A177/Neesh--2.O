@@ -177,7 +177,7 @@ export const SprintDashboard: React.FC = () => {
           <p className="mt-1 text-sm text-muted-foreground">Read, answer and rate them on your Spotlight and its Spark.</p>
         </div>
         <Button asChild variant="secondary" className="bg-tint text-link hover:bg-tint/70">
-          <Link to={`/spotlight/${session.spotlight_id}`}>Open Spotlight</Link>
+          <Link to={`/spotlight/${session.spotlight_id}?manage=1`}>Open Spotlight</Link>
         </Button>
       </section>
     </main>

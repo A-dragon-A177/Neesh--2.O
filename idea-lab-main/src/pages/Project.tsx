@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import apiClient from "@/lib/api";
 
 import AudienceHub from "@/components/project/AudienceHub";
+import { PublicSpotlightRedirect } from "@/components/project/PublicSpotlightRedirect";
 import type { ChatbotCreditsStatus } from "@/components/project/ChatbotCreditsGate";
 import ElevatorPitchTab from "@/components/project/ElevatorPitchTab";
 import { useNotifications } from "@/hooks/useNotifications";
@@ -208,12 +209,8 @@ const Project = () => {
       if (!id) return;
       setProjectLoading(true);
       const data = await getProject(id);
-      if (data) {
-        setProject(data);
-      } else {
-        toast.error("We could not find this startup.");
-        navigate("/dashboard");
-      }
+      // Not theirs, or gone: the page below opens the public Spotlight, or says so.
+      if (data) setProject(data);
       setProjectLoading(false);
     };
     loadProject();
@@ -473,13 +470,18 @@ const Project = () => {
   // Show error if project not found
   if (!project) {
     return (
-      <div className="mx-auto max-w-xl p-4 md:p-8">
-        <Notice title="We could not find this project" text="It may have been deleted, or it belongs to another account.">
-          <Button asChild>
-            <Link to="/dashboard">Go to your projects</Link>
-          </Button>
-        </Notice>
-      </div>
+      <PublicSpotlightRedirect
+        projectId={id}
+        fallback={
+          <div className="mx-auto max-w-xl p-4 md:p-8">
+            <Notice title="We could not find this project" text="It may have been deleted, or it belongs to another account.">
+              <Button asChild>
+                <Link to="/dashboard">Go to your projects</Link>
+              </Button>
+            </Notice>
+          </div>
+        }
+      />
     );
   }
 

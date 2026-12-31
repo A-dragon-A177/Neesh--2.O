@@ -353,6 +353,8 @@ async function run() {
                 data: {
                   id: 'exp-existing-4',
                   user_id: 'u-4',
+                  username: 'u4',
+                  bio: 'Ten years building and selling software products to small companies.',
                   pioneer_grade: 'SEED',
                   linkedin_verified: true,
                   linkedin_verified_at: '2026-01-01T00:00:00.000Z',
@@ -368,6 +370,7 @@ async function run() {
                 error: null,
               }),
             }),
+            ilike: () => ({ limit: async () => ({ data: [], error: null }) }),
           }),
           upsert: (payload: any) => {
             upsertPayloads.push(payload);
@@ -426,7 +429,7 @@ async function run() {
       // 4b: enrollExplorer with CHANGED URL resets linkedin_verified=false and linkedin_verified_at=null
       const resChange = mockRes();
       await ExplorerController.enrollExplorer(
-        { user: { id: 'u-4' }, body: { domainId: 'dom-1', linkedinUrl: 'https://linkedin.com/in/someone-else' } } as unknown as Request,
+        { user: { id: 'u-4' }, body: { domainId: 'dom-1', displayName: 'U4', linkedinUrl: 'https://linkedin.com/in/someone-else' } } as unknown as Request,
         resChange.res
       );
       assert.strictEqual(upsertPayloads[1].linkedin_profile_url, 'https://www.linkedin.com/in/someone-else');
@@ -506,6 +509,7 @@ async function run() {
                     ? { data: null, error: null }
                     : { data: { id: 'exp-owner-1', user_id: 'u-first-owner' }, error: null },
               }),
+              ilike: () => ({ limit: async () => ({ data: [], error: null }) }),
             }),
             upsert: () => ({
               select: () => ({
@@ -530,7 +534,7 @@ async function run() {
       };
       const conflictRes1 = mockRes();
       await ExplorerController.enrollExplorer(
-        { user: { id: 'u-other' }, body: { domainId: 'dom-1', linkedinUrl: 'https://linkedin.com/in/taken-user' } } as unknown as Request,
+        { user: { id: 'u-other' }, body: { domainId: 'dom-1', displayName: 'Other', username: 'other', linkedinUrl: 'https://linkedin.com/in/taken-user' } } as unknown as Request,
         conflictRes1.res
       );
       assert.strictEqual(conflictRes1.out.statusCode, 409, 'enrollExplorer must return 409 on duplicate LinkedIn URL');
@@ -664,7 +668,7 @@ async function run() {
     try {
       const enrolled = await ExplorerService.checkAndEnrollFoundingExplorer('exp-founding-10');
       assert.strictEqual(enrolled.enrolled, true, 'Founding Explorer badge/enrollment still works under cap 65');
-      assert.ok(Boolean(enrolled.commissionFreeUntil), 'Founding Explorer 90-day 0% commission still applies');
+      assert.ok(Boolean(enrolled.commissionFreeUntil), 'Founding Explorer 0% commission period still applies');
       assert.strictEqual(String(insertedRow?.baseline_credit_amount_paise), '0', 'baseline_credit_amount_paise must be saved as 0');
 
       // Migration sets baseline_credit_amount_paise default 0 and keeps column

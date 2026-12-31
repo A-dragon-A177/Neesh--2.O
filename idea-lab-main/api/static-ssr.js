@@ -185,10 +185,10 @@ const ROUTE_META = {
 ROUTE_META.space = ROUTE_META.sparks;
 ROUTE_META["spotlight-info"] = ROUTE_META.spotlight;
 
-// ── Discover SPA build assets from index.html ────────────────────────
+// ── Discover SPA build assets from app.html, the page without home-only files ────────────────────────
 async function discoverBuildAssets(origin) {
   try {
-    const res = await fetch(`${origin}/index.html`, {
+    const res = await fetch(`${origin}/app.html`, {
       signal: AbortSignal.timeout(2000),
     });
     if (!res.ok) return getDefaultAssets();

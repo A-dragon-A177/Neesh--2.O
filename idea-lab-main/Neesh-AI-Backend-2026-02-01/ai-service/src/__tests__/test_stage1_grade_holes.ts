@@ -107,6 +107,11 @@ async function run() {
     let foundCount = 0;
     let foundingUpdates: any = null;
     let dbShouldFail = false;
+    const fullProfile = {
+      roleTitle: 'Head of Product',
+      roleCompany: 'Acme',
+      bio: 'Ten years building and selling software products to small companies.',
+    };
 
     const origFrom = supabase.from.bind(supabase);
     (supabase as any).from = (table: string) => {
@@ -143,6 +148,7 @@ async function run() {
             eq: () => ({
               maybeSingle: async () => ({ data: existingProfile, error: null }),
             }),
+            ilike: () => ({ limit: async () => ({ data: [], error: null }) }),
           }),
           upsert: (payload: any) => {
             savedPayload = payload;
@@ -215,6 +221,7 @@ async function run() {
             username: 'senior_claim',
             displayName: 'Senior Claim',
             linkedinUrl: 'https://linkedin.com/in/senior-claim',
+            ...fullProfile,
             yearsInDomain: 10,
             startAsRising: true,
           },
@@ -246,6 +253,7 @@ async function run() {
             username: 'seed_user',
             displayName: 'Seed User',
             linkedinUrl: 'https://linkedin.com/in/seed-user',
+            ...fullProfile,
             yearsInDomain: 10,
           },
         } as unknown as Request,
@@ -280,7 +288,7 @@ async function run() {
       await ExplorerController.enrollExplorer(
         {
           user: { id: 'user-fail', email: 'f@x.com' },
-          body: { domainSlug: 'saas', username: 'fail_user', displayName: 'Fail User' },
+          body: { domainSlug: 'saas', username: 'fail_user', displayName: 'Fail User', linkedinUrl: 'https://linkedin.com/in/fail-user', ...fullProfile },
         } as unknown as Request,
         resD.res
       );

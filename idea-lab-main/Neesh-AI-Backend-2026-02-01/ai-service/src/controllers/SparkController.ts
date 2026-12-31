@@ -406,6 +406,9 @@ export class SparkController {
         activeSprint = sprintSession;
       }
 
+      // Visitors learn about the Spotlight only once it is published.
+      const showProject = isViewerOwner || isViewerAdmin || String(linkedProjectStatus || '').toLowerCase() === 'published';
+
       const huddlesFlag = process.env.HUDDLES_ENABLED === 'true';
 
       // Fetch recent interactions
@@ -559,9 +562,9 @@ export class SparkController {
               : DEFAULT_FEEDBACK_TAGS,
         created_at: currentSpark.created_at,
         spotlightId: spotlight?.id || null,
-        projectId: spotlight?.project_id || null,
-        projectSlug: linkedProjectSlug,
-        projectStatus: linkedProjectStatus,
+        projectId: showProject ? spotlight?.project_id || null : null,
+        projectSlug: showProject ? linkedProjectSlug : null,
+        projectStatus: showProject ? linkedProjectStatus : null,
         isSpotlight: currentSpark.state === SPARK_STATES.SPOTLIGHT || !!spotlight,
         activeSprint: activeSprint ? {
           id: activeSprint.id,

@@ -27,7 +27,7 @@ export const CHATBOT_PACKS: readonly { dollars: number; credits: number }[] = [
 
 // Founding Explorer Constants
 export const FOUNDING_EXPLORER_MAX_CAP: number = 65;
-export const FOUNDING_EXPLORER_COMMISSION_FREE_DAYS: number = 90;
+export const FOUNDING_EXPLORER_COMMISSION_FREE_DAYS: number = 10;
 export const SCOUT_INTERACTION_FEE_PAISE: bigint = 0n;
 
 // Canonical grade limits live in GRADE_LADDER

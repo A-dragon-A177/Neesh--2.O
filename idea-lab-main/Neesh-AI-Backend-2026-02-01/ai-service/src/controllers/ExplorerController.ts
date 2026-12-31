@@ -9,6 +9,7 @@ import '../middleware/adminTokenAuth';
 import { supabase } from '../config/supabase';
 import { DomainGatingService } from '../services/DomainGatingService';
 import { ExplorerService, LinkedInRole } from '../services/ExplorerService';
+import { computeExplorerRankScore, sortExplorersByRank } from '../services/ExplorerRanking';
 import { PioneerGradeService } from '../services/PioneerGradeService';
 import { GradeApprovalError, Stage3GradeEvaluationService } from '../services/Stage3GradeEvaluationService';
 import { DailyQuestionService } from '../services/DailyQuestionService';
@@ -56,52 +57,51 @@ async function resolveDomainRowBySlug(domainSlug: string) {
 }
 
 /**
- * Normalizes any LinkedIn input (full URL, international domain, URL with tracking params, or handle).
+ * Strictly validates and normalizes ONLY real LinkedIn personal profile URLs:
+ *   - https://www.linkedin.com/in/username
+ *   - https://in.linkedin.com/in/username?utm_source=...
+ *   - linkedin.com/in/username
+ * Rejects bare words, non-LinkedIn domains, and non-profile paths (/company/, /jobs/, /feed, etc.).
  */
 export function extractAndNormalizeLinkedIn(input: string): { valid: boolean; normalizedUrl?: string; username?: string; error?: string } {
-  let raw = (input || '').trim();
+  const raw = (input || '').trim();
   if (!raw) {
-    return { valid: false, error: 'Please enter your LinkedIn profile link or username' };
+    return { valid: false, error: 'Please enter your LinkedIn profile URL (e.g. https://www.linkedin.com/in/yourname).' };
   }
 
-  // Remove leading @ or trailing slash
-  if (raw.startsWith('@')) raw = raw.slice(1).trim();
-
-  // Strip query strings (?utm_...) and hashes (#...)
-  const cleaned = raw.split(/[?#]/)[0].replace(/\/+$/, '');
-
-  // Check if it matches linkedin.com/in/... (handles in.linkedin.com, uk.linkedin.com, www.linkedin.com, etc.)
-  const urlRegex = /(?:https?:\/\/)?(?:[a-zA-Z0-9_\-]+\.)?linkedin\.com\/in\/([a-zA-Z0-9_\-\.\%]+)/i;
-  const match = cleaned.match(urlRegex);
-
-  if (match && match[1]) {
-    const handle = match[1].replace(/[^a-zA-Z0-9_\-\.\%]/g, '').toLowerCase();
-    if (handle.length >= 2) {
-      return {
-        valid: true,
-        username: handle,
-        normalizedUrl: `https://www.linkedin.com/in/${handle}`,
-      };
-    }
+  // Reject whitespace or malformed schemes
+  if (/\s/.test(raw)) {
+    return { valid: false, error: 'LinkedIn profile URL must not contain spaces.' };
   }
 
-  // Check if it is a bare username or in/username (e.g. "abhishek-kumar" or "in/abhishek-kumar")
-  const handleRegex = /^(?:in\/)?([a-zA-Z0-9_\-\.\%]{2,100})$/i;
-  const handleMatch = cleaned.match(handleRegex);
-  if (handleMatch && handleMatch[1]) {
-    const handle = handleMatch[1].replace(/[^a-zA-Z0-9_\-\.\%]/g, '').toLowerCase();
-    if (handle.length >= 2) {
-      return {
-        valid: true,
-        username: handle,
-        normalizedUrl: `https://www.linkedin.com/in/${handle}`,
-      };
-    }
+  const candidate = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+  let parsed: URL;
+  try {
+    parsed = new URL(candidate);
+  } catch {
+    return { valid: false, error: 'Please enter a valid LinkedIn profile URL (e.g. https://www.linkedin.com/in/yourname).' };
   }
 
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    return { valid: false, error: 'LinkedIn profile URL must use http:// or https://.' };
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  const isLinkedInHost = host === 'linkedin.com' || /^[a-z0-9-]+\.linkedin\.com$/.test(host);
+  if (!isLinkedInHost) {
+    return { valid: false, error: 'Only LinkedIn profile links are allowed (e.g. https://www.linkedin.com/in/yourname).' };
+  }
+
+  const pathMatch = parsed.pathname.match(/^\/in\/([a-zA-Z0-9][a-zA-Z0-9\-_%]{1,98}[a-zA-Z0-9]|[a-zA-Z0-9]{3,100})\/?$/);
+  if (!pathMatch || !pathMatch[1]) {
+    return { valid: false, error: 'Enter a personal LinkedIn profile link containing /in/yourname (not a company page or random text).' };
+  }
+
+  const handle = pathMatch[1].toLowerCase();
   return {
-    valid: false,
-    error: 'Invalid LinkedIn URL format. Please enter your LinkedIn profile link (e.g. linkedin.com/in/username) or username ID',
+    valid: true,
+    username: handle,
+    normalizedUrl: `https://www.linkedin.com/in/${handle}`,
   };
 }
 
@@ -438,6 +438,112 @@ export class ExplorerController {
   }
 
   /**
+   * GET /api/explorer/check-username?username=...
+   * Instagram-style real-time username availability check (case-insensitive).
+   * Returns 3 verified-available suggestions when taken.
+   */
+  public static async checkUsername(req: Request, res: Response): Promise<void> {
+    try {
+      const userId = (req as any).user?.id || null;
+      const raw = typeof req.query.username === 'string' ? req.query.username : '';
+      const clean = raw.trim().toLowerCase();
+
+      if (!/^[a-z0-9_-]{2,64}$/.test(clean)) {
+        res.status(200).json({
+          valid: false,
+          available: false,
+          username: clean,
+          reason: 'Use 2 to 64 lowercase letters, numbers, _ or -.',
+          suggestions: [],
+        });
+        return;
+      }
+
+      const conflict = await ExplorerController.findUsernameConflict(clean, userId);
+      if (!conflict) {
+        res.status(200).json({
+          valid: true,
+          available: true,
+          username: clean,
+          suggestions: [],
+        });
+        return;
+      }
+
+      const suggestions = await ExplorerController.suggestAvailableUsernames(clean, userId);
+      res.status(200).json({
+        valid: true,
+        available: false,
+        username: clean,
+        reason: `@${clean} is already taken.`,
+        suggestions,
+      });
+    } catch (err: any) {
+      console.error('[ExplorerController] checkUsername error:', err);
+      res.status(500).json({ error: err?.message || 'Failed to check username availability' });
+    }
+  }
+
+  private static escapeLike(value: string): string {
+    return value.replace(/[\\%_]/g, '\\$&');
+  }
+
+  private static async findUsernameConflict(
+    cleanUsername: string,
+    excludeUserId?: string | null
+  ): Promise<{ id: string; user_id: string } | null> {
+    const escaped = ExplorerController.escapeLike(cleanUsername);
+    const { data, error } = await supabase
+      .from('explorer_profiles')
+      .select('id, user_id, username')
+      .ilike('username', escaped)
+      .limit(5);
+
+    if (error) {
+      throw new Error(error.message || 'Database error checking username');
+    }
+
+    const match = (data || []).find(
+      (row: any) =>
+        String(row.username || '').toLowerCase() === cleanUsername &&
+        (!excludeUserId || row.user_id !== excludeUserId)
+    );
+    return match ? { id: match.id, user_id: match.user_id } : null;
+  }
+
+  private static async suggestAvailableUsernames(
+    baseUsername: string,
+    excludeUserId?: string | null
+  ): Promise<string[]> {
+    const root = baseUsername.replace(/[_-]+$/, '').slice(0, 50) || 'explorer';
+    const yearSuffix = String(new Date().getFullYear()).slice(-2);
+    const candidates = Array.from(
+      new Set([
+        `${root}_1`,
+        `${root}_2`,
+        `${root}_${yearSuffix}`,
+        `${root}_hq`,
+        `${root}_in`,
+        `${root}_pro`,
+        `${root}_${Math.floor(10 + Math.random() * 89)}`,
+      ])
+    ).filter((c) => c !== baseUsername && /^[a-z0-9_-]{2,64}$/.test(c));
+
+    const { data: existingRows } = await supabase
+      .from('explorer_profiles')
+      .select('username, user_id')
+      .in('username', candidates);
+
+    const taken = new Set(
+      (existingRows || [])
+        .filter((r: any) => !excludeUserId || r.user_id !== excludeUserId)
+        .map((r: any) => String(r.username || '').toLowerCase())
+    );
+
+    return candidates.filter((c) => !taken.has(c)).slice(0, 3);
+  }
+
+  /**
    * POST /api/explorer/enroll
    * Enrolls an Explorer strictly under req.user.id starting at NEW (or preserves existing grade on re-enroll).
    */
@@ -457,6 +563,7 @@ export class ExplorerController {
         displayName,
         linkedinUrl,
         linkedinProfileUrl,
+        bio,
       } = req.body || {};
 
       let resolvedDomainId = domainId;
@@ -465,21 +572,52 @@ export class ExplorerController {
         if (domain) resolvedDomainId = domain.id;
       }
 
-      const cleanUsername = (username || `pioneer_${Date.now().toString().slice(-6)}`).toLowerCase().trim();
-      const cleanDisplayName = displayName || cleanUsername;
-      const rawIncomingLinkedin = typeof (linkedinUrl ?? linkedinProfileUrl) === 'string'
-        ? String(linkedinUrl ?? linkedinProfileUrl).trim()
-        : '';
+      if (!resolvedDomainId) {
+        res.status(400).json({ error: 'Please select a valid domain.' });
+        return;
+      }
 
       // Preserve existing grade and verification state if Explorer already exists (unless LinkedIn URL or role changes)
       const { data: existing, error: lookupErr } = await supabase
         .from('explorer_profiles')
-        .select('id, pioneer_grade, linkedin_verified, linkedin_verified_at, linkedin_profile_url, fee_min_paise, fee_max_paise, is_founding_explorer, role_title, role_company, role_status, role_verified_at')
+        .select('id, pioneer_grade, linkedin_verified, linkedin_verified_at, linkedin_profile_url, fee_min_paise, fee_max_paise, is_founding_explorer, commission_free_until, role_title, role_company, role_status, role_verified_at, bio, username')
         .eq('user_id', userId)
         .maybeSingle();
 
       if (lookupErr) {
         res.status(500).json({ error: lookupErr.message || 'Failed to look up Explorer profile' });
+        return;
+      }
+
+      const cleanDisplayName = typeof displayName === 'string' ? displayName.trim() : '';
+      if (!cleanDisplayName || cleanDisplayName.length < 2) {
+        res.status(400).json({ error: 'Display name is required (at least 2 characters).' });
+        return;
+      }
+
+      const rawUsername = typeof username === 'string' ? username.trim().toLowerCase() : '';
+      const cleanUsername = rawUsername || (existing?.username || '').toLowerCase();
+      if (!/^[a-z0-9_-]{2,64}$/.test(cleanUsername)) {
+        res.status(400).json({ error: 'Username is required (2 to 64 characters: lowercase letters, numbers, _ or -).' });
+        return;
+      }
+
+      const usernameConflict = await ExplorerController.findUsernameConflict(cleanUsername, userId);
+      if (usernameConflict) {
+        const suggestions = await ExplorerController.suggestAvailableUsernames(cleanUsername, userId);
+        res.status(409).json({
+          error: `Username @${cleanUsername} is already taken. Choose another one.`,
+          code: 'USERNAME_TAKEN',
+          suggestions,
+        });
+        return;
+      }
+
+      const rawIncomingLinkedin = typeof (linkedinUrl ?? linkedinProfileUrl) === 'string'
+        ? String(linkedinUrl ?? linkedinProfileUrl).trim()
+        : '';
+      if (!rawIncomingLinkedin && !existing?.linkedin_profile_url) {
+        res.status(400).json({ error: 'LinkedIn profile link is required.' });
         return;
       }
 
@@ -524,10 +662,32 @@ export class ExplorerController {
         : undefined;
       const nextRoleTitle = incomingRoleTitle !== undefined ? (incomingRoleTitle || null) : (existing?.role_title ?? null);
       const nextRoleCompany = incomingRoleCompany !== undefined ? (incomingRoleCompany || null) : (existing?.role_company ?? null);
+
+      if (!nextRoleTitle || nextRoleTitle.length < 2) {
+        res.status(400).json({ error: 'Current role title is required.' });
+        return;
+      }
+      if (!nextRoleCompany || nextRoleCompany.length < 2) {
+        res.status(400).json({ error: 'Current company is required.' });
+        return;
+      }
+
+      const incomingBio = typeof bio === 'string' ? bio.trim() : undefined;
+      const nextBio = incomingBio !== undefined ? incomingBio : String(existing?.bio || '').trim();
+      if (nextBio.length < 50) {
+        res.status(400).json({ error: 'Detailed bio is required (at least 50 characters).' });
+        return;
+      }
+      if (nextBio.length > 1000) {
+        res.status(400).json({ error: 'Bio must be 1000 characters or fewer.' });
+        return;
+      }
+
       const roleChanged =
+        !existing ||
         (incomingRoleTitle !== undefined && nextRoleTitle !== (existing?.role_title ?? null)) ||
         (incomingRoleCompany !== undefined && nextRoleCompany !== (existing?.role_company ?? null));
-      const nextRoleStatus = roleChanged ? 'SELF_REPORTED' : (existing?.role_status ?? 'NONE');
+      const nextRoleStatus = roleChanged ? 'SELF_REPORTED' : (existing?.role_status ?? 'SELF_REPORTED');
       const nextRoleVerifiedAt = roleChanged ? null : (existing?.role_verified_at ?? null);
 
       const upsertPayload = existing
@@ -535,7 +695,9 @@ export class ExplorerController {
             user_id: userId,
             domain_id: resolvedDomainId,
             display_name: cleanDisplayName,
+            username: cleanUsername,
             linkedin_profile_url: cleanLinkedin,
+            bio: nextBio,
             pioneer_grade: existing.pioneer_grade || 'NEW',
             linkedin_verified: nextLinkedinVerified,
             linkedin_verified_at: nextLinkedinVerifiedAt,
@@ -553,6 +715,11 @@ export class ExplorerController {
             username: cleanUsername,
             display_name: cleanDisplayName,
             linkedin_profile_url: cleanLinkedin,
+            bio: nextBio,
+            role_title: nextRoleTitle,
+            role_company: nextRoleCompany,
+            role_status: 'SELF_REPORTED',
+            role_verified_at: null,
             linkedin_verified: false,
             linkedin_verified_at: null,
             linkedin_domain_tenure_years: 0,
@@ -570,11 +737,17 @@ export class ExplorerController {
         .single();
 
       if (profileErr || !profile) {
-        if (
-          profileErr?.code === '23505' &&
-          (String(profileErr?.message || '').includes('linkedin') ||
-            String(profileErr?.details || '').includes('linkedin'))
-        ) {
+        const errText = `${profileErr?.message || ''} ${profileErr?.details || ''}`.toLowerCase();
+        if (profileErr?.code === '23505' && errText.includes('username')) {
+          const suggestions = await ExplorerController.suggestAvailableUsernames(cleanUsername, userId);
+          res.status(409).json({
+            error: `Username @${cleanUsername} is already taken. Choose another one.`,
+            code: 'USERNAME_TAKEN',
+            suggestions,
+          });
+          return;
+        }
+        if (profileErr?.code === '23505' && errText.includes('linkedin')) {
           res.status(409).json({
             error: 'This LinkedIn profile is already registered with another Explorer account.',
           });
@@ -594,7 +767,11 @@ export class ExplorerController {
       }
 
       // Check Founding Explorer status (never alters pioneer_grade from NEW)
-      const foundingResult = await ExplorerService.checkAndEnrollFoundingExplorer(profile.id);
+      // Someone who already has the badge keeps their saved end date.
+      const foundingResult: Awaited<ReturnType<typeof ExplorerService.checkAndEnrollFoundingExplorer>> =
+        existing?.is_founding_explorer
+          ? { enrolled: true, commissionFreeUntil: existing.commission_free_until || undefined }
+          : await ExplorerService.checkAndEnrollFoundingExplorer(profile.id);
 
       res.status(201).json({
         profileId: profile.id,
@@ -644,14 +821,14 @@ export class ExplorerController {
 
       const { data: founding } = await supabase
         .from('founding_explorer_registrations')
-        .select('id, enrollment_order, commission_free_until')
+        .select('id, enrollment_number, commission_free_until')
         .eq('explorer_id', profile.id)
         .maybeSingle();
 
       if (founding) {
         res.status(200).json({
           isFoundingExplorer: true,
-          position: founding.enrollment_order,
+          position: founding.enrollment_number,
           commissionFreeUntil: founding.commission_free_until,
         });
         return;
@@ -847,8 +1024,7 @@ export class ExplorerController {
         `
         )
         .eq('linkedin_verified', true)
-        .in('pioneer_grade', [...CHARGABLE_GRADES])
-        .order('verified_interaction_count', { ascending: false });
+        .in('pioneer_grade', [...CHARGABLE_GRADES]);
 
       if (freeOnly) {
         query = query.eq('free_huddles_enabled', true) as typeof query;
@@ -865,12 +1041,16 @@ export class ExplorerController {
         query = query.eq('pioneer_grade', grade) as typeof query;
       }
 
-      const { data: profiles, error } = await query.range(offset, offset + limit - 1);
+      const { data: rawProfiles, error } = await query;
 
       if (error) {
         res.status(500).json({ error: 'Failed to fetch marketplace profiles' });
         return;
       }
+
+      const chargeableProfiles: any[] = ((rawProfiles || []) as any[]).filter((p: any) => canCharge(p.pioneer_grade));
+      const rankedProfiles = sortExplorersByRank(chargeableProfiles);
+      const profiles = rankedProfiles.slice(offset, offset + limit);
 
       const minFloorByExplorer = new Map<string, number>();
       if (huddlesFlag && profiles && profiles.length > 0) {
@@ -889,14 +1069,13 @@ export class ExplorerController {
         }
       }
 
-      const formatted = (profiles || [])
-        .filter((p: any) => canCharge(p.pioneer_grade))
-        .map((p: any) => ({
+      const formatted = profiles.map((p: any) => ({
         id: p.id,
         username: p.username,
         display_name: p.display_name,
         pioneer_grade: p.pioneer_grade,
         pioneer_points: p.pioneer_points || 0,
+        rank_score: computeExplorerRankScore(p),
         interaction_count: p.verified_interaction_count || 0,
         avg_rating: p.avg_founder_rating ?? null,
         bio: p.bio || null,
@@ -920,7 +1099,7 @@ export class ExplorerController {
           : {}),
       }));
 
-      res.status(200).json({ profiles: formatted, total: formatted.length, offset, limit });
+      res.status(200).json({ profiles: formatted, total: rankedProfiles.length, offset, limit });
     } catch (err: any) {
       console.error('[ExplorerController] getMarketplace error:', err);
       res.status(500).json({ error: 'Internal server error' });

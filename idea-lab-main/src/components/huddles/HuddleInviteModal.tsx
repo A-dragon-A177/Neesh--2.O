@@ -122,6 +122,12 @@ export const HuddleInviteModal: React.FC<HuddleInviteModalProps> = ({
                 <p className="rounded-2xl border border-brand bg-brand-soft/40 p-4 text-base">Post a Spark first. Every {HUDDLE_COPY.huddle} is about one of your Sparks.</p>
               ))}
 
+            {step === 'card' && !card.paidHuddles && !card.freeHuddles && (
+              <p role="status" className="rounded-2xl bg-muted p-4 text-base">
+                This Explorer is not taking {HUDDLE_COPY.huddles} right now. You can still reply to their response.
+              </p>
+            )}
+
             {step === 'card' ? (
               <ExplorerHuddleCard
                 card={card}

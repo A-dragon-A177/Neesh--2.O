@@ -112,6 +112,8 @@ async function main() {
     SUPABASE_SERVICE_ROLE_KEY: sbEnv.serviceRoleKey,
     SUPABASE_ANON_KEY: sbEnv.anonKey,
     ALLOW_LOCAL_STORE: 'false',
+    // No test may spend money or depend on an outside AI.
+    DISABLE_EXTERNAL_AI: 'true',
     HUDDLES_ENABLED: 'true',
     IDENTITY_HASH_SECRET: 'part4_test_secret_hash_key_123456',
   });
@@ -334,6 +336,12 @@ async function main() {
         }),
       });
 
+      // The chatbot answers only after a founder buys credits.
+      const { error: credErr } = await adminDb
+        .from('chatbot_credit_balances')
+        .upsert({ project_id: projA!.id, credits_remaining: 10, credits_used: 0 }, { onConflict: 'project_id' });
+      assert.ok(!credErr, credErr?.message);
+
       const deepQ = await httpJson(`${baseUrl}/api/public/projects/${projA!.id}/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -389,6 +397,10 @@ async function main() {
         'Chatbot must ignore/strip prompt injection attempts inside documents'
       );
 
+      const { data: bal } = await adminDb
+        .from('chatbot_credit_balances').select('credits_remaining').eq('project_id', projA!.id).single();
+      assert.strictEqual(Number(bal!.credits_remaining), 10, 'Without a real AI answer no credit is used');
+
       const { data: anonQ } = await adminDb.from('spotlight_visitor_questions').select('id').eq('project_id', projA!.id);
       assert.ok((anonQ || []).length >= 1, 'Admin DB should see saved visitor question');
       const { error: visitorReadErr, data: visitorRows } = await visitor.client
@@ -396,6 +408,43 @@ async function main() {
         .select('id')
         .eq('project_id', projA!.id);
       assert.ok(visitorReadErr || !visitorRows || visitorRows.length === 0, 'Visitor must not directly query spotlight_visitor_questions table via RLS');
+    });
+
+    await check('Insights: every chatbot question is saved, repeats are grouped, only the founder sees them, and answers can be taught', async () => {
+      const auth = { 'Content-Type': 'application/json', Authorization: `Bearer ${founderA.token}` };
+      const askBot = (query: string) =>
+        httpJson(`${baseUrl}/api/public/projects/${projA!.id}/chat`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ query }),
+        });
+      await askBot('Where is your warehouse?');
+      await askBot('where is your WAREHOUSE');
+      const url = `${baseUrl}/api/projects/${projA!.id}/chatbot-questions`;
+      const list = await httpJson(url, { headers: auth });
+      assert.strictEqual(list.status, 200, JSON.stringify(list.body));
+      const asked = list.body.questions.filter((q: any) => /warehouse/i.test(q.question));
+      assert.strictEqual(asked.length, 1);
+      assert.strictEqual(asked[0].timesAsked, 2);
+      assert.strictEqual(asked[0].status, 'NOT_ANSWERED');
+      assert.ok(!JSON.stringify(list.body).includes('@example.com'), 'No personal details');
+
+      const stranger = await httpJson(url, { headers: { Authorization: `Bearer ${founderB.token}` } });
+      assert.strictEqual(stranger.status, 403);
+      assert.ok([401, 403].includes((await httpJson(url)).status));
+      const { data: direct, error: directErr } = await visitor.client.from('chatbot_questions').select('id').limit(1);
+      assert.ok(directErr || !direct?.length, 'Visitors cannot read the table');
+
+      const taught = await httpJson(`${url}/${asked[0].id}/answer`, {
+        method: 'POST',
+        headers: auth,
+        body: JSON.stringify({ answer: 'Our warehouse is in Bhiwandi.' }),
+      });
+      assert.deepStrictEqual([taught.status, taught.body.ready], [200, true], JSON.stringify(taught.body));
+      const again = await askBot('Where is your warehouse?');
+      assert.ok(again.body.answer.includes('Bhiwandi'), `The chatbot should know it now: ${again.body.answer}`);
+      const faqs = await httpJson(`${baseUrl}/api/public/projects/${projA!.id}/faqs`);
+      assert.ok(!JSON.stringify(faqs.body).includes('Bhiwandi'), 'Taught answers are not published as FAQs');
     });
 
     // Item 22

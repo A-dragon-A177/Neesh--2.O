@@ -124,7 +124,11 @@ class ApiClient {
             console.error(`[API ${timestamp}] Request failed with status ${response.status}`);
             const errorData = await response.json().catch(() => ({}));
             console.error(`[API ${timestamp}] Error details:`, errorData);
-            throw new Error(errorData.error || errorData.message || `Request failed with status ${response.status}`);
+            // Keep the server's details, such as free usernames to suggest, for the page that asked.
+            throw Object.assign(
+                new Error(errorData.error || errorData.message || `Request failed with status ${response.status}`),
+                { status: response.status, data: errorData }
+            );
         }
 
         // Handle empty responses (204 No Content)

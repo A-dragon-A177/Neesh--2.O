@@ -10,7 +10,9 @@ import { PublicVisibilityService } from './services/PublicVisibilityService';
 // ── Production Hardening Imports ─────────────────────────────────────
 import { validateEnvironment } from './config/validateEnv';
 import { requireProjectOwnership } from './middleware/projectOwnership';
-import { publicRateLimiter, chatbotRateLimiter, searchRateLimiter } from './middleware/publicRateLimit';
+import { listQuestions, teachAnswer } from './services/ChatbotQuestionsService';
+import { publicRateLimiter, chatbotRateLimiter, searchRateLimiter, searchAnswerRateLimiter, aiCharacterDailyLimiter } from './middleware/publicRateLimit';
+import { chatWithAiCharacter } from './controllers/AiCharacterController';
 import { signupRateLimiter, otpRateLimiter, passwordResetRateLimiter, adminLoginRateLimiter } from './middleware/authRateLimit';
 import { requireRole } from './middleware/requireRole';
 import { sanitizeChatInput } from './middleware/inputSanitizer';
@@ -193,6 +195,7 @@ const ragController = new RagController();
 import { SprintController } from './controllers/SprintController';
 import { WebhookController } from './controllers/WebhookController';
 import { ExplorerController } from './controllers/ExplorerController';
+import { computeExplorerRankScore, sortExplorersByRank } from './services/ExplorerRanking';
 import { DomainController } from './controllers/DomainController';
 import { ProfileSsrController } from './controllers/ProfileSsrController';
 import { InteractionController } from './controllers/InteractionController';
@@ -204,12 +207,11 @@ import { SparkCommentController } from './controllers/SparkCommentController';
 import { SparkInvitePassController } from './controllers/SparkInvitePassController';
 import { ConnectionsController } from './controllers/ConnectionsController';
 import { AccessChatController } from './controllers/AccessChatController';
-import { HuddleService } from './services/HuddleService';
-import { InAppNotificationService } from './services/InAppNotificationService';
 import { DashboardController } from './controllers/DashboardController';
 import { HelpedController } from './controllers/HelpedController';
 import { HuddleSettingsController } from './controllers/HuddleSettingsController';
 import { HuddleController } from './controllers/HuddleController';
+import { registerHuddleNotices } from './services/HuddleNotices';
 import { HuddleCompletionService } from './services/HuddleCompletionService';
 import { AbuseCaseController } from './controllers/AbuseCaseController';
 import { SafetyController } from './controllers/SafetyController';
@@ -227,10 +229,10 @@ app.post('/api/sprints/:id/guarantee-claim', requireRole('FOUNDER', 'ADMIN'), (r
 
 // ── V19 Interactions Endpoints ───────────────────────────────────────
 app.post('/api/interactions', requireRole('EXPLORER', 'FOUNDER', 'ADMIN'), (req, res) => InteractionController.submit(req, res));
-app.post('/api/interactions/:id/respond', requireRole('FOUNDER', 'ADMIN'), (req, res) => InteractionController.respond(req, res));
-app.post('/api/interactions/:id/rate', requireRole('FOUNDER', 'ADMIN'), (req, res) => InteractionController.rate(req, res));
-app.post('/api/interactions/:id/helped', requireHuddlesEnabled, requireRole('FOUNDER', 'ADMIN'), (req, res) => HelpedController.tap(req, res));
-app.delete('/api/interactions/:id/helped', requireHuddlesEnabled, requireRole('FOUNDER', 'ADMIN'), (req, res) => HelpedController.undo(req, res));
+app.post('/api/interactions/:id/respond', (req, res) => InteractionController.respond(req, res));
+app.post('/api/interactions/:id/rate', (req, res) => InteractionController.rate(req, res));
+app.post('/api/interactions/:id/helped', requireHuddlesEnabled, (req, res) => HelpedController.tap(req, res));
+app.delete('/api/interactions/:id/helped', requireHuddlesEnabled, (req, res) => HelpedController.undo(req, res));
 app.get('/api/interactions/:id', (req, res) => InteractionController.getById(req, res));
 
 // ── V19 Direct Requests Endpoints ────────────────────────────────────
@@ -254,6 +256,7 @@ app.get('/api/explorer/onboarding', (req, res) => ExplorerController.checkOnboar
 app.post('/api/explorer/signup', (req, res) => ExplorerController.signup(req, res));
 app.post('/api/explorer/linkedin-verify', (req, res) => ExplorerController.verifyLinkedIn(req, res));
 app.post('/api/explorer/verify-linkedin', (req, res) => ExplorerController.verifyLinkedInUrl(req, res));
+app.get('/api/explorer/check-username', (req, res) => ExplorerController.checkUsername(req, res));
 app.post('/api/explorer/enroll', (req, res) => ExplorerController.enrollExplorer(req, res));
 app.get('/api/explorer/founding-status', (req, res) => ExplorerController.getFoundingStatus(req, res));
 app.get('/api/explorer/preview-feed', publicRateLimiter, (req, res) => ExplorerController.getPreviewFeed(req, res));
@@ -268,6 +271,7 @@ app.get('/api/public/explorers', publicRateLimiter, async (req, res) => {
     const offset = Math.max(parseInt(req.query.offset as string, 10) || 0, 0);
     const domainSlug = typeof req.query.domain === 'string' ? req.query.domain.trim().toLowerCase() : '';
     const grade = typeof req.query.grade === 'string' ? req.query.grade.trim().toUpperCase() : '';
+    const freeOnly = process.env.HUDDLES_ENABLED === 'true' && req.query.freeOnly === 'true';
 
     let query = supabase
       .from('explorer_profiles')
@@ -280,8 +284,11 @@ app.get('/api/public/explorers', publicRateLimiter, async (req, res) => {
         domains (name, slug)
       `)
       .eq('is_banned', false)
-      .not('pioneer_grade', 'in', '("SUSPENDED","DELETED")')
-      .order('pioneer_points', { ascending: false });
+      .not('pioneer_grade', 'in', '("SUSPENDED","DELETED")');
+
+    if (freeOnly) {
+      query = query.eq('free_huddles_enabled', true);
+    }
 
     if (grade && ['NEW', 'SCOUT', 'SEED', 'RISING', 'PRO'].includes(grade)) {
       query = query.eq('pioneer_grade', grade);
@@ -298,18 +305,22 @@ app.get('/api/public/explorers', publicRateLimiter, async (req, res) => {
       }
     }
 
-    const { data: rows, error } = await query.range(offset, offset + limit - 1);
+    const { data: rows, error } = await query;
     if (error) {
       return res.status(500).json({ error: error.message || 'Failed to load Explorers' });
     }
 
-    const profiles = (rows || []).map((ep: any) => ({
+    const ranked = sortExplorersByRank(rows || []);
+    const sliced = ranked.slice(offset, offset + limit);
+
+    const profiles = sliced.map((ep: any) => ({
       id: ep.id,
       user_id: ep.user_id,
       username: ep.username,
       display_name: ep.display_name || ep.username || 'Explorer',
       pioneer_grade: ep.pioneer_grade || 'NEW',
       pioneer_points: Number(ep.pioneer_points || 0),
+      rank_score: computeExplorerRankScore(ep),
       interaction_count: Number(ep.verified_interaction_count || 0),
       avg_rating: ep.avg_founder_rating !== null && ep.avg_founder_rating !== undefined ? Number(ep.avg_founder_rating) : null,
       bio: ep.bio || null,
@@ -329,7 +340,7 @@ app.get('/api/public/explorers', publicRateLimiter, async (req, res) => {
       domain: ep.domains ? { name: ep.domains.name, slug: ep.domains.slug } : null,
     }));
 
-    return res.status(200).json({ profiles, total: profiles.length, offset, limit });
+    return res.status(200).json({ profiles, total: ranked.length, offset, limit });
   } catch (err: any) {
     return res.status(500).json({ error: err?.message || 'Failed to load Explorers' });
   }
@@ -354,41 +365,25 @@ app.post('/api/explorer/pan', requireHuddlesEnabled, requireRole('EXPLORER', 'AD
 app.get('/api/explorer/pan/status', requireHuddlesEnabled, requireRole('EXPLORER', 'ADMIN'), (req, res) => HuddleSettingsController.getPanStatus(req, res));
 
 // ── Huddles v2.1 Offers & Bargaining (T6) ────────────────────────────
-app.post('/api/huddles', requireHuddlesEnabled, requireRole('FOUNDER', 'ADMIN'), (req, res) => HuddleController.create(req, res));
+app.post('/api/huddles', requireHuddlesEnabled, (req, res) => HuddleController.create(req, res));
 app.get('/api/huddles', requireHuddlesEnabled, (req, res) => HuddleController.list(req, res));
 app.get('/api/huddles/:id', requireHuddlesEnabled, (req, res) => HuddleController.getById(req, res));
 app.post('/api/huddles/:id/counter', requireHuddlesEnabled, (req, res) => HuddleController.counter(req, res));
 app.post('/api/huddles/:id/accept', requireHuddlesEnabled, (req, res) => HuddleController.accept(req, res));
 app.post('/api/huddles/:id/decline', requireHuddlesEnabled, (req, res) => HuddleController.decline(req, res));
-app.post('/api/huddles/:id/pay', requireHuddlesEnabled, requireRole('FOUNDER', 'ADMIN'), (req, res) => HuddleController.pay(req, res));
+app.post('/api/huddles/:id/pay', requireHuddlesEnabled, (req, res) => HuddleController.pay(req, res));
 
 // ── Huddles v2.1 Chat, Counters & Closing Notes (T8) ────────────────
 app.post('/api/huddles/:id/messages', requireHuddlesEnabled, (req, res) => HuddleController.sendMessage(req, res));
 app.get('/api/huddles/:id/messages', requireHuddlesEnabled, (req, res) => HuddleController.listMessages(req, res));
 app.post('/api/huddles/:id/note', requireHuddlesEnabled, requireRole('EXPLORER', 'ADMIN'), (req, res) => HuddleController.submitNote(req, res));
-app.post('/api/huddles/:id/note/accept', requireHuddlesEnabled, requireRole('FOUNDER', 'ADMIN'), (req, res) => HuddleController.acceptNote(req, res));
-app.post('/api/huddles/:id/note/reject', requireHuddlesEnabled, requireRole('FOUNDER', 'ADMIN'), (req, res) => HuddleController.rejectNote(req, res));
+app.post('/api/huddles/:id/note/accept', requireHuddlesEnabled, (req, res) => HuddleController.acceptNote(req, res));
+app.post('/api/huddles/:id/note/reject', requireHuddlesEnabled, (req, res) => HuddleController.rejectNote(req, res));
 
 // ── Huddles v2.1 Completion, Reviews & Showcase Consent (T10) ───────
 HuddleCompletionService.registerCompletionTransitionHook();
-HuddleService.registerTransitionHook(async ({ huddle, toState }) => {
-    const expUserId = await (async () => {
-        const { data } = await supabase.from('explorer_profiles').select('user_id').eq('id', huddle.explorer_id).maybeSingle();
-        return data?.user_id ? String(data.user_id) : null;
-    })();
-    const recipients = [huddle.founder_id, expUserId].filter(Boolean) as string[];
-    for (const uid of recipients) {
-        await InAppNotificationService.notify({
-            userId: uid,
-            kind: `HUDDLE_${toState}`,
-            title: `Huddle status updated: ${toState}`,
-            body: `Your Huddle session moved to ${toState}.`,
-            link: `/huddles/${huddle.id}`,
-            dedupKey: `huddle_${huddle.id}_${toState}_${uid}`,
-        });
-    }
-});
-app.post('/api/huddles/:id/review', requireHuddlesEnabled, requireRole('FOUNDER', 'ADMIN'), (req, res) => HuddleController.submitReview(req, res));
+registerHuddleNotices();
+app.post('/api/huddles/:id/review', requireHuddlesEnabled, (req, res) => HuddleController.submitReview(req, res));
 app.put('/api/huddles/:id/showcase-consent', requireHuddlesEnabled, (req, res) => HuddleController.updateShowcaseConsent(req, res));
 app.put('/api/explorer/showcase/:huddleId/pin', requireHuddlesEnabled, requireRole('EXPLORER', 'ADMIN'), (req, res) => HuddleController.pinShowcase(req, res));
 
@@ -465,6 +460,7 @@ app.post('/api/projects/:id/chat', sanitizeChatInput, (req, res) => chatControll
 app.post('/api/public/projects/:id/chat', chatbotRateLimiter, sanitizeChatInput, (req, res) => chatController.publicChatWithProject(req, res));
 
 // Public project endpoints (no auth required)
+app.post('/api/public/ai-characters/:slug/chat', chatbotRateLimiter, aiCharacterDailyLimiter, chatWithAiCharacter);
 app.get('/api/public/health', (req, res) => res.json({ status: 'healthy', timestamp: new Date().toISOString() }));
 app.get('/api/public/projects/id/:projectId', publicRateLimiter, (req, res) => projectController.getPublicProjectById(req, res));
 app.get('/api/public/projects/blog/:slug', publicRateLimiter, (req, res) => blogController.getPublicBlog(req, res));
@@ -1033,6 +1029,28 @@ app.get('/api/public/unsubscribe', publicRateLimiter, (req, res) => ConnectionsC
 app.post('/api/public/unsubscribe', publicRateLimiter, (req, res) => ConnectionsController.publicUnsubscribe(req, res));
 app.get('/api/projects/:projectId/visitor-questions', supabaseAuth, (req, res) => audienceController.listVisitorQuestions(req, res));
 app.post('/api/projects/:projectId/visitor-questions/:questionId/reply', supabaseAuth, (req, res) => audienceController.replyVisitorQuestion(req, res));
+// What visitors asked the Spotlight chatbot. The ownership check on /api/projects/:id keeps this to the founder.
+app.get('/api/projects/:projectId/chatbot-questions', supabaseAuth, async (req, res) => {
+    try {
+        return res.json(await listQuestions(req.params.projectId));
+    } catch (error) {
+        console.error('[ChatbotQuestions] list error:', (error as Error).message);
+        return res.status(500).json({ error: 'Could not load the questions' });
+    }
+});
+app.post('/api/projects/:projectId/chatbot-questions/:questionId/answer', supabaseAuth, async (req, res) => {
+    const answer = String(req.body?.answer || '').trim();
+    if (answer.length < 2 || answer.length > 2000) {
+        return res.status(400).json({ error: 'Write an answer of 2 to 2000 characters' });
+    }
+    try {
+        const taught = await teachAnswer(req.params.projectId, req.params.questionId, req.user!.id, answer);
+        return taught ? res.json(taught) : res.status(404).json({ error: 'Question not found' });
+    } catch (error) {
+        console.error('[ChatbotQuestions] answer error:', (error as Error).message);
+        return res.status(500).json({ error: 'Could not save your answer' });
+    }
+});
 app.get('/api/public/projects/:id/faqs', publicRateLimiter, async (req, res) => {
     try {
         const projectId = String(req.params.id || '').trim();
@@ -1053,28 +1071,37 @@ app.get('/api/public/projects/:id/faqs', publicRateLimiter, async (req, res) => 
         return res.json({ faqs: [] });
     }
 });
+/** The optional signed-in person, so blocks count in search. Search also works logged out. */
+async function searchParams(req: any) {
+    const text = (v: unknown) => (typeof v === 'string' ? v : null);
+    let viewerUserId: string | null = req.user?.id || null;
+    const authHdr = String(req.headers.authorization || '');
+    if (!viewerUserId && authHdr.startsWith('Bearer ')) {
+        try {
+            const { data: vr } = await supabase.auth.getUser(authHdr.slice(7).trim());
+            viewerUserId = vr?.user?.id || null;
+        } catch {}
+    }
+    return { query: text(req.query.q) || '', domain: text(req.query.domain), type: text(req.query.type) || 'all', viewerUserId };
+}
 app.get('/api/public/search', searchRateLimiter, async (req, res) => {
     try {
-        const q = typeof req.query.q === 'string' ? req.query.q : '';
-        const domain = typeof req.query.domain === 'string' ? req.query.domain : null;
-        const type = typeof req.query.type === 'string' ? req.query.type : 'all';
-
-        // B: Read optional signed-in viewer so blocks are enforced in search without breaking logged-out search
-        let viewerUserId: string | null = (req as any).user?.id || null;
-        const authHdr = String(req.headers.authorization || '');
-        if (!viewerUserId && authHdr.startsWith('Bearer ')) {
-            try {
-                const { data: vr } = await supabase.auth.getUser(authHdr.slice(7).trim());
-                viewerUserId = vr?.user?.id || null;
-            } catch {}
-        }
-
         const { searchService } = await import('./services/SearchService');
-        const result = await searchService.search({ query: q, domain, type, viewerUserId });
-        return res.json(result);
+        return res.json(await searchService.search(await searchParams(req)));
     } catch (error) {
         console.error('[Search] public search error:', error);
         return res.status(500).json({ error: 'Search temporarily unavailable' });
+    }
+});
+// The written answer comes after the results, so AI never slows the search down.
+app.get('/api/public/search/answer', searchAnswerRateLimiter, async (req, res) => {
+    try {
+        const { searchService } = await import('./services/SearchService');
+        const params = await searchParams(req);
+        return res.json(await searchService.writtenAnswer({ ...params, person: params.viewerUserId || `ip:${req.ip}` }));
+    } catch (error) {
+        console.error('[Search] written answer error:', (error as Error)?.message);
+        return res.json({ answer: null, extra: [], limitReached: false });
     }
 });
 app.post('/api/public/projects/:projectId/feedback', (req, res) => audienceController.submitPublicFeedback(req, res));
@@ -1549,6 +1576,7 @@ app.get('/internal/metrics', (req, res) => {
 // ── Graceful Shutdown (Phase 2 Infrastructure Hardening) ─────────────
 const server = app.listen(port, () => {
     console.log(`AI Service running on port ${port}`);
+    import('./services/SearchService').then(({ searchService }) => searchService.warm()).catch(() => {});
 });
 
 function gracefulShutdown(signal: string) {

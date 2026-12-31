@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import { spotlightRagService } from '../services/SpotlightRagService';
 import { supabase } from '../config/supabase';
 import { randomUUID } from 'crypto';
 import { AbuseCaseService } from '../services/AbuseCaseService';
@@ -8,6 +9,7 @@ import { PublicVisibilityService } from '../services/PublicVisibilityService';
 import { InAppNotificationService } from '../services/InAppNotificationService';
 import { AccessChatController } from './AccessChatController';
 import { SafetyEnforcementService } from '../services/SafetyEnforcementService';
+import { addFeedback, splitFeedback } from '../utils/feedbackText';
 
 async function resolveAuthenticatedUser(req: Request): Promise<{ id: string; email: string; name: string } | null> {
     const reqUser = (req as any).user;
@@ -30,6 +32,19 @@ async function resolveAuthenticatedUser(req: Request): Promise<{ id: string; ema
     } catch {
         return null;
     }
+}
+
+/** Audience details, with emails, are only for the founder whose startup it is. */
+async function ownsProject(userId?: string | null, projectId?: string | null): Promise<boolean> {
+    if (!userId || !projectId) return false;
+    const { data } = await supabase
+        .from('projects')
+        .select('id')
+        .eq('id', projectId)
+        .eq('owner_id', userId)
+        .eq('deleted', false)
+        .maybeSingle();
+    return Boolean(data);
 }
 
 function computeValidationTier(m: any): 'GOLD' | 'SILVER' | 'BRONZE' {
@@ -151,19 +166,7 @@ export class AudienceController {
             }
 
             if (existing) {
-                let updatedFeedbackText = rawText || null;
-                if (rawSource === 'Form') {
-                    // When submitting form feedback, replace with latest user answers
-                    updatedFeedbackText = rawText || existing.feedback_text || null;
-                } else if (existing.feedback_text && rawText) {
-                    if (!existing.feedback_text.includes(rawText)) {
-                        updatedFeedbackText = `${existing.feedback_text}\n${rawText}`;
-                    } else {
-                        updatedFeedbackText = existing.feedback_text;
-                    }
-                } else if (existing.feedback_text) {
-                    updatedFeedbackText = existing.feedback_text;
-                }
+                const merged = addFeedback({ text: existing.feedback_text, source: existing.feedback_source }, rawText, rawSource);
 
                 const currentScore = existing.engagement_score ? Number(existing.engagement_score) : 20;
                 const newScore = Math.min(currentScore + 20, 100);
@@ -173,8 +176,8 @@ export class AudienceController {
                     .update({
                         name: resolvedName !== 'Anonymous' ? resolvedName : (existing.name || resolvedName),
                         occupation: occupation || existing.occupation || null,
-                        feedback_text: updatedFeedbackText,
-                        feedback_source: rawSource,
+                        feedback_text: merged.text,
+                        feedback_source: merged.source,
                         feedback_submitted_at: now,
                         last_interaction_at: now,
                         engagement_score: newScore,
@@ -461,7 +464,8 @@ export class AudienceController {
                 interestOtherText: member.interest_other_text || null,
                 hasSubmittedFeedback: hasFb,
                 hasFeedback: hasFb,
-                feedbackText: member.feedback_text || null,
+                // Only the form answers, so the page can fill the form again.
+                feedbackText: splitFeedback(member.feedback_text, member.feedback_source).form || null,
                 feedbackSubmittedAt: member.feedback_submitted_at || null,
                 occupation: member.occupation || null,
                 name: member.name || null,
@@ -1087,7 +1091,8 @@ export class AudienceController {
                 .eq('id', memberId)
                 .single();
 
-            if (memberErr || !member) {
+            // Same answer for a missing person and someone else's audience, so ids cannot be tested.
+            if (memberErr || !member || !(await ownsProject(req.user?.id, member.project_id))) {
                 return res.status(404).json({ error: 'Audience member not found' });
             }
 
@@ -1143,6 +1148,20 @@ export class AudienceController {
                 return res.status(400).json({ error: 'Answer cannot be empty' });
             }
 
+            const { data: asked } = await supabase
+                .from('audience_questions')
+                .select('*')
+                .eq('id', questionId)
+                .maybeSingle();
+            // Older databases keep only the person on a question, newer ones also the startup.
+            const memberId = asked?.member_id || asked?.audience_member_id;
+            const { data: asker } = !asked?.project_id && memberId
+                ? await supabase.from('audience_members').select('project_id').eq('id', memberId).maybeSingle()
+                : { data: null };
+            if (!(await ownsProject(req.user?.id, asked?.project_id || asker?.project_id))) {
+                return res.status(404).json({ error: 'Question not found' });
+            }
+
             const now = new Date().toISOString();
 
             const { data: question, error: qErr } = await supabase
@@ -1180,7 +1199,7 @@ export class AudienceController {
         try {
             const { projectId } = req.params;
 
-            const [{ data: project }, { data: members }, { count: followsCountRaw }, { count: visitorQuestionsCount }] = await Promise.all([
+            const [{ data: project }, { data: members }, { count: followsCountRaw }, { count: visitorQuestionsCount }, { count: chatbotCount }] = await Promise.all([
                 supabase
                     .from('projects')
                     .select('pitch_view_count')
@@ -1196,6 +1215,10 @@ export class AudienceController {
                     .eq('project_id', projectId),
                 supabase
                     .from('spotlight_visitor_questions')
+                    .select('id', { count: 'exact', head: true })
+                    .eq('project_id', projectId),
+                supabase
+                    .from('chatbot_questions')
                     .select('id', { count: 'exact', head: true })
                     .eq('project_id', projectId),
             ]);
@@ -1219,7 +1242,8 @@ export class AudienceController {
                 audQCount = count || 0;
             }
 
-            const chatbotInteractions = audQCount + (visitorQuestionsCount || 0);
+            // A question sent on to the founder was asked in the chatbot first, so the two are not added up.
+            const chatbotInteractions = audQCount + Math.max(chatbotCount || 0, visitorQuestionsCount || 0);
 
             return res.json({
                 pitchViews,
@@ -1423,12 +1447,14 @@ export class AudienceController {
                         version: 1,
                         is_active: true,
                         source_type: 'TEXT',
-                        index_status: 'READY',
+                        index_status: 'PROCESSING',
                     })
                     .select('id')
                     .single();
                 if (!docErr && docRow?.id) {
                     addedDocumentId = docRow.id;
+                    // Without this the chatbot would not find the new answer.
+                    await spotlightRagService.indexDocument(docRow.id);
                 } else {
                     console.warn('[AudienceController] addToKb document insert failed:', docErr?.message);
                 }

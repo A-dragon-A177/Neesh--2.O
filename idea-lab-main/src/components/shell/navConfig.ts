@@ -51,7 +51,7 @@ export const SECTIONS: NavSection[] = [
       { label: "Search", to: "/search" },
       { label: "Explorers", to: "/explorers" },
     ],
-    match: /^\/(search|explorers|explorer\/marketplace)$|^\/(explorer|founder)\/[^/]+$|^\/@/,
+    match: /^\/(search|explorers|explorer\/marketplace)$|^\/(explorer|founder)\/[^/]+$|^\/explorers\/ai\/|^\/@/,
   },
   {
     id: "space",

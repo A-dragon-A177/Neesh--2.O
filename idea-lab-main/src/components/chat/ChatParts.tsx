@@ -12,11 +12,12 @@ interface ChatRoomProps {
   count: number;
   error?: string | null;
   footer: ReactNode;
+  listClassName?: string;
   children: ReactNode;
 }
 
 /** Private chat and Huddle chat share this room: header, messages on soft green to blue, message box. */
-export function ChatRoom({ title, subtitle, aside, empty, count, error, footer, children }: ChatRoomProps) {
+export function ChatRoom({ title, subtitle, aside, empty, count, error, footer, listClassName, children }: ChatRoomProps) {
   const listRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const list = listRef.current;
@@ -32,7 +33,7 @@ export function ChatRoom({ title, subtitle, aside, empty, count, error, footer, 
         </div>
         {aside}
       </header>
-      <div ref={listRef} role="log" aria-label="Messages" tabIndex={0} className="chat-bg flex max-h-[55dvh] min-h-64 flex-col gap-3 overflow-y-auto p-4 sm:p-5">
+      <div ref={listRef} role="log" aria-label="Messages" tabIndex={0} className={cn("chat-bg flex max-h-[55dvh] min-h-64 flex-col gap-3 overflow-y-auto p-4 sm:p-5", listClassName)}>
         {empty ? <p className="m-auto max-w-xs text-center text-base text-foreground">{empty}</p> : children}
       </div>
       <div className="space-y-3 p-4">

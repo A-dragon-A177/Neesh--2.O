@@ -35,7 +35,7 @@ function websiteHtml(): Plugin {
   return {
     name: "neesh-website-html",
     apply: "build",
-    writeBundle: ({ dir }) => {
+    writeBundle: ({ dir }, bundle) => {
       if (!dir) return;
       const file = path.join(dir, "index.html");
       const html = fs.readFileSync(file, "utf8");
@@ -47,7 +47,11 @@ function websiteHtml(): Plugin {
         .replace(/\s*<script type="application\/ld\+json">[\s\S]*?<\/script>/g, "");
       fs.writeFileSync(path.join(dir, "app.html"), shell);
       // The function form keeps "$1" prices in the text from being read as a pattern.
-      fs.writeFileSync(file, html.replace(root, () => `<div id="root">${homeHtml()}</div>`));
+      // The home page asks for its 3D code right away, together with the app.
+      const story = Object.values(bundle).find((f) => f.type === "chunk" && f.name === "story");
+      if (story?.type !== "chunk") throw new Error("The 3D code (landing3d/story.js) is missing from the build.");
+      const early = [story.fileName, ...story.imports.filter((f) => f.includes("vendor-three"))].map((f) => `<link rel="modulepreload" crossorigin href="/${f}">`).join("");
+      fs.writeFileSync(file, html.replace("</head>", () => `${early}</head>`).replace(root, () => `<div id="root">${homeHtml()}</div>`));
     },
   };
 }
@@ -62,7 +66,11 @@ function checkServer(mode: string) {
 // https://vitejs.dev/config/
 export default defineConfig(({ mode, command }) => {
   const app = mode.startsWith("app");
-  if (app && command === "build") checkServer(mode);
+  if (app && command === "build") {
+    checkServer(mode);
+    // Phone notifications work once Firebase's file is in place. Without it Android would close the app.
+    process.env.VITE_PUSH_ENABLED = String(fs.existsSync(path.join(__dirname, "android/app/google-services.json")));
+  }
   return {
   server: {
     host: "::",

@@ -3,6 +3,8 @@ import { PushNotifications } from "@capacitor/push-notifications";
 import apiClient from "@/lib/api";
 
 const TOKEN_KEY = "neesh-push-token";
+/** Set when someone switches phone notifications off by hand, so the app does not switch them on again. */
+const OFF_KEY = "neesh-push-off";
 
 /**
  * Needs a Firebase project. Without its google-services.json file Android closes the app
@@ -40,6 +42,27 @@ export async function turnOnPush(): Promise<PushState> {
   await apiClient.post("/api/notifications/devices", { token, platform: Capacitor.getPlatform() });
   localStorage.setItem(TOKEN_KEY, token);
   return "on";
+}
+
+/**
+ * Runs after sign-in. Android asks the person once; if they say no, we never ask again.
+ * It also saves the phone again each time, because Firebase changes its address now and then.
+ */
+export async function askForPushAfterSignIn(): Promise<void> {
+  if (!pushAvailable() || localStorage.getItem(OFF_KEY)) return;
+  const { receive } = await PushNotifications.checkPermissions();
+  if (receive === "prompt" || receive === "granted") await turnOnPush();
+}
+
+/** The switch in settings. */
+export async function setPushByHand(on: boolean): Promise<PushState> {
+  if (on) {
+    localStorage.removeItem(OFF_KEY);
+    return turnOnPush();
+  }
+  localStorage.setItem(OFF_KEY, "1");
+  await turnOffPush();
+  return "off";
 }
 
 /** Also runs on sign-out, so the next person on this phone does not see your notifications. */

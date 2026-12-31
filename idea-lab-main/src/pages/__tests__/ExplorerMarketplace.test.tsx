@@ -20,6 +20,7 @@ vi.mock('@/hooks/useAuth', () => ({
 vi.mock('@/lib/featureFlags', () => ({
   isHuddlesEnabled: () => true,
   isPaidHuddlesEnabled: () => false,
+  AI_CHARACTERS_ENABLED: false,
 }));
 
 const sampleProfile = {

@@ -305,6 +305,7 @@ async function runPhase5Tests() {
   // Verify pricing constants
   assert(SPRINT_DAY_PRICE_PAISE === 100n, 'Test 46: SPRINT_DAY_PRICE_PAISE is strictly 100n ($1/day, $7 total for 7 days)');
   assert(FOUNDING_EXPLORER_MAX_CAP === 65, 'Test 47: FOUNDING_EXPLORER_MAX_CAP is strictly 65');
+  assert(pricingConstants.FOUNDING_EXPLORER_COMMISSION_FREE_DAYS === 10, 'Test 47b: Founding Explorers pay no commission for 10 days');
   assert((pricingConstants as any).FOUNDING_EXPLORER_BASELINE_PAISE === undefined, 'Test 48: FOUNDING_EXPLORER_BASELINE_PAISE has been removed');
   assert(PLATFORM_SYSTEM_ID === '00000000-0000-0000-0000-000000000001', 'Test 49: PLATFORM_SYSTEM_ID is constant 00000000-0000-0000-0000-000000000001');
 

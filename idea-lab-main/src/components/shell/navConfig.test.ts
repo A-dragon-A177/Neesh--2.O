@@ -12,6 +12,7 @@ describe("menu for each page", () => {
     ["/pitch", "pitches"],
     ["/pitches", "pitches"],
     ["/explorers", "explore"],
+    ["/explorers/ai/edwin-quillard", "explore"],
     ["/spotlight", "home"],
     ["/spotlight/abc", "home"],
     ["/founder/u1", "explore"],

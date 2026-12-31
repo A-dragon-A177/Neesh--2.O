@@ -27,6 +27,7 @@ import { usePitches, type PitchFeedItem } from "@/hooks/usePitches";
 import { useAuth } from "@/hooks/useAuth";
 import { ReportButton } from "@/components/safety/ReportButton";
 import { Button } from "@/components/ui/button";
+import { useBackHome } from "@/lib/sharedLink";
 import BlogPreview from "./BlogPreview";
 import { toast } from "sonner";
 import { useSeo } from "@/components/SeoHead";
@@ -328,7 +329,7 @@ const PitchCard = ({ pitch, isActive, onBlogOpen, bare }: PitchCardProps) => {
             : "Ask for access";
   const accessDone = accessStatus !== "NONE";
   const hasVideo = Boolean(pitch.elevatorPitchUrl);
-  const goBack = () => (window.history.length > 1 ? navigate(-1) : navigate("/sparks"));
+  const goBack = useBackHome();
 
   // Round white buttons with blue icons and a name under each, in a column over the video.
   const railButton = "group flex w-16 flex-col items-center gap-1 text-xs font-bold text-white focus-visible:outline-none disabled:cursor-default";

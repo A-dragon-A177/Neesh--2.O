@@ -1,4 +1,4 @@
-import { useState, useEffect, FormEvent } from "react";
+import { useState, useEffect, useRef, FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import Navbar from "@/components/Navbar";
 import FooterSection from "@/components/sections/FooterSection";
@@ -6,10 +6,11 @@ import { useSeo } from "@/components/SeoHead";
 import apiClient from "@/lib/api";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Search, Sparkles } from "lucide-react";
-import { CardSkeletons, Chip, ChipRow, Eyebrow, Notice, PageHero, Tag } from "@/components/feed/FeedParts";
-import ReactMarkdown from "react-markdown";
-import { sanitizeSpotlightText } from "@/lib/sanitizeText";
+import { Search } from "lucide-react";
+import { CardSkeletons, Chip, ChipRow, Notice, PageHero, Tag } from "@/components/feed/FeedParts";
+import { AiAnswerCard, type AiAnswerData } from "@/components/search/AiAnswerCard";
+import { SearchAnswer, type SearchAnswerData } from "@/components/search/SearchAnswer";
+import { isStoreApp } from "@/lib/platform";
 
 interface SearchResultItem {
   id: string;
@@ -22,27 +23,23 @@ interface SearchResultItem {
   score: number;
 }
 
-interface SearchCitation {
-  index: number;
-  title: string;
-  url: string;
-  entityType: "SPOTLIGHT" | "SPARK";
-  excerpt: string;
-}
-
 interface SearchResponse {
   query: string;
+  /** Set when a typing mistake was fixed. */
+  correctedQuery?: string | null;
   filters: { domain: string | null; type: "all" | "sparks" | "spotlights" };
   results: SearchResultItem[];
-  aiAnswer: string | null;
-  citations: SearchCitation[];
-  weakMatch: boolean;
-  weakMatchMessage: string | null;
+  answer?: SearchAnswerData | null;
   postSparkCta: string | null;
   postSparkUrl: string | null;
-  aiUnavailable: boolean;
-  dailyLimitReached: boolean;
-  cached: boolean;
+  /** A written answer can be asked for next. */
+  aiNext?: boolean;
+}
+
+interface WrittenAnswer {
+  answer: AiAnswerData | null;
+  /** Matches by meaning that the words missed. */
+  extra: SearchResultItem[];
 }
 
 interface DomainOption {
@@ -51,7 +48,15 @@ interface DomainOption {
   slug: string;
 }
 
+const EXAMPLES = [
+  "I want a CRM solution using AI",
+  "Help small shops manage stock",
+  "Cheaper delivery for small sellers",
+  "How do I get feedback on a startup idea?",
+];
+
 export default function SearchPage() {
+  const lastSearch = useRef(0);
   const [searchParams, setSearchParams] = useSearchParams();
   const initialQuery = searchParams.get("q") || "";
   const initialDomain = searchParams.get("domain") || "";
@@ -64,6 +69,7 @@ export default function SearchPage() {
   const [data, setData] = useState<SearchResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [written, setWritten] = useState<WrittenAnswer | "loading" | null>(null);
 
   useSeo({
     title: initialQuery ? `${initialQuery}, search | Neesh AI` : "Search | Neesh AI",
@@ -83,7 +89,10 @@ export default function SearchPage() {
 
   const executeSearch = async (q: string, dom: string, tp: string) => {
     const trimmed = q.trim();
+    const id = ++lastSearch.current;
+    setWritten(null);
     if (!trimmed) {
+      setLoading(false);
       setData(null);
       setError(null);
       return;
@@ -95,12 +104,21 @@ export default function SearchPage() {
       qs.set("q", trimmed);
       if (dom) qs.set("domain", dom);
       if (tp && tp !== "all") qs.set("type", tp);
-      const res = await apiClient.get<SearchResponse>(`/api/public/search?${qs.toString()}`, { skipAuth: true });
+      const res = await apiClient.get<SearchResponse>(`/api/public/search?${qs.toString()}`);
+      if (id !== lastSearch.current) return;
       setData(res);
-    } catch (err: any) {
-      setError(err?.message || "Search failed. Please try again.");
+      // The results are already on screen. If this fails, they simply stay as they are.
+      if (res.aiNext) {
+        setWritten("loading");
+        apiClient
+          .get<WrittenAnswer>(`/api/public/search/answer?${qs.toString()}`)
+          .catch(() => null)
+          .then((w) => id === lastSearch.current && setWritten(w));
+      }
+    } catch (err) {
+      if (id === lastSearch.current) setError((err as Error)?.message || "Search failed. Please try again.");
     } finally {
-      setLoading(false);
+      if (id === lastSearch.current) setLoading(false);
     }
   };
 
@@ -128,6 +146,13 @@ export default function SearchPage() {
   };
 
   const searched = Boolean(searchParams.get("q"));
+  // The phone apps sell nothing, so they leave out guide answers about prices.
+  const guide = data?.answer?.guide && !(data.answer.guide.price && isStoreApp()) ? data.answer.guide : null;
+  const answer = data?.answer && (data.answer.picks.length > 0 || guide) ? { ...data.answer, guide } : null;
+  const explained = new Set(answer?.picks.map((p) => p.id));
+  const ai = written === "loading" ? null : written;
+  const more = data ? [...data.results, ...(ai?.extra || [])].filter((r) => !explained.has(r.id)) : [];
+  const postUrl = data?.postSparkUrl || `/onboarding/founder?q=${encodeURIComponent(data?.query || "")}`;
 
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
@@ -137,9 +162,9 @@ export default function SearchPage() {
           card
           icon={Search}
           label="Search Neesh"
-          title="Find a"
-          accent="Startup or Spark"
-          text="Write what you are looking for in your own words."
+          title="Ask Neesh about"
+          accent="any startup topic"
+          text="Type a topic, a problem or an idea. Neesh looks through every Spark and Spotlight and explains what fits."
           className="md:mt-2"
         />
 
@@ -150,8 +175,8 @@ export default function SearchPage() {
               type="search"
               value={queryInput}
               onChange={(e) => setQueryInput(e.target.value)}
-              placeholder="Describe a problem or a market"
-              aria-label="Search startups and Sparks"
+              placeholder="Topic or problem"
+              aria-label="Ask about a topic, a problem or an idea"
               className="h-12 pl-12 shadow-sm"
             />
           </div>
@@ -183,7 +208,7 @@ export default function SearchPage() {
           </select>
         </div>
 
-        {loading && <CardSkeletons label="Searching" />}
+        {loading && <CardSkeletons label="Reading the Sparks and Spotlights" />}
 
         {!loading && error && (
           <Notice role="alert" title="Search did not work" text={error}>
@@ -192,21 +217,36 @@ export default function SearchPage() {
         )}
 
         {!loading && !error && !searched && (
-          <Notice title="Find a startup or a Spark" text="Write what you are looking for in your own words, like: tools that help small shops manage stock." />
+          <section className="rounded-3xl border border-border bg-card p-5 shadow-sm sm:p-6">
+            <h2 className="text-lg font-bold">Try one of these</h2>
+            <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+              {EXAMPLES.map((q) => (
+                <Chip key={q} onClick={() => applyParams(q, domainFilter, typeFilter)} className="h-auto min-h-11 whitespace-normal py-2 text-left">
+                  <Search className="h-4 w-4 shrink-0 text-icon" aria-hidden="true" />
+                  {q}
+                </Chip>
+              ))}
+            </div>
+          </section>
         )}
 
         {!loading && !error && data && (
           <div className="space-y-4">
-            {data.results.length > 0 && (
+            {data.correctedQuery && (
+              <p className="text-base text-muted-foreground">
+                Showing answers for <strong className="font-bold text-foreground">{data.correctedQuery}</strong>
+              </p>
+            )}
+
+            {(written === "loading" || ai?.answer) && <AiAnswerCard answer={ai?.answer || null} />}
+
+            {answer && <SearchAnswer question={data.query} answer={answer} onAsk={(q) => applyParams(q, "", "all")} />}
+
+            {more.length > 0 && (
               <section>
-                <h2 className="mb-3 text-xl font-extrabold tracking-tight">
-                  Results <span className="text-link">{data.results.length}</span>
-                </h2>
-                {data.aiUnavailable && (
-                  <p className="mb-3 text-sm text-muted-foreground">The explained answer is not available right now. These are the direct matches.</p>
-                )}
+                <h2 className="mb-3 mt-8 text-xl font-extrabold tracking-tight">{answer ? "More on this topic" : "Results"}</h2>
                 <ul className="space-y-3">
-                  {data.results.map((item) => (
+                  {more.map((item) => (
                     <li key={`${item.entityType}-${item.id}`}>
                       <Link to={item.url} className="block rounded-3xl border border-border bg-card p-5 transition-shadow hover:shadow-md">
                         <div className="flex flex-wrap gap-1.5">
@@ -223,36 +263,23 @@ export default function SearchPage() {
               </section>
             )}
 
-            {data.aiAnswer && (
-              <section className="rounded-3xl border border-border bg-card shadow-sm p-5 sm:p-6">
-                <Eyebrow icon={Sparkles} boxed>AI answer</Eyebrow>
-                <h2 className="mt-3 text-xl font-extrabold tracking-tight">Explained Answer</h2>
-                <div className="prose prose-sm mt-2 max-w-none text-base text-foreground [&_a]:font-semibold [&_a]:text-link [&_a]:underline">
-                  <ReactMarkdown>{sanitizeSpotlightText(data.aiAnswer)}</ReactMarkdown>
-                </div>
-                <p className="mt-3 text-[13px] text-muted-foreground">Written by AI from these pages. It can be wrong.</p>
-                {data.citations.length > 0 && (
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    {data.citations.map((c) => (
-                      <Link
-                        key={`${c.entityType}-${c.index}`}
-                        to={c.url}
-                        className="inline-flex min-h-11 items-center rounded-lg border border-link/25 bg-tint px-4 py-2 text-sm font-semibold text-link hover:bg-tint/70"
-                      >
-                        {c.index}. {c.title}
-                      </Link>
-                    ))}
-                  </div>
-                )}
-              </section>
-            )}
-
-            {(data.weakMatch || data.results.length === 0) && (
-              <Notice title={data.weakMatchMessage || "Nothing close to this yet"} text="Post it as a Spark and see if people want it.">
+            {more.length === 0 && !answer ? (
+              written !== "loading" && (
+              <Notice title="Nobody has posted about this yet" text="Try other words, or post it as a Spark and see if people want it.">
                 <Button asChild>
-                  <Link to={data.postSparkUrl || `/onboarding/founder?q=${encodeURIComponent(data.query)}`}>{data.postSparkCta || "Post a Spark"}</Link>
+                  <Link to={postUrl}>{data.postSparkCta || "Post this as a Spark"}</Link>
                 </Button>
               </Notice>
+              )
+            ) : (
+              (data.results.length > 0 || more.length > 0) && (
+                <p className="pt-2 text-center text-base text-muted-foreground">
+                  Did not find what you need?{" "}
+                  <Link to={postUrl} className="inline-flex min-h-11 items-center font-semibold text-link underline underline-offset-2">
+                    Post it as a Spark
+                  </Link>
+                </p>
+              )
             )}
           </div>
         )}

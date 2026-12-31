@@ -12,6 +12,7 @@ import ResponseTab from '@/components/project/ResponseTab';
 import NotificationTab from '@/components/project/NotificationTab';
 import { VisitorQuestionsPanel } from '@/components/project/VisitorQuestionsPanel';
 import AudienceInsights from '@/components/project/AudienceInsights';
+import { ChatbotQuestions } from '@/components/project/ChatbotQuestions';
 import {
   ExplorerQuickProfile,
   ExplorerQuickProfileModal,
@@ -305,7 +306,12 @@ export const AudienceHub: React.FC<{ projectId: string }> = ({ projectId }) => {
         {subTab === 'feedback' && <ResponseTab projectId={projectId} />}
         {subTab === 'questions' && <VisitorQuestionsPanel projectId={projectId} />}
         {subTab === 'notifications' && <NotificationTab projectId={projectId} />}
-        {subTab === 'insights' && <AudienceInsights projectId={projectId} />}
+        {subTab === 'insights' && (
+          <div className="space-y-8">
+            <ChatbotQuestions projectId={projectId} />
+            <AudienceInsights projectId={projectId} />
+          </div>
+        )}
       </div>
 
       {!isWide && (

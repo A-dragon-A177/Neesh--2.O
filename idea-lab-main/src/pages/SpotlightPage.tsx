@@ -8,6 +8,7 @@ import { shortText, useSeo } from "@/components/SeoHead";
 import apiClient from "@/lib/api";
 import { slugify } from "@/lib/slugify";
 import { isStoreApp } from "@/lib/platform";
+import { useManageView } from "@/lib/sharedLink";
 
 interface SpotlightData {
   projectId?: string | null;
@@ -27,6 +28,7 @@ const wrap = "mx-auto w-full max-w-3xl px-4 pb-16 pt-6 text-foreground sm:px-6";
 const SpotlightPage = () => {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
+  const manage = useManageView();
   const [data, setData] = useState<SpotlightData | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -79,8 +81,8 @@ const SpotlightPage = () => {
   }
 
   const sprint = data.activeSprint;
-  // The server only sells a Sprint to the owner. The phone app does not sell anything.
-  const canBuy = Boolean(user && (!data.founder_id || data.founder_id === user.id) && !sprint && !isStoreApp());
+  // The server only sells a Sprint to the owner, who opens this page from their own Spark. The phone app does not sell anything.
+  const canBuy = Boolean(user && data.founder_id === user.id && manage && !sprint && !isStoreApp());
 
   return (
     <main className={wrap}>

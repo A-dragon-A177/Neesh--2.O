@@ -1,5 +1,5 @@
 import React from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import { useAuthContext } from '@/contexts/AuthContext';
 
 /**
@@ -26,6 +26,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
     redirectTo = '/login' 
 }) => {
     const { user, loading } = useAuthContext();
+    const { pathname, search } = useLocation();
 
     if (BYPASS_AUTH_FOR_PREVIEW) {
         return <>{children}</>;
@@ -43,7 +44,9 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
     }
 
     if (!user) {
-        return <Navigate to={redirectTo} replace />;
+        // After signing in they land on the page they opened.
+        const to = redirectTo === '/login' ? `/login?returnTo=${encodeURIComponent(pathname + search)}` : redirectTo;
+        return <Navigate to={to} replace />;
     }
 
     return <>{children}</>;

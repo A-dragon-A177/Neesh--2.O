@@ -397,7 +397,7 @@ export class DashboardController {
       const { data: founding } = explorerId
         ? await supabase
             .from('founding_explorer_registrations')
-            .select('id, enrollment_order, commission_free_until')
+            .select('id, enrollment_number, commission_free_until')
             .eq('explorer_id', explorerId)
             .maybeSingle()
         : { data: null };
@@ -469,10 +469,11 @@ export class DashboardController {
       } catch (e) {}
 
       res.status(200).json({
-        pioneerGrade,
+        isExplorer: Boolean(profile),
+        pioneerGrade: profile ? pioneerGrade : null,
         pioneerPoints: points,
         gradeProgressPercent,
-        gradeProgress,
+        gradeProgress: profile ? gradeProgress : null,
         warningBanner,
         activeInteractions,
         pendingDirectRequests,

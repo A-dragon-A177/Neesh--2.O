@@ -5,6 +5,7 @@ import { NeeshLogo } from "@/components/NeeshLogo";
 import { NotificationBell } from "@/components/NotificationBell";
 import { useAuth } from "@/hooks/useAuth";
 import { isStoreApp } from "@/lib/platform";
+import { isSharedPage, openedFromLink, useBackHome } from "@/lib/sharedLink";
 import { cn } from "@/lib/utils";
 import { NavIcon } from "./NavIcon";
 import { SECTIONS, getSection, getSectionLink, getShellMode, isSectionRoot, type NavSection } from "./navConfig";
@@ -113,8 +114,10 @@ function BottomNav({ active }: { active?: NavSection }) {
   );
 }
 
-function TopBar({ section, path }: { section: NavSection; path: string }) {
+/** `alone`: a visitor opened a shared link, so only the way back shows. */
+function TopBar({ section, path, alone }: { section: NavSection; path: string; alone: boolean }) {
   const navigate = useNavigate();
+  const backHome = useBackHome();
   const { key } = useLocation();
   const tabsRef = useRef<HTMLElement>(null);
   const root = isSectionRoot(section, path);
@@ -142,7 +145,7 @@ function TopBar({ section, path }: { section: NavSection; path: string }) {
         {!root ? (
           <button
             type="button"
-            onClick={() => (key === "default" ? navigate(section.to) : navigate(-1))}
+            onClick={() => (isSharedPage(path) ? backHome() : key === "default" ? navigate(section.to) : navigate(-1))}
             className="flex h-11 items-center gap-1 rounded-full bg-secondary pl-3 pr-5 text-sm font-semibold transition-colors hover:bg-secondary/70"
           >
             <ChevronLeft className="h-5 w-5" aria-hidden="true" /> Back
@@ -170,7 +173,7 @@ function TopBar({ section, path }: { section: NavSection; path: string }) {
           <p className="text-xl font-bold tracking-tight">{section.label}</p>
         )}
 
-        <div className="ml-auto flex shrink-0 items-center gap-2">
+        <div className={cn("ml-auto flex shrink-0 items-center gap-2", alone && "hidden")}>
           <NotificationBell />
           <Link
             to={POST_SPARK}
@@ -188,6 +191,7 @@ function TopBar({ section, path }: { section: NavSection; path: string }) {
 /** Puts the same menu around every signed-in and browsing page. */
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { pathname } = useLocation();
+  const { user } = useAuth();
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
   const mode = getShellMode(path);
   const section = getSection(path);
@@ -196,6 +200,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const app = mode === "app";
   const workspace = mode === "workspace";
   const reel = section?.id === "pitches";
+  // A shared Spark shows that Spark only. Members keep their menu.
+  const alone = !user && isSharedPage(path) && openedFromLink(path);
 
   return (
     <>
@@ -207,20 +213,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           Skip to content
         </a>
       )}
-      {(app || workspace) && <SideNav active={workspace ? SECTIONS.find((s) => s.id === "space") : section} slim={workspace} />}
+      {((app && !alone) || workspace) && <SideNav active={workspace ? SECTIONS.find((s) => s.id === "space") : section} slim={workspace} />}
       <div
         id="app-content"
         tabIndex={-1}
+        // Without the menu, buttons fixed above it move down to the edge.
+        style={alone ? ({ "--bottom-nav-h": "16px", "--rail-w": "0px" } as React.CSSProperties) : undefined}
         className={cn(
           "outline-none",
-          (app || workspace) && "md:pl-[var(--rail-w)]",
-          app && "lg:pl-[var(--sidebar-w)] pb-[calc(var(--bottom-nav-h)+env(safe-area-inset-bottom,0px))] md:pb-0",
+          ((app && !alone) || workspace) && "md:pl-[var(--rail-w)]",
+          app && !alone && "lg:pl-[var(--sidebar-w)] pb-[calc(var(--bottom-nav-h)+env(safe-area-inset-bottom,0px))] md:pb-0",
         )}
       >
-        {app && section && !reel && <TopBar section={section} path={path} />}
+        {app && section && !reel && <TopBar section={section} path={path} alone={alone} />}
         {children}
       </div>
-      {app && <BottomNav active={section} />}
+      {app && !alone && <BottomNav active={section} />}
     </>
   );
 }

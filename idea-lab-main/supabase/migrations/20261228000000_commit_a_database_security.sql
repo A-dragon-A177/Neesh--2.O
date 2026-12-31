@@ -232,7 +232,7 @@ CREATE POLICY audience_members_owner_read ON public.audience_members
   USING (
     EXISTS (
       SELECT 1 FROM public.projects p
-      WHERE p.id::text = audience_members.project_id
+      WHERE p.id::text = audience_members.project_id::text
         AND p.owner_id = auth.uid()
     )
   );
@@ -253,7 +253,7 @@ CREATE POLICY persona_insights_owner_read ON public.persona_insights
   USING (
     EXISTS (
       SELECT 1 FROM public.projects p
-      WHERE p.id::text = persona_insights.project_id
+      WHERE p.id::text = persona_insights.project_id::text
         AND p.owner_id = auth.uid()
     )
   );
@@ -273,12 +273,12 @@ CREATE POLICY audience_questions_owner_read ON public.audience_questions
   USING (
     EXISTS (
       SELECT 1 FROM public.projects p
-      WHERE p.id::text = audience_questions.project_id
+      WHERE p.id::text = audience_questions.project_id::text
         AND p.owner_id = auth.uid()
     )
     OR EXISTS (
       SELECT 1 FROM public.audience_members m
-      JOIN public.projects p ON p.id::text = m.project_id
+      JOIN public.projects p ON p.id::text = m.project_id::text
       WHERE m.id = audience_questions.member_id
         AND p.owner_id = auth.uid()
     )

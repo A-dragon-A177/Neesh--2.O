@@ -4,7 +4,9 @@ import { GoogleGenerativeAI } from '@google/generative-ai';
 import { PublicVisibilityService } from '../services/PublicVisibilityService';
 import { decryptApiKey } from '../services/CryptoService';
 import { AI_CHAT_MODEL, buildGeminiGenerationConfig } from '../config/aiModels';
+import { aiReady, ask } from '../services/AiService';
 import { spotlightRagService } from '../services/SpotlightRagService';
+import { saveQuestion } from '../services/ChatbotQuestionsService';
 import { ChatbotCreditsService } from '../services/ChatbotCreditsService';
 
 interface ChatRequest {
@@ -105,25 +107,14 @@ export class ChatController {
                 return res.status(404).json({ error: 'Project not found' });
             }
 
-            // Get user's Gemini API key or use system default
+            // A founder's own Gemini key comes first. Otherwise Neesh's shared AI answers.
             const userGeminiKey = await this.getUserApiKey(req.user?.id!, 'GEMINI');
-            const geminiApiKey = userGeminiKey || process.env.GEMINI_API_KEY;
-
-            if (!geminiApiKey) {
-                return res.status(400).json({
-                    error: 'No Gemini API key available. Please add your API key in settings.'
-                });
+            if (!userGeminiKey && !aiReady()) {
+                return res.status(503).json({ error: 'The AI is not set up yet. Please try again later.' });
             }
-
-            console.log('[ChatController] Using Gemini API key:', geminiApiKey ? 'Present' : 'Missing');
-            console.log('[ChatController] Key source:', userGeminiKey ? 'User' : 'System');
 
             // Get project context
             const projectContext = await this.getProjectContext(projectId);
-
-            // Initialize Gemini using configured low-cost model
-            const genAI = new GoogleGenerativeAI(geminiApiKey);
-            const model = genAI.getGenerativeModel({ model: AI_CHAT_MODEL });
 
             // Build conversation context
             let conversationContext = '';
@@ -148,37 +139,23 @@ Current User Question: ${query}
 
 Please provide a helpful, accurate response based on the project context and conversation history. Keep it focused on the project.`;
 
-            let answer: string;
-            try {
-                if (geminiApiKey) {
+            let answer = '';
+            if (userGeminiKey) {
+                try {
+                    const model = new GoogleGenerativeAI(userGeminiKey).getGenerativeModel({ model: AI_CHAT_MODEL });
                     const result = await model.generateContent({
                         contents: [{ role: 'user', parts: [{ text: prompt }] }],
                         generationConfig: buildGeminiGenerationConfig({ maxOutputTokens: 700, temperature: 0.2 }),
                     });
                     answer = result.response.text();
-                } else {
-                    throw new Error('No Gemini key');
+                } catch {
+                    console.warn('[ChatController] The founder\'s own Gemini key failed, using the shared AI');
                 }
-            } catch (llmErr) {
-                console.warn('[ChatController] Gemini unavailable, falling back to OpenAI...');
-                if (process.env.OPENAI_API_KEY) {
-                    const res = await fetch('https://api.openai.com/v1/chat/completions', {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`
-                        },
-                        body: JSON.stringify({
-                            model: 'gpt-4o-mini',
-                            messages: [{ role: 'user', content: prompt }],
-                            max_tokens: 600
-                        })
-                    });
-                    const json: any = await res.json();
-                    answer = json.choices?.[0]?.message?.content || 'I could not generate an answer right now.';
-                } else {
-                    throw llmErr;
-                }
+            }
+            if (!answer) {
+                const reply = await ask([{ role: 'user', content: prompt }], { use: 'free', maxReplyTokens: 700, temperature: 0.2 });
+                if (!reply) return res.status(503).json({ error: 'The AI is busy. Please try again in a minute.' });
+                answer = reply.text;
             }
 
             console.log('[ChatController] Generated response length:', answer.length);
@@ -228,7 +205,12 @@ Please provide a helpful, accurate response based on the project context and con
             }
 
             const ragResponse = await spotlightRagService.answerVisitorQuestion(projectId, query);
-            await ChatbotCreditsService.consumeCredit(projectId).catch(() => false);
+            // The founder sees every question on the Insights page, answered or not.
+            await saveQuestion(projectId, query, ragResponse);
+            // Founders pay only for real answers, not for "not shared yet" or a busy AI.
+            if (ragResponse.usedAiProvider && !ragResponse.missingAnswer) {
+                await ChatbotCreditsService.consumeCredit(projectId).catch(() => false);
+            }
             return res.json(ragResponse);
 
         } catch (error) {

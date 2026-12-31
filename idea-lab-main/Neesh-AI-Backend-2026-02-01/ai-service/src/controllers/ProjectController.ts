@@ -8,6 +8,7 @@ import { HuddleError } from '../services/HuddleService';
 import { sanitizeRichTextInput } from '../utils/htmlSanitizer';
 import { spotlightRagService } from '../services/SpotlightRagService';
 import { searchService } from '../services/SearchService';
+import { publicName, splitFeedback } from '../utils/feedbackText';
 
 interface CreateProjectRequest {
     title: string;
@@ -81,6 +82,16 @@ export class ProjectController {
             updatedAt: project.updated_at,
             updated_at: project.updated_at
         };
+    }
+
+    /** What a shared link may show. The founder's answers, report, deadlines and view numbers stay out. */
+    private forVisitors(project: any) {
+        const {
+            validationAnswers, validation_answers, validationReport, validation_report,
+            onboardingCompleted, onboarding_completed, timerDeadline, timer_deadline,
+            stage3Deadline, stage3_deadline, audienceViewCount, ...rest
+        } = project;
+        return rest;
     }
 
     async getProjects(req: Request, res: Response) {
@@ -513,7 +524,7 @@ export class ProjectController {
                 .eq('project_id', project.id)
                 .maybeSingle();
 
-            return res.json(this.transformPublicProject(project, user, blog));
+            return res.json(this.forVisitors(this.transformPublicProject(project, user, blog)));
         } catch (error) {
             console.error('[ProjectController] getPublicProjectById error:', error);
             return res.status(500).json({ error: 'Internal server error' });
@@ -562,7 +573,7 @@ export class ProjectController {
                 .eq('project_id', project.id)
                 .maybeSingle();
 
-            return res.json(this.transformPublicProject(project, user, blog));
+            return res.json(this.forVisitors(this.transformPublicProject(project, user, blog)));
         } catch (error) {
             console.error('[ProjectController] getPublicProject error:', error);
             return res.status(500).json({ error: 'Internal server error' });
@@ -595,7 +606,7 @@ export class ProjectController {
 
             const { data: members, error } = await supabase
                 .from('audience_members')
-                .select('id, name, email, feedback_text, feedback_submitted_at, last_interaction_at, feedback_source')
+                .select('id, name, feedback_text, feedback_submitted_at, last_interaction_at, feedback_source')
                 .eq('project_id', projectId)
                 .not('feedback_text', 'is', null)
                 .order('last_interaction_at', { ascending: false });
@@ -606,14 +617,16 @@ export class ProjectController {
             }
 
             const comments = (members || [])
-                .filter(m => m.feedback_text && m.feedback_text.trim().length > 0)
+                // Form answers are for the founder only.
+                .map(m => ({ ...m, comments: splitFeedback(m.feedback_text, m.feedback_source).comments }))
+                .filter(m => m.comments.length > 0)
                 .map(m => ({
                     id: m.id,
-                    name: m.name || 'Anonymous',
-                    text: m.feedback_text,
+                    name: publicName(m.name),
+                    text: m.comments.join('\n'),
                     timestamp: m.feedback_submitted_at || m.last_interaction_at || new Date().toISOString(),
                     email: '',
-                    feedbackSource: m.feedback_source || 'Comment',
+                    feedbackSource: 'Comment',
                 }));
 
             return res.json(comments);

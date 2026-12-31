@@ -21,6 +21,8 @@ import { Avatar, CardSkeletons, Chip, Eyebrow, Notice, ResponseProgress, Section
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { isStoreApp } from '@/lib/platform';
+import { useManageView } from '@/lib/sharedLink';
 import { cn } from '@/lib/utils';
 import { timeAgo } from '@/lib/timeAgo';
 import { Bookmark, CheckCircle2, ChevronDown, Flame, Image as ImageIcon, Link2, Loader2, MessageSquare, PenLine, Sparkles, Star, X } from 'lucide-react';
@@ -393,8 +395,11 @@ export const SparkPage: React.FC = () => {
   };
 
   const isExplorer = (user as any)?.role === 'EXPLORER' || (user as any)?.user_metadata?.role === 'EXPLORER';
-  const isOwnerFounder = !!user && !isExplorer && user.id === spark?.founder_id;
-  const canRespond = !!spark && !isOwnerFounder;
+  const manage = useManageView();
+  const isOwner = Boolean(user && spark?.founder_id && user.id === spark.founder_id);
+  // Extra management panels (tags/pass/etc.) open in manage mode; response actions (rate, Signature, Huddle, reply) always show for the Spark creator.
+  const isOwnerFounder = isOwner && manage;
+  const canRespond = !!spark && !isOwner;
 
   // "Respond" on a card or in a link opens the page at the form.
   useEffect(() => {
@@ -482,7 +487,17 @@ export const SparkPage: React.FC = () => {
       <Navbar />
 
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-28 sm:px-6 lg:px-8 lg:pb-16">
-        {errorMsg && isOwnerFounder && (
+        {isOwner && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card px-5 py-3 shadow-sm">
+            <p className="text-sm">{manage ? 'Only you can see the tools on this page.' : 'This is what people see when you share the link.'}</p>
+            <Button asChild variant="secondary">
+              <Link to={manage ? `/spark/${spark.id}` : `/spark/${spark.id}?manage=1`} replace>
+                {manage ? 'See it as a visitor' : 'Manage this Spark'}
+              </Link>
+            </Button>
+          </div>
+        )}
+        {errorMsg && isOwner && (
           <p role="alert" className="mb-4 rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm font-semibold text-red-800">
             {errorMsg}
           </p>
@@ -504,7 +519,7 @@ export const SparkPage: React.FC = () => {
                 <p>{timeAgo(spark.created_at)}</p>
               </div>
               <div className="ml-auto flex items-center gap-2">
-                {!isOwnerFounder && (
+                {!isOwner && (
                   <ReportButton targetType="SPARK" targetId={spark.id} blockUserId={spark.founder_id} compact={false} />
                 )}
                 <button
@@ -551,18 +566,18 @@ export const SparkPage: React.FC = () => {
           </article>
 
           {/* Progress, and the founder's own tools */}
-          <aside aria-label="Progress" className="min-w-0 space-y-4 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          <aside aria-label={isOwnerFounder ? 'Progress' : 'Take part'} className="min-w-0 space-y-4 lg:col-start-2 lg:row-span-2 lg:row-start-1">
             <div className="space-y-4 lg:sticky lg:top-20">
               <section className="rounded-3xl border border-border bg-card shadow-sm p-5 sm:p-6">
-                <ResponseProgress count={rated} target={target} label={`${Math.min(rated, target)} of ${target} rated Explorers`} />
-                <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+                {isOwnerFounder && <div className="mb-3"><ResponseProgress count={rated} target={target} label={`${Math.min(rated, target)} of ${target} rated Explorers`} /></div>}
+                <p className="text-sm leading-relaxed text-muted-foreground">
                   {spark.isSpotlight
                     ? 'This Spark is now a Spotlight.'
-                    : rated >= target
-                      ? 'This Spark can become a Spotlight.'
-                      : isOwnerFounder
-                        ? 'Rate each response you get. After 5 rated Explorers you can open a Spotlight. Comments do not count.'
-                        : 'The founder rates each response. After 5 rated Explorers this Spark can become a Spotlight.'}
+                    : !isOwnerFounder
+                      ? 'Tell the founder what you think. An honest answer helps most.'
+                      : rated >= target
+                        ? 'This Spark can become a Spotlight.'
+                        : 'Rate each response you get. After 5 rated Explorers you can open a Spotlight. Comments do not count.'}
                 </p>
 
                 {isOwnerFounder && readyForSpotlight && (
@@ -585,6 +600,11 @@ export const SparkPage: React.FC = () => {
                     <Button asChild size="lg" variant="secondary">
                       <Link to={spotlightPath || `/project/${spark.projectId}/preview`}>See the Spotlight page</Link>
                     </Button>
+                    {!isStoreApp() && (
+                      <Button asChild size="lg" variant="outline">
+                        <Link to={`/spotlight/${spark.id}?manage=1`}>See the Sprint</Link>
+                      </Button>
+                    )}
                   </div>
                 )}
 
@@ -881,7 +901,7 @@ export const SparkPage: React.FC = () => {
                             <p className="text-[13px] text-muted-foreground">{timeAgo(it.created_at)}</p>
                           </div>
                           <PioneerGradeBadge grade={it.explorerGrade} size="sm" />
-                          {it.founder_rating && (
+                          {isOwnerFounder && it.founder_rating && (
                             <span className="ml-auto">
                               <Tag tone="lime">Rated {it.founder_rating} of 5</Tag>
                             </span>
@@ -923,11 +943,11 @@ export const SparkPage: React.FC = () => {
                               fixedPriceOnly={Boolean(it.fixedPriceOnly)}
                               compact
                             />
-                            {isOwnerFounder && it.explorerId && (
+                            {isOwner && it.explorerId && (
                               <>
                                 <HelpedButton
                                   interactionId={it.id}
-                                  canTap={isOwnerFounder && (it.interactionType || 'ORGANIC') === 'ORGANIC'}
+                                  canTap={isOwner && (it.interactionType || 'ORGANIC') === 'ORGANIC'}
                                   initialHelped={Boolean(it.helped)}
                                   initialAssistsCount={it.assistsCount ?? 0}
                                   onUpdated={(nextCount, nextHelped) => {
@@ -951,7 +971,7 @@ export const SparkPage: React.FC = () => {
                           </div>
                         )}
 
-                        {isOwnerFounder && (
+                        {isOwner && (
                           <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                             <div role="group" aria-label={`Rate the response from ${it.explorerUsername}`} className="flex items-center">
                               <span className="mr-1 text-sm font-semibold">{it.founder_rating ? 'Your rating' : 'Rate it'}</span>
@@ -982,7 +1002,7 @@ export const SparkPage: React.FC = () => {
                           </div>
                         )}
 
-                        {isOwnerFounder && lowRatingTarget?.interactionId === it.id && (
+                        {isOwner && lowRatingTarget?.interactionId === it.id && (
                           <div className="mt-3 rounded-2xl bg-muted p-4">
                             <label htmlFor={`low-${it.id}`} className="mb-2 block text-sm font-semibold">
                               Why {lowRatingTarget.rating} of 5? Write at least 10 letters.
@@ -1010,7 +1030,7 @@ export const SparkPage: React.FC = () => {
                           </div>
                         )}
 
-                        {isOwnerFounder && replyingToId === it.id && (
+                        {isOwner && replyingToId === it.id && (
                           <div className="mt-3">
                             <Textarea aria-label={`Reply to ${it.explorerUsername}`} rows={2} autoFocus value={replyText} onChange={(e) => setReplyText(e.target.value)} placeholder="Write a reply" />
                             <div className="mt-3 flex justify-end gap-2">
@@ -1029,7 +1049,7 @@ export const SparkPage: React.FC = () => {
                 </ul>
               ) : (
                 <p className="py-8 text-center text-base text-muted-foreground">
-                  {isOwnerFounder ? 'No responses yet. Share your Spark to get the first one.' : 'No responses yet. Yours can be the first.'}
+                  {isOwner ? 'No responses yet. Share your Spark to get the first one.' : 'No responses yet. Yours can be the first.'}
                 </p>
               )}
             </section>

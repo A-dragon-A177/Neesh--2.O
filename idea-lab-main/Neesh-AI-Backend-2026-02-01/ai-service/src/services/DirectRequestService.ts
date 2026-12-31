@@ -540,7 +540,7 @@ export class DirectRequestService {
           status: 'COMPLETED',
           metadata: {
             waived: true,
-            reason: 'FOUNDING_EXPLORER_90_DAY_BENEFIT',
+            reason: 'FOUNDING_EXPLORER_BENEFIT',
             explorer_id: request.explorer_id,
           },
         });

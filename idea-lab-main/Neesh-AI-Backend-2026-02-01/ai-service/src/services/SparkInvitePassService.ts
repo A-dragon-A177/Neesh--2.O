@@ -2,6 +2,8 @@ import { supabase } from '../config/supabase';
 import { SPARK_SPOTLIGHT_THRESHOLD } from '../constants/sparkStates';
 import { AbuseCaseService } from './AbuseCaseService';
 import { InAppNotificationService } from './InAppNotificationService';
+import { NotificationService } from './NotificationService';
+import { HuddleService } from './HuddleService';
 
 export const SPARK_FREE_OPEN_HOURS = 48;
 export const SPARK_INVITES_PER_DOLLAR = 10;
@@ -458,6 +460,16 @@ export class SparkInvitePassService {
         body: cleanNote || 'A founder personally invited you to share feedback on their Spark.',
         link: `/spark/${sparkId}`,
         dedupKey: `spark_invite_${sparkId}_${explorerId}`,
+        emailInstead: async () => {
+          const email = await HuddleService.resolveUserEmail(String(explorer.user_id));
+          if (!email) return;
+          await NotificationService.send({
+            userId: String(explorer.user_id),
+            type: 'SPARK_INVITE',
+            recipientEmail: email,
+            data: { sparkId, startupName: spark.startup_name, message: cleanNote },
+          });
+        },
       });
     } catch {
       // Non-blocking

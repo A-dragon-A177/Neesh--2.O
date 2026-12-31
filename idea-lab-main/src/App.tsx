@@ -24,6 +24,7 @@ if (BACKEND_URL) {
 // Eagerly load only the landing page (critical path)
 import Index from "@/pages/Index";
 import NotFound from "@/pages/NotFound";
+import { AI_CHARACTERS_ENABLED } from "@/lib/featureFlags";
 
 // Lazy load auth pages — not needed on initial landing page render
 const Login = lazy(() => import("@/pages/Login"));
@@ -62,6 +63,8 @@ const FeaturesPage = lazy(() => import("@/pages/FeaturesPage"));
 const GuaranteeClaimPage = lazy(() => import("@/pages/GuaranteeClaimPage"));
 const ExplorerProfilePage = lazy(() => import("@/pages/ExplorerProfilePage"));
 const ExplorerMarketplace = lazy(() => import("@/pages/ExplorerMarketplace"));
+const AiCharacterPage = AI_CHARACTERS_ENABLED ? lazy(() => import("@/pages/AiCharacterPage")) : null;
+const AiCharacterHuddle = AI_CHARACTERS_ENABLED ? lazy(() => import("@/pages/AiCharacterHuddle")) : null;
 const FollowingFeed = lazy(() => import("@/pages/FollowingFeed"));
 const FounderPublicProfile = lazy(() => import("@/pages/FounderPublicProfile"));
 const SearchPage = lazy(() => import("@/pages/SearchPage"));
@@ -169,6 +172,8 @@ const App = () => (
                   <Route path="/spotlight/:id" element={<ErrorBoundary><SpotlightPage /></ErrorBoundary>} />
                   <Route path="/guarantee-claim/:sprintId" element={<ProtectedRoute><ErrorBoundary><GuaranteeClaimPage /></ErrorBoundary></ProtectedRoute>} />
                   <Route path="/explorers" element={<ErrorBoundary><ExplorerMarketplace /></ErrorBoundary>} />
+                  {AiCharacterPage && <Route path="/explorers/ai/:slug" element={<ErrorBoundary><AiCharacterPage /></ErrorBoundary>} />}
+                  {AiCharacterHuddle && <Route path="/explorers/ai/:slug/huddle" element={<ErrorBoundary><AiCharacterHuddle /></ErrorBoundary>} />}
                   <Route path="/explorer/marketplace" element={<ErrorBoundary><ExplorerMarketplace /></ErrorBoundary>} />
                   <Route path="/following" element={<ErrorBoundary><FollowingFeed /></ErrorBoundary>} />
                   <Route path="/founder/:userId" element={<ErrorBoundary><FounderPublicProfile /></ErrorBoundary>} />

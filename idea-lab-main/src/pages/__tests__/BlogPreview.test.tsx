@@ -75,10 +75,19 @@ describe('BlogPreview', () => {
     })
   })
 
-  it('displays "No Blog Content" when no data is available', async () => {
+  it('shows no editor to someone who does not own the startup', async () => {
     fetchMock.mockResolvedValue(null)
 
     render(<BlogPreview />)
+
+    expect(await screen.findByText('This Spotlight is not public yet')).toBeInTheDocument()
+    expect(screen.queryByText(/Editor/)).not.toBeInTheDocument()
+  })
+
+  it('displays "No Blog Content" when no data is available', async () => {
+    fetchMock.mockResolvedValue(null)
+
+    render(<BlogPreview publicId="test-public-id" />)
 
     await waitFor(() => {
       expect(screen.getByText('No Blog Content')).toBeInTheDocument()

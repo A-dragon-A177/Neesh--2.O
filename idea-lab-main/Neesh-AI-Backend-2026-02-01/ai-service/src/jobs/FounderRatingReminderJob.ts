@@ -54,7 +54,7 @@ export async function runFounderRatingReminderJob(now: Date = new Date()): Promi
     const body = bucket === 5
       ? 'It has been 5 days since an Explorer reviewed your Spark. Please leave a quick rating and mark Helped if useful.'
       : 'An Explorer responded to your Spark 2 days ago. Take 10 seconds to rate it and tap Helped (+1 Signature) if it helped.';
-    const link = row.spark_id ? `/spark/${row.spark_id}` : '/dashboard/founder';
+    const link = row.spark_id ? `/spark/${row.spark_id}?manage=1` : '/dashboard/founder';
 
     await InAppNotificationService.notify({
       userId: row.founder_id,

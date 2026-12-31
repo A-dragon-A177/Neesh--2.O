@@ -195,7 +195,7 @@ export const FounderOnboarding = () => {
             <Link to="/dashboard/founder">My space</Link>
           </Button>
           <Button asChild size="lg">
-            <Link to={createdSparkId ? `/spark/${createdSparkId}` : '/dashboard/founder'}>
+            <Link to={createdSparkId ? `/spark/${createdSparkId}?manage=1` : '/dashboard/founder'}>
               See My Spark <ArrowRight aria-hidden="true" />
             </Link>
           </Button>

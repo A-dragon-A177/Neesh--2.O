@@ -14,12 +14,19 @@ const answer = (address: string) => rules.find((r) => r.re.test(address))?.to ??
 
 const pages = [...read("src/App.tsx").matchAll(/<Route path="([^"*]+)"/g)].map((m) => m[1].replace(/:\w+/g, "abc-123"));
 
+/** Pages for trying on a local computer only. Give them a rule in vercel.json on the day they go live. */
+const localOnly = (p: string) => p.startsWith("/explorers/ai/");
+
 describe("web addresses", () => {
   it("finds the pages in App.tsx", () => expect(pages.length).toBeGreaterThan(50));
 
   // Add a new page to App.tsx and forget vercel.json, and visitors would get "404 not found".
-  it.each(pages.filter((p) => p !== "/"))("vercel.json knows %s", (page) => {
+  it.each(pages.filter((p) => p !== "/" && !localOnly(p)))("vercel.json knows %s", (page) => {
     expect(answer(page)).toMatch(/^\/(app\.html|api\/(ssr|static-ssr|spark-page))/);
+  });
+
+  it.each(pages.filter(localOnly))("%s is not on the live site yet", (page) => {
+    expect(answer(page)).toBe("/api/not-found");
   });
 
   it.each(["/nope", "/assets/old-file.js", "/sparks/extra", "/project", "/spark"])("%s is not found", (address) => {

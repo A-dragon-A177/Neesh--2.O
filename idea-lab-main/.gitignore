@@ -70,3 +70,19 @@ supabase/.temp/
 skills-lock.json
 .claude/
 **/.claude/
+
+# Internal AI character source notes (never commit or ship)
+ai-mentors/_team-only/
+
+# AI character files and their tests. Private until the legal check is done.
+ai-mentors/
+src/content/aiCharacters/characters.json
+src/content/aiCharacters/cards.json
+src/lib/__tests__/aiCharacterChat.test.ts
+Neesh-AI-Backend-2026-02-01/ai-service/src/prompts/aiCharacters.json
+Neesh-AI-Backend-2026-02-01/ai-service/src/prompts/realNames.json
+Neesh-AI-Backend-2026-02-01/ai-service/src/__tests__/test_ai_characters.ts
+Neesh-AI-Backend-2026-02-01/ai-service/scripts/build-ai-character-prompts.cjs
+
+# One-time scripts for the live database
+supabase/live-update/

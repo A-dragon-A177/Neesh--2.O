@@ -1,3 +1,4 @@
+const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { execSync, spawn } = require('child_process');
@@ -50,6 +51,21 @@ function getLocalSupabaseEnv() {
   };
 }
 
+// Real email and phone alerts stay off here, unless ai-service/.env names the only people who may get email.
+// Test accounts have made-up addresses, and mail to those would hurt the sending domain.
+function getRealAlerts() {
+  const read = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '');
+  const saved = require(path.join(BACKEND_ROOT, 'node_modules', 'dotenv')).parse(read(path.join(BACKEND_ROOT, '.env')));
+  const onlyTo = (saved.NOTIFY_ONLY_TO || '').trim();
+  const alerts = {
+    NOTIFY_ONLY_TO: onlyTo,
+    RESEND_API_KEY: onlyTo ? saved.RESEND_API_KEY || '' : '',
+    FIREBASE_SERVICE_ACCOUNT: read(path.join(BACKEND_ROOT, 'firebase-key.json')),
+  };
+  console.log(`[dev:local] Real email: ${alerts.RESEND_API_KEY ? 'ON, only to the addresses you listed' : 'off'}. Phone alerts: ${alerts.FIREBASE_SERVICE_ACCOUNT ? 'ON' : 'off'}.`);
+  return alerts;
+}
+
 const sb = getLocalSupabaseEnv();
 const backendPort = '5000';
 const backendUrl = `http://localhost:${backendPort}`;
@@ -70,7 +86,8 @@ const backendEnv = {
   DISABLE_EXTERNAL_AI: 'true',
   OPENAI_API_KEY: 'dummy-openai-key',
   GEMINI_API_KEY: 'dummy-gemini-key',
-  RESEND_API_KEY: '',
+  ...getRealAlerts(),
+  FRONTEND_URL: 'http://localhost:7000',
   IDENTITY_HASH_SECRET: crypto.randomBytes(24).toString('hex'),
   ADMIN_TOKEN_SECRET: crypto.randomBytes(24).toString('hex'),
 };

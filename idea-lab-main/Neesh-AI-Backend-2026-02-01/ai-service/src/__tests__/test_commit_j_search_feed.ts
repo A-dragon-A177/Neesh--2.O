@@ -167,11 +167,18 @@ async function main() {
     await check('J7, J8 & J12: SearchService drops deterministicEmbedding; DISABLE_EXTERNAL_AI guards OpenAI; AI_CHAT_DAILY_LIMIT exists', async () => {
       const searchSrc = fs.readFileSync(path.join(BACKEND_ROOT, 'src/services/SearchService.ts'), 'utf-8');
       assert.strictEqual(searchSrc.includes('deterministicEmbedding'), false, 'SearchService must not use deterministicEmbedding');
-      assert.ok(searchSrc.includes('try_increment_search_ai_usage'), 'SearchService must use atomic try_increment_search_ai_usage RPC');
+      assert.ok(!/GoogleGenerativeAI|openai|API_KEY|fetch\(/i.test(searchSrc), 'Search must reach AI only through AiService');
+      // This server runs with AI off, so every search check in this file also proves that search still works without it.
+      const off = await httpJson(`${baseUrl}/api/public/search?q=${encodeURIComponent('how do freelancers handle GST billing')}`);
+      assert.ok(off.status === 200 && off.body.results.length > 0 && off.body.aiNext === false, 'Search must work with AI off');
+      const written = await httpJson(`${baseUrl}/api/public/search/answer?q=${encodeURIComponent('how do freelancers handle GST billing')}`);
+      assert.deepStrictEqual(written.body, { answer: null, extra: [], limitReached: false });
 
       const ragSrc = fs.readFileSync(path.join(BACKEND_ROOT, 'src/services/SpotlightRagService.ts'), 'utf-8');
+      assert.ok(!/fetch\(|_API_KEY|GoogleGenerativeAI/.test(ragSrc), 'The chatbot must reach AI only through AiService');
+      const aiSrc = fs.readFileSync(path.join(BACKEND_ROOT, 'src/services/AiService.ts'), 'utf-8');
       assert.ok(
-        /OPENAI_API_KEY\s*&&\s*process\.env\.DISABLE_EXTERNAL_AI\s*!==\s*'true'/.test(ragSrc),
+        /DISABLE_EXTERNAL_AI === 'true'\) return null/.test(aiSrc),
         'OpenAI calls must respect DISABLE_EXTERNAL_AI'
       );
 

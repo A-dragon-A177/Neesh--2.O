@@ -55,6 +55,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, []);
 
+  // In the phone app, ask about notifications as soon as someone is signed in.
+  const userId = user?.id;
+  useEffect(() => {
+    if (!userId || !isStoreApp()) return;
+    import("@/lib/native/push").then((push) => push.askForPushAfterSignIn()).catch(() => {});
+  }, [userId]);
+
   useEffect(() => {
     let isMounted = true;
 

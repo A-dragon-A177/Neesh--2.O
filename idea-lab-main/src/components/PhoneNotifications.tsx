@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { SectionTitle } from "@/components/feed/FeedParts";
 import { panel } from "@/components/PublicPage";
 import { Switch } from "@/components/ui/switch";
-import { getPushState, pushAvailable, turnOffPush, turnOnPush, type PushState } from "@/lib/native/push";
+import { getPushState, pushAvailable, setPushByHand, type PushState } from "@/lib/native/push";
 
 /** Shows only inside the phone app. */
 export function PhoneNotifications() {
@@ -21,12 +21,7 @@ export function PhoneNotifications() {
   const change = async (on: boolean) => {
     setBusy(true);
     try {
-      if (on) {
-        setState(await turnOnPush());
-      } else {
-        await turnOffPush();
-        setState("off");
-      }
+      setState(await setPushByHand(on));
     } catch {
       setState("off");
       toast.error("We could not turn on notifications. Please try again.");

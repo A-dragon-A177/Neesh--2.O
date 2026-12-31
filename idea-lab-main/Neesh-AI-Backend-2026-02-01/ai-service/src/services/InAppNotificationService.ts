@@ -84,6 +84,8 @@ export interface NotifyInput {
   body: string;
   link?: string | null;
   dedupKey?: string | null;
+  /** Sends the email version. Runs only when the alert did not reach a phone. */
+  emailInstead?: () => Promise<unknown>;
 }
 
 export class InAppNotificationService {
@@ -111,15 +113,20 @@ export class InAppNotificationService {
       });
 
       if (error) {
-        if (error.code !== '23505') console.warn('[InAppNotificationService] insert warning:', error.message);
+        // 23505: this person was already told.
+        if (error.code === '23505') return;
+        console.warn('[InAppNotificationService] insert warning:', error.message);
+        void input.emailInstead?.().catch(() => {});
         return;
       }
 
-      // New notification: also send it to the person's phone, if they did not turn this kind off.
-      if (process.env.FIREBASE_SERVICE_ACCOUNT) {
-        const { allowed } = await this.isEmailAllowedForType(input.userId, String(input.kind));
-        if (allowed) void PushService.send(input.userId, input);
-      }
+      // Phone first, because it is free. Email only when no phone got it. Nothing if they turned this kind off.
+      if (!process.env.FIREBASE_SERVICE_ACCOUNT && !input.emailInstead) return;
+      const { allowed } = await this.isEmailAllowedForType(input.userId, String(input.kind));
+      if (!allowed) return;
+      void PushService.send(input.userId, input)
+        .then((reached) => (reached ? undefined : input.emailInstead?.()))
+        .catch(() => {});
     } catch (err: any) {
       console.warn('[InAppNotificationService] non-blocking notify error:', err?.message || err);
     }
@@ -246,7 +253,7 @@ export class InAppNotificationService {
     if (MANDATORY_TYPES.has(type)) {
       return { allowed: true, mandatory: true, category: 'account_payment_case' };
     }
-    const category = TYPE_TO_CATEGORY[type] || 'reviews_ratings';
+    const category = TYPE_TO_CATEGORY[type] || (type.startsWith('HUDDLE_') ? 'huddles_updates' : 'reviews_ratings');
     if (!userId) {
       return { allowed: true, mandatory: false, category };
     }

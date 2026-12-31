@@ -98,7 +98,7 @@ export function StepBar({ steps, current, className }: { steps: readonly string[
   );
 }
 
-export function Field({ label, className, ...props }: { label: string } & ComponentProps<typeof Input>) {
+export function Field({ label, className, ...props }: { label: ReactNode } & ComponentProps<typeof Input>) {
   const id = useId();
   return (
     <div>

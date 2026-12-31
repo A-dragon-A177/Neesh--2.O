@@ -23,6 +23,8 @@
 - `ADMIN_USERNAME` / `ADMIN_PASSWORD`
 - `RESEND_API_KEY`
 - `RESEND_FROM_EMAIL`
+- `NOTIFY_ONLY_TO` (testing only: must NOT be set in production, it blocks email to everyone else)
+- `FIREBASE_SERVICE_ACCOUNT` (phone notifications, Android only for now)
 - `DISABLE_EXTERNAL_AI` (optional; `true` disables both OpenAI and Gemini external calls)
 - `GEMINI_API_KEY`
 - `GEMINI_CHAT_MODEL` (optional; defaults to `gemini-2.5-flash-lite`)

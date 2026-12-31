@@ -22,6 +22,10 @@ export const Title = ({ parts }: { parts: string[] }) => (
   </>
 );
 
+// The 3D code is large. On the home page it starts loading at once; other pages never load it.
+const loadStory = () => import("./story.js");
+if (window.location.pathname === "/") loadStory().catch(() => {});
+
 interface Props {
   signedIn: boolean;
   /** Everything after the 3D scenes. */
@@ -36,8 +40,7 @@ export function LandingStory({ signedIn, children }: Props) {
     document.documentElement.classList.add("l3d-page");
     let stop = () => {};
     let left = false;
-    // The 3D code is large, so it loads after the words are on screen.
-    import("./story.js")
+    loadStory()
       .then(({ startStory }) => {
         if (!left && root.current) stop = startStory(root.current);
       })

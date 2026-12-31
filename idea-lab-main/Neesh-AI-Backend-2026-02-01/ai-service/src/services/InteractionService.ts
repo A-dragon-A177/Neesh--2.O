@@ -244,7 +244,7 @@ export class InteractionService {
         kind: 'EXPLORER_RESPONSE',
         title: 'New Explorer review on your Spark',
         body: trimmedContent.slice(0, 140),
-        link: sparkId ? `/spark/${sparkId}` : '/dashboard/founder',
+        link: sparkId ? `/spark/${sparkId}?manage=1` : '/dashboard/founder',
         dedupKey: `int_resp_${interaction.id}`,
       });
       if (sparkId) {

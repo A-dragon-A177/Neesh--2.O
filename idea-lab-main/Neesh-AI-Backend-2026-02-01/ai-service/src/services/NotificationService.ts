@@ -5,7 +5,7 @@
  * Non-negotiable rules:
  * 1. Non-blocking: failures must never throw or roll back caller transactions.
  * 2. 8 notification types supported.
- * 3. From address: notifications@neesh.ai
+ * 3. From address: RESEND_FROM_EMAIL, or notifications@neesh.ai
  * 4. Resend API key loaded from RESEND_API_KEY environment variable.
  */
 
@@ -48,7 +48,8 @@ export type NotificationType =
   | 'ACCESS_REQUEST_RECEIVED'
   | 'ACCESS_REQUEST_DECIDED'
   | 'ACCESS_CHAT_MESSAGE'
-  | 'COMMENT_ADDED';
+  | 'COMMENT_ADDED'
+  | 'SPARK_INVITE';
 
 export interface SendNotificationParams {
   userId?: string;
@@ -57,10 +58,16 @@ export interface SendNotificationParams {
   data: Record<string, any>;
 }
 
+/** The address people open from an email. Set FRONTEND_URL on the live server. */
+const siteUrl = () => (process.env.FRONTEND_URL || 'https://neeshglobal.com').trim().replace(/\/+$/, '');
+
+/** People type these words, so they must never become part of the page in an email. */
+const esc = (value: unknown) =>
+  String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+
 export class NotificationService {
   private static resendClient: Resend | null = null;
   private static resendClientKey: string | null = null;
-  private static readonly FROM_EMAIL = 'notifications@neesh.ai';
   private static testMockSender:
     | ((params: SendNotificationParams) => Promise<{ success: boolean; id?: string }>)
     | null = null;
@@ -111,6 +118,7 @@ export class NotificationService {
       }
 
       const payload = this.buildEmailPayload(type, data);
+      payload.html = payload.html.replace(/href="https:\/\/neesh\.ai\//g, `href="${siteUrl()}/`);
       const { InAppNotificationService } = await import('./InAppNotificationService');
       const prefCheck = await InAppNotificationService.isEmailAllowedForType(params.userId, type);
       if (!prefCheck.allowed) {
@@ -118,7 +126,7 @@ export class NotificationService {
       }
 
       if (!prefCheck.mandatory && prefCheck.unsubscribeToken) {
-        const appUrl = (process.env.FRONTEND_URL || 'https://neesh.ai').replace(/\/+$/, '');
+        const appUrl = siteUrl();
         const unsubUrl = `${appUrl}/unsubscribe?token=${encodeURIComponent(prefCheck.unsubscribeToken)}&category=${encodeURIComponent(prefCheck.category)}`;
         payload.html = `${payload.html}<hr style="border:none;border-top:1px solid #e2e8f0;margin-top:24px;"/><p style="font-size:11px;color:#64748b;">Don't want these emails? <a href="${unsubUrl}">Unsubscribe from this category</a> or <a href="${appUrl}/profile">manage notification settings</a>.</p>`;
       }
@@ -137,6 +145,12 @@ export class NotificationService {
 
       console.log(`[NotificationService] Sending ${type} to ${targetEmail} | Subject: "${payload.subject}"`);
 
+      // While testing, only the people listed here get real email.
+      const onlyTo = (process.env.NOTIFY_ONLY_TO || '').toLowerCase().split(',').map((e) => e.trim()).filter(Boolean);
+      if (onlyTo.length && !onlyTo.includes(targetEmail.toLowerCase())) {
+        return { success: true, id: `skipped-test-${Date.now()}` };
+      }
+
       const client = this.getClient();
       if (!client) {
         if (type === 'DEMOTION_WARNING_DAY1' || type === 'DEMOTION_WARNING_DAY7') {
@@ -149,7 +163,7 @@ export class NotificationService {
 
       // Fire email via Resend
       const result = await client.emails.send({
-        from: this.FROM_EMAIL,
+        from: process.env.RESEND_FROM_EMAIL?.trim() || 'notifications@neesh.ai',
         to: targetEmail,
         subject: payload.subject,
         html: payload.html,
@@ -313,6 +327,7 @@ export class NotificationService {
           html: `
             <h2>New Huddle Offer</h2>
             <p>A founder invited you to a Huddle (${priceRupees > 0 ? `₹${priceRupees}` : 'Free'}).</p>
+            ${data.question ? `<blockquote style="border-left:3px solid #0066ff;padding-left:12px;">${esc(data.question)}</blockquote>` : ''}
             <p><a href="https://neesh.ai/huddles/${data.huddleId || ''}">Review Offer →</a></p>
           `,
         };
@@ -446,6 +461,17 @@ export class NotificationService {
         return {
           subject: `New message from ${data.senderName || 'a founder'} on ${data.projectTitle || 'Neesh'}`,
           html: `<p><strong>${data.senderName || 'Someone'}</strong> sent you a private message regarding <strong>${data.projectTitle || 'your Spotlight access'}</strong>.</p><p>Open Neesh to read and reply.</p>`,
+        };
+      }
+
+      case 'SPARK_INVITE': {
+        return {
+          subject: `A founder invited you to review ${data.startupName || 'a Spark'}`,
+          html: `
+            <h2>You are invited to review ${esc(data.startupName || 'a Spark')}</h2>
+            <p>${esc(data.message || 'A founder would like your feedback on their Spark.')}</p>
+            <p><a href="https://neesh.ai/spark/${data.sparkId || ''}">Open the Spark</a></p>
+          `,
         };
       }
 

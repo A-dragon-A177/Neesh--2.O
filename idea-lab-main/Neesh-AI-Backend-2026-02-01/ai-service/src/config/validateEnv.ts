@@ -15,8 +15,8 @@ const REQUIRED_VARS = [
 ];
 
 const OPTIONAL_BUT_RECOMMENDED = [
-    { name: 'OPENAI_API_KEY', description: 'Required for RAG embeddings' },
-    { name: 'GEMINI_API_KEY', description: 'Required for public chat fallback' },
+    { name: 'OPENAI_API_KEY', description: 'Answers both chatbots and runs their text search (Groq is the backup for answers)' },
+    { name: 'GEMINI_API_KEY', description: 'Only used by the older internal chat and the model list' },
     { name: 'AI_SERVICE_INTERNAL_API_KEY', alternates: ['INTERNAL_API_KEY'], description: 'Required for Spring Boot ↔ AI-service auth' },
     { name: 'REDIS_URL', description: 'Recommended for persistent cache (falls back to in-memory)' },
     { name: 'CASHFREE_APP_ID', description: 'Required for Cashfree Payment Gateway integration' },

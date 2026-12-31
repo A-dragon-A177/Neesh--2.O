@@ -1,5 +1,5 @@
 import { shareLink } from '@/lib/share';
-import { useParams, Link, useNavigate } from "react-router-dom";
+import { useParams, Link } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { getSpotlightTitle } from "@/lib/spotlightTitles";
 import { buildSectionsFromValidationAnswers, isExcludedDataSection } from "@/lib/spotlightSections";
@@ -30,7 +30,10 @@ import { usePublicFAQs } from "@/hooks/useFAQs";
 import CommentSection from "@/components/project/CommentSection";
 import { useQuestions } from "@/hooks/useQuestions";
 import apiClient from "@/lib/api";
+import { Notice } from "@/components/feed/FeedParts";
 import MoreLikeThis from "@/components/project/MoreLikeThis";
+import { PublicSpotlightRedirect } from "@/components/project/PublicSpotlightRedirect";
+import { useBackHome } from "@/lib/sharedLink";
 
 import BlogMetaTags from "@/components/BlogMetaTags";
 import { useAuth } from "@/hooks/useAuth";
@@ -114,7 +117,6 @@ interface BlogPreviewProps {
 }
 
 const BlogPreview = ({ publicId, defaultView, onBack }: BlogPreviewProps) => {
-  const navigate = useNavigate();
   const { id: paramId } = useParams();
   const id = publicId || paramId;
   const { getPublicBlog, getBlog } = useBlogs();
@@ -192,6 +194,7 @@ const BlogPreview = ({ publicId, defaultView, onBack }: BlogPreviewProps) => {
     }
   };
   const { getProject } = useProjects();
+  const backHome = useBackHome();
   const { coverImage } = useCoverImage(id);
   const { faqs, loading: faqsLoading } = usePublicFAQs(id);
   const { reportQuestion } = useQuestions(id);
@@ -229,6 +232,8 @@ const BlogPreview = ({ publicId, defaultView, onBack }: BlogPreviewProps) => {
   const initialWelcomeMessage = blogData?.welcome_message || "Hello. Ask me anything about this startup.";
   const [chatPopupOpen, setChatPopupOpen] = useState(false);
   const [loading, setLoading] = useState(true);
+  /** The founder's preview was opened by someone else. */
+  const [notMine, setNotMine] = useState(false);
   const [loadStartTime] = useState(() => Date.now());
   const [slowLoad, setSlowLoad] = useState(false);
   const [scrollY, setScrollY] = useState(0);
@@ -763,6 +768,7 @@ const BlogPreview = ({ publicId, defaultView, onBack }: BlogPreviewProps) => {
           ? await apiClient.get<any>(`/api/public/projects/id/${id}`, { skipAuth: true }).catch(() => null)
           : await getProject(id).catch(() => null);
         const projectIndustry: string | null = project?.industry ?? null;
+        setNotMine(!publicId && !project);
 
         if (blog || project) {
           // Build sections from blog data
@@ -1256,6 +1262,23 @@ const BlogPreview = ({ publicId, defaultView, onBack }: BlogPreviewProps) => {
           onChange={(e) => updateFeedbackValue(field.label, e.target.value)} />;
     }
   };
+  if (!loading && notMine) {
+    return (
+      <PublicSpotlightRedirect
+        projectId={id}
+        fallback={
+          <main className="mx-auto max-w-xl p-4 md:p-8">
+            <Notice title="This Spotlight is not public yet" text="The founder has not published it, or the link is wrong.">
+              <Button asChild>
+                <Link to="/spotlight">See all Spotlights</Link>
+              </Button>
+            </Notice>
+          </main>
+        }
+      />
+    );
+  }
+
   if (loading) {
     return (
       <div className="min-h-screen bg-background">
@@ -1406,8 +1429,7 @@ const BlogPreview = ({ publicId, defaultView, onBack }: BlogPreviewProps) => {
 
   const goBack = () => {
     if (onBack) onBack();
-    else if (window.history.state?.idx > 0) navigate(-1);
-    else navigate("/spotlight");
+    else backHome();
   };
 
   // Inside a side panel the page is narrow even on a desktop, so the wide layout stays off.
@@ -1440,7 +1462,8 @@ const BlogPreview = ({ publicId, defaultView, onBack }: BlogPreviewProps) => {
   );
 
   const facts = [
-    { label: "Interested", value: String(neeshCount) },
+    // Audience numbers are for the founder only, not for a shared link.
+    ...(publicId ? [] : [{ label: "Interested", value: String(neeshCount) }]),
     ...(blogData?.elevatorPitchDuration ? [{ label: "Pitch", value: `${Math.round(blogData.elevatorPitchDuration)} sec` }] : []),
     { label: "Read", value: `${readingTime} min` },
   ];
@@ -1604,7 +1627,7 @@ const BlogPreview = ({ publicId, defaultView, onBack }: BlogPreviewProps) => {
             </div>
 
             <div className={cn("mx-auto grid max-w-6xl gap-4 px-4 py-6 sm:px-6", wide && "lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[auto_1fr] lg:gap-x-6")}>
-              <dl className={cn("grid min-w-0 gap-2", facts.length === 3 ? "grid-cols-3" : "grid-cols-2", wide && "lg:col-start-1")}>
+              <dl className={cn("grid min-w-0 gap-2", ["grid-cols-1", "grid-cols-2", "grid-cols-3"][facts.length - 1], wide && "lg:col-start-1")}>
                 {facts.map((f) => (
                   <div key={f.label} className="rounded-2xl border border-border bg-card shadow-sm p-4">
                     <dt className="text-[13px] text-muted-foreground">{f.label}</dt>
@@ -2447,6 +2470,9 @@ const BlogPreview = ({ publicId, defaultView, onBack }: BlogPreviewProps) => {
                     <Send className="w-4 h-4" />
                   </Button>
                 </div>
+                <p className="shrink-0 px-4 pb-3 text-[13px] text-muted-foreground">
+                  The founder can read the questions asked here, without your name.
+                </p>
               </div>
             </div>
           )}

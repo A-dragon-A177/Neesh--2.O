@@ -31,7 +31,21 @@ export const chatbotRateLimiter = createRateLimiter({
 // Search endpoint: 10 requests/min per IP
 export const searchRateLimiter = createRateLimiter({
   windowMs: 60 * 1000,
-  maxRequests: 10,
+  maxRequests: 30,
   limiterName: 'SearchRateLimit',
   errorMessage: 'Too many search queries. Please wait a minute before searching again.',
+});
+
+export const searchAnswerRateLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  maxRequests: 30,
+  limiterName: 'SearchAnswerRateLimit',
+});
+
+// AI character Huddles share one small free quota, so one visitor cannot use it all: 40 a day per IP
+export const aiCharacterDailyLimiter = createRateLimiter({
+  windowMs: 24 * 60 * 60 * 1000,
+  maxRequests: 40,
+  limiterName: 'AiCharacterDailyLimit',
+  errorMessage: 'You have used the AI replies for today. Please come back tomorrow.',
 });

@@ -242,10 +242,10 @@ async function runPhase4Tests() {
   const forExplorersPath = path.join(frontendSrcDir, 'pages/ForExplorers.tsx');
   const forExplorersContent = fs.readFileSync(forExplorersPath, 'utf8');
   assert(
-    forExplorersContent.includes('explorerOfferStack') &&
-      forExplorersContent.includes('Commission-free 90 days') &&
+    forExplorersContent.includes('Founding Explorer') &&
+      forExplorersContent.includes('FOUNDING_EXPLORER_COMMISSION_FREE_DAYS') &&
       !/2,500|2500/.test(forExplorersContent),
-    'Test 52: ForExplorers.tsx keeps Founding 90-day commission waiver without Rs 2,500 baseline promise'
+    'Test 52: ForExplorers.tsx takes the Founding commission-free days from the shared number, without Rs 2,500 baseline promise'
   );
 
   // Senior Fast-Track fee ceiling acknowledgment

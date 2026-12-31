@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { lazy, Suspense, useState, useEffect, useCallback, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import Navbar from '@/components/Navbar';
 import FooterSection from '@/components/sections/FooterSection';
@@ -8,7 +8,7 @@ import {
   BASIC_DOMAINS,
   ADVANCED_DOMAINS,
 } from '@/lib/domains';
-import { isHuddlesEnabled } from '@/lib/featureFlags';
+import { AI_CHARACTERS_ENABLED, isHuddlesEnabled } from '@/lib/featureFlags';
 import { useSeo } from '@/components/SeoHead';
 import apiClient from '@/lib/api';
 import { useAuth } from '@/hooks/useAuth';
@@ -24,6 +24,8 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
+
+const AiCharacterCards = AI_CHARACTERS_ENABLED ? lazy(() => import('@/components/aiCharacters/AiCharacterCards')) : null;
 
 interface MarketplaceProfile {
   id: string;
@@ -308,6 +310,15 @@ export const ExplorerMarketplace: React.FC = () => {
             ))}
           </ChipRow>
         </div>
+
+        {AiCharacterCards && !selectedGrade && (
+          <Suspense fallback={null}>
+            <AiCharacterCards
+              domainName={[...BASIC_DOMAINS, ...ADVANCED_DOMAINS].find((d) => d.slug === selectedDomain)?.name}
+              query={searchQuery}
+            />
+          </Suspense>
+        )}
 
         <div className="min-w-0">
             {loading ? (

@@ -152,7 +152,7 @@ export const FounderDashboard = () => {
                         <ResponseProgress count={spark.interactionCount} label={`${spark.interactionCount} of 5 responses`} />
                       </div>
                       <Button asChild variant="outline">
-                        <Link to={`/spark/${spark.id}`} aria-label={`Open ${spark.title}`}>
+                        <Link to={`/spark/${spark.id}?manage=1`} aria-label={`Open ${spark.title}`}>
                           Open <ArrowRight className="text-icon" aria-hidden="true" />
                         </Link>
                       </Button>

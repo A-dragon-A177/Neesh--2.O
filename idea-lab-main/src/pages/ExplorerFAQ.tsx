@@ -7,13 +7,14 @@ import { QuestionList } from "@/components/QuestionList";
 import { useSeo } from "@/components/SeoHead";
 import { Button } from "@/components/ui/button";
 import { HOME_QUESTIONS, MORE_QUESTIONS } from "@/content/questions";
+import { FOUNDING_EXPLORER_COMMISSION_FREE_DAYS, FOUNDING_EXPLORER_MAX_CAP } from "@/constants/pricing";
 import { isPaidHuddlesEnabled } from "@/lib/featureFlags";
 import { isStoreApp } from "@/lib/platform";
 
 const ALL = [...HOME_QUESTIONS, ...MORE_QUESTIONS];
 const PAID = [
   { q: "How do I get paid?", a: "The founder pays first and the money is held. When the talk is finished, your share is added to your balance." },
-  { q: "What does a Founding Explorer get?", a: "The first 65 Explorers get a badge and pay no commission for their first 90 days." },
+  { q: "What does a Founding Explorer get?", a: `The first ${FOUNDING_EXPLORER_MAX_CAP} Explorers get a badge and pay no commission for their first ${FOUNDING_EXPLORER_COMMISSION_FREE_DAYS} days.` },
 ];
 
 export const ExplorerFAQ = () => {
