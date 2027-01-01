@@ -38,9 +38,9 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Neesh uses the camera when you record a pitch or take a photo.</string>
+	<string>Neesh uses the camera when you record a pitch, take a photo or make a video call.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Neesh uses the microphone when you record a pitch video.</string>
+	<string>Neesh uses the microphone when you record a pitch video or make a video call.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Neesh opens your photos when you choose a picture or video to add.</string>
 	<key>UIApplicationSceneManifest</key>

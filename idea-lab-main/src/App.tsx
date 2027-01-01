@@ -11,6 +11,7 @@ import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { ProtectedAdminRoute } from "@/components/ProtectedAdminRoute";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { AppShell } from "@/components/shell/AppShell";
+import { CallProvider } from "@/components/calls/CallProvider";
 import { isStoreApp } from "@/lib/platform";
 
 // ── Backend warmup: wake Render from cold sleep immediately ──
@@ -120,6 +121,7 @@ const App = () => (
           <Toaster />
           <Sonner />
           <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+            <CallProvider>
             <AppShell>
               <Suspense fallback={<PageLoader />}>
                 <Routes>
@@ -191,6 +193,7 @@ const App = () => (
                 </Routes>
               </Suspense>
             </AppShell>
+            </CallProvider>
           </BrowserRouter>
         </TooltipProvider>
       </SubscriptionProvider>

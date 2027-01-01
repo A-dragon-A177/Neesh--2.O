@@ -24,7 +24,7 @@ export default function AiCharacterCards({ domainName, query }: { domainName?: s
         AI <span className="text-link">characters</span>
       </SectionTitle>
       <p className="mb-4 mt-2 text-sm text-muted-foreground">Always free. They are not real people, and their answers do not count as Explorer feedback.</p>
-      <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {visible.map((c) => (
           <li
             key={c.slug}

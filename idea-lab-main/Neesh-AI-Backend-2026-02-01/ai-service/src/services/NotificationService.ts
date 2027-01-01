@@ -29,6 +29,7 @@ export type NotificationType =
   | 'HUDDLE_CANCELLED'
   | 'HUDDLE_STARTING_SOON'
   | 'HUDDLE_OPEN'
+  | 'HUDDLE_MISSED_CALL'
   | 'NOTE_UNLOCKED'
   | 'NOTE_SUBMITTED'
   | 'NOTE_AUTO_ACCEPT_SOON'
@@ -363,6 +364,17 @@ export class NotificationService {
             <h2>Huddle Chat Open</h2>
             <p>Both participants can now message in the Huddle room.</p>
             <p><a href="https://neesh.ai/huddles/${data.huddleId || ''}">Open Huddle Chat →</a></p>
+          `,
+        };
+      }
+
+      case 'HUDDLE_MISSED_CALL': {
+        return {
+          subject: 'You missed a video call on Neesh',
+          html: `
+            <h2>You missed a video call</h2>
+            <p>Open the Huddle to call back or send a message.</p>
+            <p><a href="https://neesh.ai/huddles/${data.huddleId || ''}">Open the Huddle →</a></p>
           `,
         };
       }

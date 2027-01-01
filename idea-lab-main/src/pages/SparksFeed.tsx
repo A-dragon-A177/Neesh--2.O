@@ -273,7 +273,7 @@ export const SparksFeed: React.FC<{ initialMode?: 'sparks' | 'spotlights' }> = (
         </div>
 
             {loading ? (
-              <CardSkeletons label="Loading Sparks" className="grid gap-5 space-y-0 md:grid-cols-2 xl:grid-cols-3" />
+              <CardSkeletons label="Loading Sparks" className="grid grid-cols-1 gap-5 space-y-0 md:grid-cols-2 xl:grid-cols-3" />
             ) : errorMsg && sparks.length === 0 ? (
               <Notice role="alert" title="Could not load Sparks" text={errorMsg}>
                 <Button onClick={() => fetchSparksPage(0, false)}>Try again</Button>
@@ -302,7 +302,7 @@ export const SparksFeed: React.FC<{ initialMode?: 'sparks' | 'spotlights' }> = (
               )
             ) : (
               <div className="space-y-5">
-                <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+                <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
                   {sparks.map((s) => (
                     <SparkCard key={s.id} spark={s} saved={savedIds.has(s.id)} onSave={() => toggleSave(s.id)} onShare={() => share(s.id)} />
                   ))}

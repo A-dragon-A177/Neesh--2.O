@@ -1,4 +1,4 @@
-import { Handshake } from 'lucide-react';
+import { Handshake, Video } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import Navbar from '@/components/Navbar';
@@ -7,6 +7,7 @@ import { CardSkeletons, Notice, SectionTitle, Tag } from '@/components/feed/Feed
 import { ChatBubble, ChatInput, ChatRoom } from '@/components/chat/ChatParts';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
+import { useCalls } from '@/components/calls/callContext';
 import { ReportButton } from '@/components/safety/ReportButton';
 import { isHuddlesEnabled } from '@/lib/featureFlags';
 import {
@@ -38,6 +39,7 @@ function formatTimer(iso?: string | null, nowMs?: number): string {
 export const HuddleChatPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
+  const calls = useCalls();
 
   const [huddle, setHuddle] = useState<HuddleDTO | null>(null);
   const [role, setRole] = useState<'FOUNDER' | 'EXPLORER'>('FOUNDER');
@@ -83,6 +85,11 @@ export const HuddleChatPage: React.FC = () => {
     if (!isHuddlesEnabled()) return;
     void loadAll();
   }, [loadAll]);
+
+  // A long enough call opens the closing note, like 5 messages do.
+  useEffect(() => {
+    if (id && calls.countedHuddle === id) void loadAll();
+  }, [id, calls.countedHuddle, loadAll]);
 
   // Realtime message list subscription — counters always refetched from API, never counted client-side
   useEffect(() => {
@@ -197,6 +204,25 @@ export const HuddleChatPage: React.FC = () => {
               </div>
             )}
 
+            {isChatOpen && calls.enabled && (
+              <section className="flex flex-col gap-4 rounded-3xl border border-border bg-card p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-6">
+                <div>
+                  <SectionTitle icon={Video}>Talk face to face</SectionTitle>
+                  <p className="mt-1 text-base text-muted-foreground">Free video call with the {otherLabel}. Nothing is recorded.</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button disabled={calls.busy} onClick={() => calls.call(huddle.id, otherLabel)}>
+                    Start video call
+                  </Button>
+                  <ReportButton
+                    targetType="PROFILE"
+                    targetId={role === 'FOUNDER' ? huddle.explorer_id : huddle.founder_id}
+                    blockUserId={role === 'EXPLORER' ? huddle.founder_id : undefined}
+                  />
+                </div>
+              </section>
+            )}
+
             {showRoom && (
               <ChatRoom
                 title="Chat"
@@ -206,7 +232,7 @@ export const HuddleChatPage: React.FC = () => {
                     <span className="font-bold text-link">{otherCount}/5</span>
                   </span>
                 }
-                empty={messages.length === 0 ? 'Say hello. You both need to send 5 messages.' : undefined}
+                empty={messages.length === 0 ? calls.enabled ? 'Say hello. Send 5 messages each, or talk for 10 minutes on a video call.' : 'Say hello. You both need to send 5 messages.' : undefined}
                 count={messages.length}
                 error={errorMsg}
                 footer={

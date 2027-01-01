@@ -81,6 +81,7 @@ const backendEnv = {
   ALLOW_LOCAL_STORE: 'false',
   HUDDLES_ENABLED: 'true',
   PAID_HUDDLES_ENABLED: 'false',
+  VIDEO_CALLS_ENABLED: 'true',
   CASHFREE_MOCK: 'true',
   EARLY_ACCESS_ENABLED: 'false',
   DISABLE_EXTERNAL_AI: 'true',

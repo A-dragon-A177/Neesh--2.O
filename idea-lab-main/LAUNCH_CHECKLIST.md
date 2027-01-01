@@ -18,6 +18,7 @@
 - `PAID_HUDDLES_ENABLED` (default `false` — keep `false` until Cashfree deferred settlement is confirmed in writing)
 - `EARLY_ACCESS_ENABLED` (default `false` — 12h Scout early access applies only when ON and >=20 active SCOUT+ Explorers)
 - `ALLOW_LOCAL_STORE` (must be `false` in production)
+- `VIDEO_CALLS_ENABLED` (`true` only after migration `20270125000000_huddle_video_calls.sql`), with `CLOUDFLARE_TURN_KEY_ID` and `CLOUDFLARE_TURN_API_TOKEN` for the backup
 - `IDENTITY_HASH_SECRET` (random >= 16 chars, required when `HUDDLES_ENABLED=true`)
 - `ADMIN_TOKEN_SECRET`
 - `ADMIN_USERNAME` / `ADMIN_PASSWORD`

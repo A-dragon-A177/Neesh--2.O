@@ -13,6 +13,7 @@ import { requireProjectOwnership } from './middleware/projectOwnership';
 import { listQuestions, teachAnswer } from './services/ChatbotQuestionsService';
 import { publicRateLimiter, chatbotRateLimiter, searchRateLimiter, searchAnswerRateLimiter, aiCharacterDailyLimiter } from './middleware/publicRateLimit';
 import { chatWithAiCharacter } from './controllers/AiCharacterController';
+import { VideoCallController } from './controllers/VideoCallController';
 import { signupRateLimiter, otpRateLimiter, passwordResetRateLimiter, adminLoginRateLimiter } from './middleware/authRateLimit';
 import { requireRole } from './middleware/requireRole';
 import { sanitizeChatInput } from './middleware/inputSanitizer';
@@ -379,6 +380,14 @@ app.get('/api/huddles/:id/messages', requireHuddlesEnabled, (req, res) => Huddle
 app.post('/api/huddles/:id/note', requireHuddlesEnabled, requireRole('EXPLORER', 'ADMIN'), (req, res) => HuddleController.submitNote(req, res));
 app.post('/api/huddles/:id/note/accept', requireHuddlesEnabled, (req, res) => HuddleController.acceptNote(req, res));
 app.post('/api/huddles/:id/note/reject', requireHuddlesEnabled, (req, res) => HuddleController.rejectNote(req, res));
+
+// ── Video calls in Huddles ───────────────────────────────────────────
+app.get('/api/video-calls/status', VideoCallController.status);
+app.post('/api/huddles/:id/calls', VideoCallController.start);
+app.post('/api/video-calls/:id/accept', VideoCallController.accept);
+app.post('/api/video-calls/:id/decline', VideoCallController.decline);
+app.post('/api/video-calls/:id/end', VideoCallController.end);
+app.post('/api/video-calls/:id/beat', VideoCallController.beat);
 
 // ── Huddles v2.1 Completion, Reviews & Showcase Consent (T10) ───────
 HuddleCompletionService.registerCompletionTransitionHook();

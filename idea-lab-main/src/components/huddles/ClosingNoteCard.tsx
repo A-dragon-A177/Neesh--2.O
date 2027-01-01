@@ -9,6 +9,7 @@ import {
   submitClosingNote,
   type HuddleDTO,
 } from '@/lib/huddlesApi';
+import { useCalls } from '@/components/calls/callContext';
 import { isHuddlesEnabled } from '@/lib/featureFlags';
 import { HUDDLE_COPY } from './copy';
 import { ErrorLine, FieldLabel, formatIst, HuddleCard } from './parts';
@@ -35,6 +36,7 @@ export const ClosingNoteCard: React.FC<ClosingNoteCardProps> = ({
   noteUnlocked,
   onUpdated,
 }) => {
+  const { enabled: callsOn } = useCalls();
   const [found, setFound] = useState(huddle.note_found || '');
   const [nextSteps, setNextSteps] = useState(huddle.note_next_steps || '');
   const [resource, setResource] = useState(huddle.note_resource || '');
@@ -211,7 +213,7 @@ export const ClosingNoteCard: React.FC<ClosingNoteCardProps> = ({
 
   return (
     <p className="rounded-3xl border border-border bg-card shadow-sm p-5 text-base text-muted-foreground sm:p-6">
-      <span className="font-bold text-foreground">The {HUDDLE_COPY.closingNote} comes last.</span> It opens once you have both sent 5 messages.
+      <span className="font-bold text-foreground">The {HUDDLE_COPY.closingNote} comes last.</span> It opens once you have both sent 5 messages{callsOn ? ', or talked for 10 minutes on a video call' : ''}.
     </p>
   );
 };

@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { AuthShell, BusyLabel, CodeInput, DevCode, Field, OrDivider, PasswordField, PasswordRules, SocialButtons, passwordRules, textButton } from "@/components/auth/AuthParts";
 import { Chip } from "@/components/feed/FeedParts";
 import { SeoHead } from "@/components/SeoHead";
+import { TempDevLogins } from "@/components/dev/TempDevLogins";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { useAuth } from "@/hooks/useAuth";
@@ -626,6 +627,7 @@ const Login = () => {
                 Dev Explorer
               </Button>
             </div>
+            <TempDevLogins getTargetRedirect={getTargetRedirect} disabled={isSubmitting} />
           </div>
         )}
 

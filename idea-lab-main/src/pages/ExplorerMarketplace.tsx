@@ -322,7 +322,7 @@ export const ExplorerMarketplace: React.FC = () => {
 
         <div className="min-w-0">
             {loading ? (
-              <CardSkeletons label="Loading Explorers" className="grid gap-4 space-y-0 sm:grid-cols-2 xl:grid-cols-3" />
+              <CardSkeletons label="Loading Explorers" className="grid grid-cols-1 gap-4 space-y-0 sm:grid-cols-2 xl:grid-cols-3" />
             ) : errorMsg ? (
               <Notice role="alert" title="Could not load Explorers" text="Check your connection and try again.">
                 <Button onClick={fetchProfiles}>Try again</Button>
@@ -340,7 +340,7 @@ export const ExplorerMarketplace: React.FC = () => {
                 <p className="mb-3 text-sm font-semibold text-muted-foreground" role="status">
                   {filteredProfiles.length} Explorer{filteredProfiles.length === 1 ? '' : 's'} available
                 </p>
-                <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
                   {filteredProfiles.map((profile) => (
                     <li
                       key={profile.id}

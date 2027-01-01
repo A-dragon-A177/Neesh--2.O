@@ -69,7 +69,7 @@ export class PushService {
   }
 
   /** Answers true when Firebase accepted the message for at least one of the person's phones. */
-  public static async send(userId: string, message: { title: string; body: string; link?: string | null }): Promise<boolean> {
+  public static async send(userId: string, message: { title: string; body: string; link?: string | null; ttlSeconds?: number }): Promise<boolean> {
     const account = this.account();
     if (!account) return false;
     try {
@@ -93,7 +93,7 @@ export class PushService {
                 notification: { title: message.title.slice(0, 160), body: message.body.slice(0, 500) },
                 data: message.link ? { link: message.link } : {},
                 // Arrives at once, even when the phone is asleep.
-                android: { priority: 'high' },
+                android: { priority: 'high', ...(message.ttlSeconds ? { ttl: `${message.ttlSeconds}s` } : {}) },
               },
             }),
             signal: AbortSignal.timeout(10_000),
