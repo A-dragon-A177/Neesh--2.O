@@ -5,7 +5,7 @@ process.env.SUPABASE_JWT_SECRET = TEST_SECRET;
 process.env.SUPABASE_URL = 'https://dummy.supabase.co';
 process.env.SUPABASE_SERVICE_ROLE_KEY = 'dummy-service-role-key';
 
-const { supabaseAuth } = require('./src/middleware/supabaseAuth');
+const { supabaseAuth } = require('../middleware/supabaseAuth');
 
 function createMockReqRes(authHeader) {
     const req = {

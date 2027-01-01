@@ -7,10 +7,9 @@ import 'dotenv/config';
 import fs from 'fs';
 import path from 'path';
 import {
-  FOUNDING_EXPLORER_BASELINE_PAISE,
   FOUNDING_EXPLORER_MAX_CAP,
-  GRADE_FEE_RANGES,
 } from '../constants/pricing';
+import { GRADE_LADDER, gradeMaxPricePaise } from '../constants/gradeRules';
 import { DomainGatingService } from '../services/DomainGatingService';
 import { PioneerGradeService } from '../services/PioneerGradeService';
 import { ExplorerService, LinkedInRole } from '../services/ExplorerService';
@@ -37,35 +36,25 @@ async function runPhase2Tests() {
   // ── SUITE 1: CONSTANTS & PRICING CONVENTIONS ─────────────────────────────
   console.log('--- Suite 1: Constants & Grade Fee Ranges ---');
   assert(
-    FOUNDING_EXPLORER_BASELINE_PAISE === 250000n,
-    'Founding Explorer baseline credit constant is 250,000 paise (₹2,500)',
-    `Expected 250000n, got ${FOUNDING_EXPLORER_BASELINE_PAISE}`
-  );
-
-  assert(
     FOUNDING_EXPLORER_MAX_CAP === 65,
     'Founding Explorer cap is exactly 65 cumulative platform-wide'
   );
 
   assert(
-    GRADE_FEE_RANGES.SEED.minPaise === 10000n && GRADE_FEE_RANGES.SEED.maxPaise === 50000n,
-    'Seed fee range: ₹100 – ₹500 (10,000 – 50,000 paise)'
+    GRADE_LADDER.NEW.maxPricePaise === 0n &&
+    GRADE_LADDER.SCOUT.maxPricePaise === 0n &&
+    gradeMaxPricePaise('NEW') === 0n &&
+    gradeMaxPricePaise('SCOUT') === 0n,
+    'NEW and SCOUT fee ceilings: ₹0 (Free only)'
   );
   assert(
-    GRADE_FEE_RANGES.RISING.minPaise === 30000n && GRADE_FEE_RANGES.RISING.maxPaise === 150000n,
-    'Rising fee range: ₹300 – ₹1,500 (30,000 – 150,000 paise)'
-  );
-  assert(
-    GRADE_FEE_RANGES.PRO.minPaise === 80000n && GRADE_FEE_RANGES.PRO.maxPaise === 300000n,
-    'Pro fee range: ₹800 – ₹3,000 (80,000 – 300,000 paise)'
-  );
-  assert(
-    GRADE_FEE_RANGES.MASTER.minPaise === 150000n && GRADE_FEE_RANGES.MASTER.maxPaise === 600000n,
-    'Master fee range: ₹1,500 – ₹6,000 (150,000 – 600,000 paise)'
-  );
-  assert(
-    GRADE_FEE_RANGES.ELITE.minPaise === 300000n && GRADE_FEE_RANGES.ELITE.maxPaise === 1000000n,
-    'Elite fee range: ₹3,000 – ₹10,000 (300,000 – 1,000,000 paise)'
+    GRADE_LADDER.SEED.maxPricePaise === 39900n &&
+    GRADE_LADDER.RISING.maxPricePaise === 79900n &&
+    GRADE_LADDER.PRO.maxPricePaise === 199900n &&
+    gradeMaxPricePaise('SEED') === 39900n &&
+    gradeMaxPricePaise('RISING') === 79900n &&
+    gradeMaxPricePaise('PRO') === 199900n,
+    'SEED / RISING / PRO max prices follow GRADE_LADDER: ₹399 / ₹799 / ₹1,999'
   );
 
   // ── SUITE 2: DOMAIN OPEN COMMITMENT (Section N) ───────────────────────────
@@ -115,52 +104,45 @@ async function runPhase2Tests() {
   const oldFounderDate = new Date(now.getTime() - 45 * 24 * 60 * 60 * 1000); // 45 days old (>30d -> weight 1.0)
   const newFounderDate = new Date(now.getTime() - 10 * 24 * 60 * 60 * 1000); // 10 days old (<30d -> weight 0.3)
 
-  // 1. All interactions from new founders (W_i = 0.3)
+  // 1. All interactions weighted equally (no 0.3 new-founder weight), using (17.5 + sum)/(5 + count)
   const newFounderInteractions = [
     { state: 'RATED', founder_rating: 4.0, founder_account_created_at: newFounderDate },
     { state: 'RATED', founder_rating: 5.0, founder_account_created_at: newFounderDate },
     { state: 'RATED', founder_rating: 4.0, founder_account_created_at: newFounderDate },
     { state: 'RATED', founder_rating: 4.0, founder_account_created_at: newFounderDate },
   ];
-  // (4*0.3 + 5*0.3 + 4*0.3 + 4*0.3) / (4 * 0.3) = 17 * 0.3 / 1.2 = 5.1 / 1.2 = 4.25
+  // (17.5 + 17) / (5 + 4) = 34.5 / 9 = 3.8333... -> cut to 2 decimals = 3.83
   const resultNewFounders = PioneerGradeService.computeWARAndPoints(newFounderInteractions, now);
   assert(
-    resultNewFounders.war === 4.25 && resultNewFounders.qualifyingCount === 4,
-    'Pioneer Points WAR: all 4 interactions from new founders (W=0.3) -> correct weighted avg (4.25)'
+    resultNewFounders.war === 3.83 && resultNewFounders.qualifyingCount === 4,
+    'Stage 2 rating: all 4 interactions (no 0.3 weight) -> (17.5+17)/(5+4) truncated to 3.83'
   );
   assert(
-    resultNewFounders.pioneerPoints === Math.floor(4.25 * 100) + 4 * 10, // 425 + 40 = 465
-    'Pioneer Points formula: FLOOR(WAR * 100) + (N * 10) = 465'
+    resultNewFounders.pioneerPoints === Math.floor(3.83 * 100) + 4 * 10,
+    'Pioneer Points formula: FLOOR(WAR * 100) + (N * 10) = 423'
   );
 
   // 2. Truncation without round-up test:
-  // Suppose we have ratings giving raw average 3.8066...
-  // 1 established founder rating 3.8 (W=1.0) and 1 new founder rating 3.82 (W=0.3):
-  // (3.8 * 1.0 + 3.82 * 0.3) / 1.3 = (3.8 + 1.146) / 1.3 = 4.946 / 1.3 = 3.804615...
-  // Truncation must produce 3.80, NOT 3.81.
+  // (17.5 + 5 + 5) / (5 + 2) = 27.5 / 7 = 3.928571... -> cut to 3.92, NOT 3.93
   const truncateTestInteractions = [
-    { state: 'RATED', founder_rating: 3.8, founder_account_created_at: oldFounderDate },
-    { state: 'RATED', founder_rating: 3.82, founder_account_created_at: newFounderDate },
+    { state: 'RATED', founder_rating: 5, founder_account_created_at: oldFounderDate },
+    { state: 'RATED', founder_rating: 5, founder_account_created_at: newFounderDate },
   ];
   const truncateResult = PioneerGradeService.computeWARAndPoints(truncateTestInteractions, now);
   assert(
-    truncateResult.war === 3.80,
-    'WAR strictly truncates (FLOOR) to 2 decimal places without round-up: raw ~3.8046 -> 3.80',
-    `Expected 3.80, got ${truncateResult.war} (raw: ${truncateResult.rawWar})`
+    truncateResult.war === 3.92,
+    'Rating strictly truncates (FLOOR) to 2 decimal places without round-up: raw 3.9285... -> 3.92',
+    `Expected 3.92, got ${truncateResult.war} (raw: ${truncateResult.rawWar})`
   );
 
-  // 3. Another truncation test where 3rd digit is >= 5:
-  // (4.0 * 1.0 + 3.71 * 1.0 + 3.71 * 1.0) / 3.0 = 11.42 / 3 = 3.806666...
-  const truncateAboveFive = [
-    { state: 'RATED', founder_rating: 4.0, founder_account_created_at: oldFounderDate },
-    { state: 'RATED', founder_rating: 3.71, founder_account_created_at: oldFounderDate },
-    { state: 'RATED', founder_rating: 3.71, founder_account_created_at: oldFounderDate },
-  ];
-  const truncateAboveFiveResult = PioneerGradeService.computeWARAndPoints(truncateAboveFive, now);
+  // 3. Silence (unrated / auto-completed) is ignored cleanly (no synthetic 3.0 rating):
+  const silenceIgnored = PioneerGradeService.computeWARAndPoints(
+    [{ state: 'COMPLETE', founder_rating: null, is_auto_completed: true }],
+    now
+  );
   assert(
-    truncateAboveFiveResult.war === 3.80,
-    'WAR strict truncation test (raw = 3.80666...): must be 3.80, NOT 3.81',
-    `Expected 3.80, got ${truncateAboveFiveResult.war}`
+    silenceIgnored.qualifyingCount === 0 && silenceIgnored.war === 0,
+    'Silence = 3.0 removed: unrated interaction yields qualifyingCount=0'
   );
 
   // ── SUITE 5: GRADE BOUNDARY CONDITIONS ────────────────────────────────────
@@ -257,19 +239,18 @@ async function runPhase2Tests() {
     'Grade MASTER boundary: N=25, WAR=4.30, re-verified <365d -> qualifies'
   );
 
-  // ELITE boundary: N >= 50, WAR >= 4.50, >=10 Master interactions -> Admin required
+  // ELITE boundary: N >= 50, WAR >= 4.50 -> Admin required
   const elitePass = PioneerGradeService.evaluateAdvancement({
     currentGrade: 'MASTER',
     war: 4.50,
     n: 50,
     linkedinVerified: true,
     linkedinVerifiedAt: new Date(now.getTime() - 50 * 24 * 60 * 60 * 1000),
-    masterFounderInteractionsCount: 10,
     spikeFlagged: false,
   });
   assert(
     elitePass.qualifies && elitePass.targetGrade === 'ELITE' && elitePass.requiresAdmin === true,
-    'Grade ELITE boundary: N=50, WAR=4.50, 10 Master interactions -> qualifies with Admin requirement'
+    'Grade ELITE boundary: N=50, WAR=4.50 -> qualifies with Admin requirement'
   );
 
   // ── SUITE 6: SENIOR FAST-TRACK TENURE PARSING ────────────────────────────
@@ -314,16 +295,15 @@ async function runPhase2Tests() {
   // ── SUITE 7: UNRATED AUTO-COMPLETE & SPIKE DETECTION ──────────────────────
   console.log('\n--- Suite 7: Unrated Auto-Complete & Spike Detection ---');
 
-  // Unrated auto-complete: interaction older than 7 days -> treated as rating 3.0 at weight 0.5
+  // Unrated auto-complete (Stage 2 Item 13): no silence=3.0 fallback; only the rated 4.0 counts: (17.5 + 4.0) / 6 = 3.5833 -> 3.58
   const autoCompletedInteractions = [
     { state: 'COMPLETE', is_auto_completed: true, founder_rating: null },
     { state: 'RATED', founder_rating: 4.0, founder_account_created_at: oldFounderDate },
   ];
-  // (3.0 * 0.5 + 4.0 * 1.0) / (0.5 + 1.0) = (1.5 + 4.0) / 1.5 = 5.5 / 1.5 = 3.666... -> 3.66
   const autoResult = PioneerGradeService.computeWARAndPoints(autoCompletedInteractions, now);
   assert(
-    autoResult.war === 3.66 && autoResult.qualifyingCount === 2,
-    'Unrated auto-complete: interaction older than 7 days -> state = COMPLETE, rating = NULL, WAR treats as 3.0 at weight 0.5 (3.66)'
+    autoResult.war === 3.58 && autoResult.qualifyingCount === 1,
+    'Unrated auto-complete: interaction with rating = NULL is excluded (silence=3.0 removed); (17.5+4)/(5+1) = 3.58'
   );
 
   // Spike check: interaction_count_7d = 4, avg_weekly_90d = 1 -> 4 > 3 * 1 -> spike flagged

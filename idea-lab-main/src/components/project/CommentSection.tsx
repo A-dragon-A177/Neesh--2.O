@@ -1,8 +1,10 @@
+import { MessageSquare } from "lucide-react";
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { MessageCircle, Send, Loader2, ChevronDown, ChevronUp } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { Textarea } from "@/components/ui/textarea";
+import { Avatar, SectionTitle } from "@/components/feed/FeedParts";
+import { timeAgo } from "@/lib/timeAgo";
 import apiClient from "@/lib/api";
 
 interface Comment {
@@ -24,7 +26,8 @@ const CommentSection = ({ projectId, onRequireSignIn, user }: CommentSectionProp
     const [email, setEmail] = useState("");
     const [text, setText] = useState("");
     const [submitting, setSubmitting] = useState(false);
-    const [isOpen, setIsOpen] = useState(false);
+    const [errorMsg, setErrorMsg] = useState<string | null>(null);
+    const accountName = user?.user_metadata?.full_name || user?.user_metadata?.name || "";
 
     // Fetch comments from backend REST API
     const fetchComments = async () => {
@@ -54,174 +57,95 @@ const CommentSection = ({ projectId, onRequireSignIn, user }: CommentSectionProp
         return () => clearInterval(timer);
     }, [projectId]);
 
-    const handleInputFocus = () => {
-        if (!user && onRequireSignIn) {
-            onRequireSignIn();
-        }
-    };
-
     const handleSubmit = async () => {
-        if (!user && onRequireSignIn) {
-            onRequireSignIn();
+        if (!user) {
+            onRequireSignIn?.();
             return;
         }
         if (!name.trim() || !text.trim() || submitting) return;
         setSubmitting(true);
+        setErrorMsg(null);
 
         try {
             const resolvedEmail = email.trim() ||
-                `${name.trim().toLowerCase().replace(/\s+/g, '.')}.${Date.now()}@comment.anonymous`;
+                `${name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '.')}.${Date.now()}@comment.anonymous`;
 
             await apiClient.post(`/api/public/projects/${projectId}/feedback`, {
                 name: name.trim(),
                 email: resolvedEmail,
                 feedbackText: text.trim(),
                 feedbackSource: "Comment",
-            }, { skipAuth: true });
+            });
 
             setText("");
-            fetchComments();
+            await fetchComments();
         } catch (err) {
             console.error("Exception posting comment:", err);
+            setErrorMsg(err instanceof Error && !err.message.startsWith("Request failed") ? err.message : "Could not post your comment. Please try again.");
         } finally {
             setSubmitting(false);
         }
     };
 
-    const formatTime = (iso: string) => {
-        const d = new Date(iso);
-        const now = new Date();
-        const diffMs = now.getTime() - d.getTime();
-        const diffMin = Math.floor(diffMs / 60000);
-        if (diffMin < 1) return "Just now";
-        if (diffMin < 60) return `${diffMin}m ago`;
-        const diffHr = Math.floor(diffMin / 60);
-        if (diffHr < 24) return `${diffHr}h ago`;
-        const diffDay = Math.floor(diffMin / 24);
-        if (diffDay < 7) return `${diffDay}d ago`;
-        return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-    };
-
     return (
-        <div className="w-full px-4 sm:px-6 py-4 sm:py-6">
-            <div className="max-w-5xl mx-auto">
-                <div className="relative bg-card border border-border/50 rounded-3xl p-4 sm:p-6 shadow-sm overflow-hidden transition-all duration-300">
-                    {/* Clickable Accordion Dropdown Header */}
-                    <button
-                        type="button"
-                        onClick={() => setIsOpen(prev => !prev)}
-                        className="w-full flex items-center justify-between text-left group cursor-pointer focus:outline-none"
-                    >
-                        <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center group-hover:scale-105 transition-transform">
-                                <MessageCircle className="w-5 h-5 text-primary" />
-                            </div>
-                            <div>
-                                <h3 className="text-base sm:text-lg font-semibold text-foreground flex items-center gap-2">
-                                    Comments
-                                    <span className="text-xs px-2.5 py-0.5 rounded-full bg-muted text-muted-foreground font-medium">
-                                        {comments.length}
-                                    </span>
-                                </h3>
-                                <p className="text-xs sm:text-sm text-muted-foreground">
-                                    {isOpen ? "Click to collapse comments" : "Click to view and add comments"}
-                                </p>
-                            </div>
-                        </div>
+        <section aria-labelledby="comments-title" className="rounded-3xl border border-border bg-card shadow-sm p-5 sm:p-8">
+            <SectionTitle id="comments-title" icon={MessageSquare}>Comments ({comments.length})</SectionTitle>
 
-                        {/* Dropdown Button on Right */}
-                        <div className="w-9 h-9 rounded-full bg-muted/50 group-hover:bg-muted flex items-center justify-center text-foreground transition-colors shrink-0">
-                            {isOpen ? (
-                                <ChevronUp className="w-5 h-5 text-foreground" />
-                            ) : (
-                                <ChevronDown className="w-5 h-5 text-foreground" />
-                            )}
-                        </div>
-                    </button>
-
-                    {/* Collapsible Dropdown Content */}
-                    {isOpen && (
-                        <div className="pt-6 border-t border-border/40 mt-4 space-y-6 animate-in fade-in slide-in-from-top-2 duration-200">
-                            {/* Comment Form */}
-                    <div className="space-y-3 mb-8 p-4 bg-muted/30 rounded-2xl border border-border/30">
-                        <div className="flex flex-col sm:flex-row gap-2">
-                            <Input
-                                value={name}
-                                onChange={(e) => setName(e.target.value)}
-                                onFocus={handleInputFocus}
-                                placeholder="Your name *"
-                                className="bg-background h-10"
-                            />
-                            <Input
-                                value={email}
-                                onChange={(e) => setEmail(e.target.value)}
-                                onFocus={handleInputFocus}
-                                placeholder="Email (optional)"
-                                type="email"
-                                className="bg-background h-10"
-                            />
-                        </div>
-                        <div className="flex gap-2">
-                            <Input
-                                value={text}
-                                onChange={(e) => setText(e.target.value)}
-                                onFocus={handleInputFocus}
-                                placeholder="Write a comment..."
-                                className="flex-1 bg-background"
-                                onKeyDown={(e) => {
-                                    if (e.key === "Enter" && !e.shiftKey) {
-                                        e.preventDefault();
-                                        handleSubmit();
-                                    }
-                                }}
-                            />
-                            <Button
-                                onClick={handleSubmit}
-                                disabled={!name.trim() || !text.trim() || submitting}
-                                size="icon"
-                                className="rounded-xl shrink-0"
-                            >
-                                {submitting ? (
-                                    <Loader2 className="w-4 h-4 animate-spin" />
-                                ) : (
-                                    <Send className="w-4 h-4" />
-                                )}
-                            </Button>
-                        </div>
+            {user ? (
+                <form
+                    className="mt-4"
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        handleSubmit();
+                    }}
+                >
+                    {!accountName && (
+                        <Input
+                            aria-label="Your name"
+                            value={name}
+                            onChange={(e) => setName(e.target.value)}
+                            placeholder="Your name"
+                            className="mb-2"
+                        />
+                    )}
+                    <Textarea
+                        aria-label="Your comment"
+                        rows={2}
+                        value={text}
+                        onChange={(e) => setText(e.target.value)}
+                        placeholder="Write a comment"
+                    />
+                    {errorMsg && <p role="alert" className="mt-2 text-sm font-semibold text-red-700">{errorMsg}</p>}
+                    <div className="mt-3 flex justify-end">
+                        <Button type="submit" variant="secondary" disabled={!name.trim() || !text.trim() || submitting}>
+                            {submitting ? "Posting" : "Post comment"}
+                        </Button>
                     </div>
-
-                    {/* Comments List */}
-                    {comments.length === 0 ? (
-                        <div className="text-center py-8">
-                            <MessageCircle className="w-10 h-10 text-muted-foreground/30 mx-auto mb-3" />
-                            <p className="text-muted-foreground text-sm">No comments yet. Be the first to share your thoughts!</p>
-                        </div>
-                    ) : (
-                        <div className="space-y-4">
-                            {comments.map((comment) => (
-                                <div
-                                    key={comment.id}
-                                    className="group flex gap-3 p-4 rounded-xl hover:bg-muted/30 transition-colors"
-                                >
-                                    <div className="w-9 h-9 rounded-full bg-gradient-to-br from-primary/30 to-accent/30 flex items-center justify-center text-sm font-semibold text-foreground shrink-0">
-                                        {comment.name.charAt(0).toUpperCase()}
-                                    </div>
-                                    <div className="flex-1 min-w-0">
-                                        <div className="flex items-baseline gap-2 mb-1">
-                                            <span className="font-medium text-foreground text-sm">{comment.name}</span>
-                                            <span className="text-xs text-muted-foreground">{formatTime(comment.timestamp)}</span>
-                                        </div>
-                                        <p className="text-sm text-foreground/80 leading-relaxed">{comment.text}</p>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                    )}
-                        </div>
-                    )}
+                </form>
+            ) : (
+                <div className="mt-4 flex flex-col gap-3 rounded-2xl bg-muted p-4 sm:flex-row sm:items-center sm:justify-between">
+                    <span className="text-sm">Sign in to leave a comment.</span>
+                    <Button type="button" variant="outline" onClick={onRequireSignIn}>Sign in</Button>
                 </div>
-            </div>
-        </div>
+            )}
+
+            {comments.length === 0 ? (
+                <p className="py-8 text-center text-base text-muted-foreground">No comments yet.</p>
+            ) : (
+                <ul className="mt-2 divide-y divide-border">
+                    {comments.map((comment) => (
+                        <li key={comment.id} className="flex gap-3 py-5">
+                            <Avatar name={comment.name} />
+                            <div className="min-w-0 flex-1">
+                                <p className="text-sm font-semibold">{comment.name}</p>
+                                <p className="text-[13px] text-muted-foreground">{timeAgo(comment.timestamp)}</p>
+                                <p className="mt-2 whitespace-pre-wrap break-words text-base leading-relaxed">{comment.text}</p>
+                            </div>
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </section>
     );
 };
 

@@ -13,6 +13,9 @@
 import { v4 as uuidv4 } from 'uuid';
 import { supabase } from '../config/supabase';
 import { PLATFORM_SYSTEM_ID } from '../constants/pricing';
+import { canCharge, gradeMaxPricePaise } from '../constants/gradeRules';
+import { HUDDLE_MIN_PAID_PAISE } from '../constants/huddlePricing';
+import { AbuseCaseService } from './AbuseCaseService';
 import { CashfreeService } from './CashfreeService';
 import { CommissionService } from './CommissionService';
 import { LedgerService } from './LedgerService';
@@ -37,6 +40,8 @@ export class DirectRequestService {
       throw new Error('founderId, explorerId, and spotlightId are required');
     }
 
+    await AbuseCaseService.assertNotBanned(founderId);
+
     const trimmedMsg = (message || '').trim();
     if (!trimmedMsg) {
       throw new Error('Message is required');
@@ -45,10 +50,10 @@ export class DirectRequestService {
       throw new Error(`Message exceeds maximum limit of 500 characters (length: ${trimmedMsg.length})`);
     }
 
-    // 1. Fetch Explorer profile & lock fee
+    // 1. Fetch Explorer profile & lock fee (with fresh DB grade, ban, and pause checks per Item 23)
     const { data: explorer, error: explorerError } = await supabase
       .from('explorer_profiles')
-      .select('id, user_id, fee_min_paise, fee_max_paise, pioneer_grade, state')
+      .select('id, user_id, fee_min_paise, fee_max_paise, pioneer_grade, state, is_banned')
       .eq('id', explorerId)
       .maybeSingle();
 
@@ -56,19 +61,65 @@ export class DirectRequestService {
       throw new Error(`Explorer not found: ${explorerError?.message || explorerId}`);
     }
 
+    if (explorer.is_banned || explorer.pioneer_grade === 'SUSPENDED' || explorer.pioneer_grade === 'DELETED') {
+      throw new Error('USER_BANNED: Explorer account is banned from Direct Requests');
+    }
+
     if (explorer.state !== 'ACTIVE') {
       throw new Error('Explorer profile is not active for direct requests');
     }
 
-    // V20: Direct Requests cannot be sent to SCOUT-grade Explorers
-    if (explorer.pioneer_grade === 'SCOUT') {
-      throw new Error('SCOUT_GRADE_INELIGIBLE: Direct Requests cannot be sent to Scout-grade Explorers. The Explorer must reach Seed grade first.');
+    // Direct Requests are only allowed for charge-eligible grades (SEED, RISING, PRO)
+    const grade = explorer.pioneer_grade || 'NEW';
+    const gradeMax = gradeMaxPricePaise(grade);
+    if (!canCharge(grade) || gradeMax <= 0n) {
+      throw new Error(
+        `CHARGE_INELIGIBLE: Direct Requests cannot be sent to ${grade}-grade Explorers. The Explorer must reach Seed grade first.`
+      );
     }
 
-    // Lock fee to fee_min_paise (or fallback to standard SEED 10000n)
-    const feePaise = explorer.fee_min_paise ? BigInt(explorer.fee_min_paise) : 10000n;
-    if (feePaise <= 0n) {
-      throw new Error('Explorer fee must be strictly positive');
+    // Check active rating warning, penalty, complaint, and payout change pauses
+    const now = new Date();
+    const [{ data: gs, error: gsErr }, { data: priv, error: privErr }] = await Promise.all([
+      supabase
+        .from('explorer_grade_state')
+        .select('paid_blocked, penalty_paid_paused_until, complaint_paused_until')
+        .eq('explorer_id', explorerId)
+        .maybeSingle(),
+      supabase
+        .from('explorer_private')
+        .select('payout_paused_until, payout_review_status')
+        .eq('explorer_id', explorerId)
+        .maybeSingle(),
+    ]);
+    if (gsErr || privErr) {
+      throw new Error('WARNING_STATUS_UNAVAILABLE: Unable to verify Explorer paid status right now');
+    }
+    if (gs?.paid_blocked) {
+      throw new Error('PAID_HUDDLES_PAUSED: Explorer is under a rating warning pause');
+    }
+    if (gs?.penalty_paid_paused_until && new Date(gs.penalty_paid_paused_until) > now) {
+      throw new Error('PAID_HUDDLES_PAUSED: Explorer is under a 90-day abuse penalty pause');
+    }
+    if (gs?.complaint_paused_until && new Date(gs.complaint_paused_until) > now) {
+      throw new Error('PAID_HUDDLES_PAUSED: Explorer is under a 30-day complaint pause');
+    }
+    if (priv?.payout_paused_until && new Date(priv.payout_paused_until) > now) {
+      throw new Error('PAID_HUDDLES_PAUSED: Explorer paid activity is paused for 14 days after payout change');
+    }
+    if (priv?.payout_review_status === 'MISMATCH_HELD' || priv?.payout_review_status === 'ADMIN_REJECTED') {
+      throw new Error('PAYOUT_NAME_HELD: Explorer payout identity review is held or rejected');
+    }
+
+    // Lock fee to explorer's explicit positive fee_min_paise within [19900n, gradeMax]
+    if (!explorer.fee_min_paise) {
+      throw new Error('Explorer fee must be set and strictly positive');
+    }
+    const feePaise = BigInt(explorer.fee_min_paise);
+    if (feePaise < HUDDLE_MIN_PAID_PAISE || feePaise > gradeMax) {
+      throw new Error(
+        `PRICE_OUT_OF_GRADE_BOUNDS: Explorer fee (${feePaise}) must be between ${HUDDLE_MIN_PAID_PAISE} and ${gradeMax} paise for ${grade} grade`
+      );
     }
 
     // 2. Check founder balance if applyBalance is enabled
@@ -489,7 +540,7 @@ export class DirectRequestService {
           status: 'COMPLETED',
           metadata: {
             waived: true,
-            reason: 'FOUNDING_EXPLORER_90_DAY_BENEFIT',
+            reason: 'FOUNDING_EXPLORER_BENEFIT',
             explorer_id: request.explorer_id,
           },
         });

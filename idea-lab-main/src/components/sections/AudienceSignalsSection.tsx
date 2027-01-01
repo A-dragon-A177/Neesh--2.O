@@ -10,30 +10,30 @@ const SIGNAL_CARDS = [
     title: "Confusion & Gap Detection",
     desc: "Automatically spot where visitors drop off, get confused, or raise objections on your Spotlight page.",
     metrics: [
-      { label: "Clarity Index", val: "94%" },
-      { label: "Gaps Identified", val: "3 core" },
+      { label: "Tracking", val: "Real-time" },
+      { label: "Signals", val: "Per page" },
     ],
   },
   {
     icon: ShoppingBag,
-    color: "#09daed",
+    color: "#007AFF",
     badge: "CONVERSION SIGNALS",
-    title: "Validated Buyers & Pilot Cohorts",
-    desc: "Track high-intent audience members who express willingness to pay and join your early pilot cohorts.",
+    title: "Interested Leads & Pilot Cohorts",
+    desc: "Track high-intent audience members who express interest and request access to your pilot cohort.",
     metrics: [
-      { label: "Validated Buyers", val: "20.9k+" },
-      { label: "Intent Score", val: "High" },
+      { label: "Leads", val: "Verified" },
+      { label: "Export", val: "CSV ready" },
     ],
   },
   {
     icon: MessageSquare,
     color: "#10b981",
     badge: "REAL-TIME AUDIENCE",
-    title: "Audience POV & Custom Feedbacks",
-    desc: "Capture direct reactions, questions, and qualitative feedback through interactive Spotlight widgets.",
+    title: "Audience Feedback & Questions",
+    desc: "Capture direct reactions, unanswered chatbot questions, and access requests in one founder inbox.",
     metrics: [
-      { label: "Feedback Signals", val: "10.5k+" },
-      { label: "POV Response Rate", val: "88%" },
+      { label: "Feedback", val: "Grounded" },
+      { label: "Access", val: "1:1 chat" },
     ],
   },
 ];
@@ -44,13 +44,13 @@ export default function AudienceSignalsSection() {
   return (
     <section className="relative bg-gradient-to-b from-slate-200/70 via-slate-100/70 to-slate-200/70 py-12 md:py-16 overflow-hidden">
       {/* Subtle background glow */}
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-[#09daed]/5 blur-[150px] pointer-events-none" />
+      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-tint blur-[150px] pointer-events-none" />
 
       {/* Grid pattern */}
       <div
         className="absolute inset-0 opacity-[0.02]"
         style={{
-          backgroundImage: `linear-gradient(#09daed 1px, transparent 1px), linear-gradient(90deg, #09daed 1px, transparent 1px)`,
+          backgroundImage: `linear-gradient(#007AFF 1px, transparent 1px), linear-gradient(90deg, #007AFF 1px, transparent 1px)`,
           backgroundSize: "60px 60px",
         }}
       />
@@ -61,7 +61,7 @@ export default function AudienceSignalsSection() {
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={inView ? { opacity: 1, y: 0 } : {}}
-            className="text-[#09daed] text-sm font-bold tracking-[0.25em] uppercase mb-4"
+            className="text-link text-sm font-bold tracking-[0.25em] uppercase mb-4"
           >
             Audience Intelligence
           </motion.div>
@@ -72,7 +72,7 @@ export default function AudienceSignalsSection() {
             className="text-4xl md:text-5xl font-extrabold text-gray-950 mb-4"
           >
             Turn visitor signals into{" "}
-            <span className="text-[#09daed]">validated buyers</span>
+            <span className="text-link">validated buyers</span>
           </motion.h2>
           <motion.p
             initial={{ opacity: 0, y: 20 }}
@@ -95,7 +95,7 @@ export default function AudienceSignalsSection() {
                 initial={{ opacity: 0, y: 30 }}
                 animate={inView ? { opacity: 1, y: 0 } : {}}
                 transition={{ duration: 0.6, delay: 0.2 + i * 0.15 }}
-                className="group relative bg-white border border-gray-200 hover:border-[#09daed]/40 p-6 md:p-8 transition-all duration-300 flex flex-col justify-between hover:shadow-[0_12px_40px_rgba(9,218,237,0.12)] hover:-translate-y-1"
+                className="group relative bg-white border border-gray-200 hover:border-foreground/25 p-6 md:p-8 transition-all duration-300 flex flex-col justify-between hover:shadow-md hover:-translate-y-1"
               >
                 {/* Top scanning line on hover */}
                 <div className="absolute inset-0 overflow-hidden pointer-events-none">
@@ -151,7 +151,7 @@ export default function AudienceSignalsSection() {
       </div>
 
       {/* Section divider */}
-      <div className="absolute bottom-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-[#09daed]/20 to-transparent" />
+      <div className="absolute bottom-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-tint to-transparent" />
     </section>
   );
 }

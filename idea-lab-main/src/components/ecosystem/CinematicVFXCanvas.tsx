@@ -45,7 +45,7 @@ export const CinematicVFXCanvas: React.FC<{
 
     const blackHoles: BlackHolePull[] = [];
     // Ultra-clean Neesh AI Cyan & Sky Blue Palette
-    const colors = ['#09daed', '#0ea5e9', '#38bdf8', '#7dd3fc', '#e0f2fe'];
+    const colors = ['#007AFF', '#0ea5e9', '#38bdf8', '#7dd3fc', '#e0f2fe'];
 
     // Subtle, clean ambient space dust specks
     const ambientDust: { x: number; y: number; vx: number; vy: number; size: number; alpha: number; color: string }[] = [];
@@ -187,7 +187,7 @@ export const CinematicVFXCanvas: React.FC<{
             bh.y,
             currentCoreR * 2.2
           );
-          haloGrad.addColorStop(0, 'rgba(9, 218, 237, 0.75)');
+          haloGrad.addColorStop(0, 'rgba(0,122,255, 0.75)');
           haloGrad.addColorStop(0.5, 'rgba(14, 165, 233, 0.2)');
           haloGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
 
@@ -200,7 +200,7 @@ export const CinematicVFXCanvas: React.FC<{
           ctx.beginPath();
           ctx.arc(bh.x, bh.y, currentCoreR, 0, Math.PI * 2);
           ctx.fillStyle = '#020617';
-          ctx.shadowColor = '#09daed';
+          ctx.shadowColor = '#007AFF';
           ctx.shadowBlur = 15;
           ctx.fill();
 

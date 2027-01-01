@@ -1,0 +1,122 @@
+{
+  "pricing": {
+    "ask": "Who pays today, and what does the problem cost them?",
+    "advise": "Price from what the problem costs the buyer, not from what the product costs you. Then test it with real people who can say no.",
+    "step": "Ask five possible buyers to pay a price that feels slightly high, and write down what they say."
+  },
+  "users": {
+    "ask": "Where do the people with this problem already spend time?",
+    "advise": "Do not wait for people to find you. Pick one small group, go where they already are, and help them one by one.",
+    "step": "Talk to ten people from one group this week, and help each of them by hand."
+  },
+  "retention": {
+    "ask": "When do people stop, on day one or after a month?",
+    "advise": "People usually leave because they never reached the useful part, or because the need was rare. Find out which one it is before you add features.",
+    "step": "Call five people who stopped, and ask what they used instead."
+  },
+  "hiring": {
+    "ask": "Which work is stuck because nobody has time for it?",
+    "advise": "Hire for the work that hurts most, not for a title. Give a small paid task before a full offer.",
+    "step": "Write down the three results this person must deliver in 90 days."
+  },
+  "funding": {
+    "ask": "What would this money let you prove?",
+    "advise": "Raise when you know what the money will prove. Real customers make every investor talk easier, and some companies never need to raise.",
+    "step": "Write one page: the problem, the proof so far, and what the money will prove."
+  },
+  "idea": {
+    "ask": "Who has this problem often enough to look for a fix?",
+    "advise": "An idea is good when a clear group already spends time or money on a poor fix. Praise from friends proves little.",
+    "step": "Ask ten people how they solve this today. Do not show your idea until the end."
+  },
+  "competition": {
+    "ask": "Which customers does that rival serve badly?",
+    "advise": "A rival proves the need is real. Do not copy them back. Win the customers they ignore, and serve them much better.",
+    "step": "List three things their customers complain about, and fix one of them."
+  },
+  "launch": {
+    "ask": "What is the worst thing that could go wrong on day one?",
+    "advise": "Launch small as soon as it is safe and useful for a few people. Waiting for perfect mostly delays the learning.",
+    "step": "Give it to ten people, and watch without explaining."
+  },
+  "team": {
+    "ask": "What exactly do you both want that is different?",
+    "advise": "Most fights are about roles or goals that nobody wrote down. Talk about the goal first, then say who decides what.",
+    "step": "Sit together for one hour, and write who has the last word in each area."
+  },
+  "decision": {
+    "ask": "If this goes wrong, can you undo it?",
+    "advise": "If you can undo it, choose today and learn. If you cannot, slow down and test the riskiest part first.",
+    "step": "Set a date for the decision, and write down what would change your mind."
+  },
+  "cost": {
+    "ask": "Which single part or step costs the most?",
+    "advise": "Break the cost into parts, and work on the biggest one first. Small savings everywhere rarely save a company.",
+    "step": "List your five largest costs, and question the top one."
+  },
+  "focus": {
+    "ask": "If you could keep only one thing, which one would customers miss?",
+    "advise": "Doing many things usually means nobody has chosen. Keep the one that customers would miss, and pause the rest for a month.",
+    "step": "Pick one main goal for the next 30 days, and tell your team what stops."
+  },
+  "stress": {
+    "ask": "What part feels heaviest right now?",
+    "advise": "Being tired makes each problem look bigger. Rest is part of the work, and so is telling somebody. You do not have to carry this alone.",
+    "step": "Take one full day off, and tell one person you trust how it really feels."
+  },
+  "impact": {
+    "ask": "What changes for one person because of you?",
+    "advise": "Choose one result that matters, and count it the same way each month. One honest number beats a long report.",
+    "step": "Pick one number, and measure it for your last ten customers."
+  },
+  "tech": {
+    "ask": "What would you do by hand if AI did not exist?",
+    "advise": "Use AI where it removes slow work and a mistake is easy to notice. If simple rules do the job, use simple rules.",
+    "step": "Do the job by hand for ten customers, and see which part repeats."
+  },
+  "failure": {
+    "ask": "What did you learn that you did not know before?",
+    "advise": "A failed try is useful only if you name the reason. Separate a bad idea from bad timing or poor execution.",
+    "step": "Write one page on what happened, and what you will do differently."
+  },
+  "start": {
+    "ask": "Which problem do you know better than most people?",
+    "advise": "Start with a problem you know well, talk to people who have it, and sell a small version before you build a big one. Papers and logos can wait.",
+    "step": "Talk to ten people who have the problem, and ask how they handle it today."
+  },
+  "nomoney": {
+    "ask": "What can you sell or do by hand this week?",
+    "advise": "Begin with something that needs time and not money: a service, an order taken in advance, or a small test. Let customers pay for the next step.",
+    "step": "Offer to solve the problem by hand for one paying customer."
+  },
+  "notech": {
+    "ask": "What is the smallest version you could run with a form and a phone?",
+    "advise": "You do not need code to test an idea. Use a form, a sheet and messages first. Look for a technical partner once people want it.",
+    "step": "Run the service by hand for five people, using tools you already know."
+  },
+  "quitjob": {
+    "ask": "How many months can you live without a salary?",
+    "advise": "Do not leave because of a feeling. Test on evenings and weekends, save some months of costs, and leave when customers pull you.",
+    "step": "Write down the number of paying customers that would make you leave."
+  },
+  "succeed": {
+    "ask": "What does success look like to you in five years?",
+    "advise": "There is no secret. Pick a problem you can stay with, get a little better every week, and stay honest with people. Luck plays a part too.",
+    "step": "Choose one skill or habit, and practise it each day this week."
+  },
+  "learn": {
+    "ask": "What do you need to be able to do next month?",
+    "advise": "Learn what your next step needs, and use it the same day. One book used well beats ten books read quickly.",
+    "step": "Pick one topic for this week, and use it on your own startup."
+  },
+  "aiwrong": {
+    "ask": "What kind of question does it get wrong most often?",
+    "advise": "Collect real questions, mark each answer right or wrong, and look for the pattern. Let a person check the risky answers, and let the AI say that it does not know.",
+    "step": "Check 50 real answers by hand, and group the mistakes."
+  },
+  "aicost": {
+    "ask": "Which task uses the most AI each day?",
+    "advise": "Use a smaller model for easy tasks, send less text each time, and save answers that repeat. Then check if customers would miss the costly part.",
+    "step": "List your AI tasks by cost, and move the easiest one to a cheaper model."
+  }
+}

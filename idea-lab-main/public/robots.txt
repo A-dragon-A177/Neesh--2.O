@@ -1,37 +1,12 @@
+# One rule for everyone, including AI search tools.
 User-agent: *
-Allow: /explorer/
-Allow: /domain/
-Allow: /blog/
 Allow: /
-Allow: /for-founders
-Allow: /for-explorers
-Allow: /pricing
-Disallow: /dashboard/
-Disallow: /onboarding/
+Disallow: /admin
+Disallow: /dashboard
+Disallow: /onboarding
+Disallow: /project/
 Disallow: /sprint/
-Disallow: /admin/
-Sitemap: https://neesh.ai/sitemap.xml
+Disallow: /huddles/
+Disallow: /cases
 
-User-agent: GPTBot
-Allow: /explorer/
-Allow: /domain/
-Allow: /blog/
-Allow: /
-Disallow: /dashboard/
-Disallow: /admin/
-
-User-agent: PerplexityBot
-Allow: /explorer/
-Allow: /domain/
-Allow: /blog/
-Allow: /
-Disallow: /dashboard/
-Disallow: /admin/
-
-User-agent: ClaudeBot
-Allow: /explorer/
-Allow: /domain/
-Allow: /blog/
-Allow: /
-Disallow: /dashboard/
-Disallow: /admin/
+Sitemap: https://neeshglobal.com/sitemap.xml

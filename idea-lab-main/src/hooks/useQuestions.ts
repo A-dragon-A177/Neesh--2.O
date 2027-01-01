@@ -87,10 +87,10 @@ export const useQuestions = (projectId: string | undefined) => {
         try {
             await apiClient.put(`/api/questions/${questionId}/resolve`);
             setQuestions(prev => prev.filter(q => q.id !== questionId));
-            toast.success("Question resolved");
+            toast.success("Done.");
         } catch (err) {
             console.error("Error resolving question:", err);
-            toast.error("Failed to resolve question");
+            toast.error("We could not save it. Please try again.");
         }
     };
 

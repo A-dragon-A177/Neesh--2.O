@@ -1,0 +1,19 @@
+export const SPARK_STATES = {
+  SPARK: 'SPARK',
+  SPOTLIGHT_ELIGIBLE: 'SPOTLIGHT_ELIGIBLE',
+  SPOTLIGHT: 'SPOTLIGHT',
+  CLOSED: 'CLOSED',
+} as const;
+
+export type SparkState = (typeof SPARK_STATES)[keyof typeof SPARK_STATES];
+
+export const SPARK_OPEN_STATES: readonly SparkState[] = [
+  SPARK_STATES.SPARK,
+  SPARK_STATES.SPOTLIGHT_ELIGIBLE,
+];
+
+export const SPARK_FEED_STATES: readonly SparkState[] = [
+  SPARK_STATES.SPARK,
+  SPARK_STATES.SPOTLIGHT_ELIGIBLE,
+  SPARK_STATES.SPOTLIGHT,
+];

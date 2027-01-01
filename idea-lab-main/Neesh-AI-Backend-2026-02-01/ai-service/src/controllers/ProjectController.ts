@@ -1,8 +1,14 @@
 import { Request, Response } from 'express';
 import { supabase } from '../config/supabase';
 import { randomUUID } from 'crypto';
-import { ValidationEngine } from '../services/ValidationEngine';
 import { buildCustomFieldsFromAnswers, mergeCustomFieldsWithAnswers } from './BlogController';
+import { PublicVisibilityService } from '../services/PublicVisibilityService';
+import { AbuseCaseService } from '../services/AbuseCaseService';
+import { HuddleError } from '../services/HuddleService';
+import { sanitizeRichTextInput } from '../utils/htmlSanitizer';
+import { spotlightRagService } from '../services/SpotlightRagService';
+import { searchService } from '../services/SearchService';
+import { publicName, splitFeedback } from '../utils/feedbackText';
 
 interface CreateProjectRequest {
     title: string;
@@ -58,6 +64,8 @@ export class ProjectController {
             elevatorPitchDuration: project.elevator_pitch_duration ? Number(project.elevator_pitch_duration) : null,
             elevator_pitch_duration: project.elevator_pitch_duration ? Number(project.elevator_pitch_duration) : null,
             earlyAccessPrice: project.early_access_price ? Number(project.early_access_price) : null,
+            kbSearchableInSearch: Boolean(project.kb_searchable_in_search),
+            kb_searchable_in_search: Boolean(project.kb_searchable_in_search),
             early_access_price: project.early_access_price ? Number(project.early_access_price) : null,
             timerDeadline: project.timer_deadline || null,
             timer_deadline: project.timer_deadline || null,
@@ -76,13 +84,23 @@ export class ProjectController {
         };
     }
 
+    /** What a shared link may show. The founder's answers, report, deadlines and view numbers stay out. */
+    private forVisitors(project: any) {
+        const {
+            validationAnswers, validation_answers, validationReport, validation_report,
+            onboardingCompleted, onboarding_completed, timerDeadline, timer_deadline,
+            stage3Deadline, stage3_deadline, audienceViewCount, ...rest
+        } = project;
+        return rest;
+    }
+
     async getProjects(req: Request, res: Response) {
         try {
             console.log('[ProjectController] Getting projects for user:', req.user?.id);
 
             const { data: projects, error } = await supabase
                 .from('projects')
-                .select('*, audience_members(count), question_clusters(count)')
+                .select('*')
                 .eq('owner_id', req.user?.id)
                 .eq('deleted', false)
                 .order('created_at', { ascending: false });
@@ -92,18 +110,30 @@ export class ProjectController {
                 return res.status(500).json({ error: 'Failed to fetch projects' });
             }
 
+            const projectIds = (projects || []).map((p: any) => p.id);
+            const membersCountMap: Record<string, number> = {};
+            const questionsCountMap: Record<string, number> = {};
+            if (projectIds.length > 0) {
+                const [{ data: memberRows }, { data: clusterRows }] = await Promise.all([
+                    supabase.from('audience_members').select('project_id').in('project_id', projectIds),
+                    supabase.from('question_clusters').select('project_id').in('project_id', projectIds),
+                ]);
+                for (const m of memberRows || []) {
+                    if (m.project_id) membersCountMap[m.project_id] = (membersCountMap[m.project_id] || 0) + 1;
+                }
+                for (const q of clusterRows || []) {
+                    if (q.project_id) questionsCountMap[q.project_id] = (questionsCountMap[q.project_id] || 0) + 1;
+                }
+            }
+
             console.log('[ProjectController] Retrieved projects:', projects?.length || 0);
 
-            // Transform to frontend format with audience view counts computed from related tables
-            const transformedProjects = (projects || []).map((project: any) => {
-                const membersCount = Array.isArray(project.audience_members) && project.audience_members[0]?.count != null
-                    ? Number(project.audience_members[0].count)
-                    : 0;
-                const questionsCount = Array.isArray(project.question_clusters) && project.question_clusters[0]?.count != null
-                    ? Number(project.question_clusters[0].count)
-                    : 0;
-                return this.transformPublicProject(project, undefined, undefined, { membersCount, questionsCount });
-            });
+            const transformedProjects = (projects || []).map((project: any) =>
+                this.transformPublicProject(project, undefined, undefined, {
+                    membersCount: membersCountMap[project.id] || 0,
+                    questionsCount: questionsCountMap[project.id] || 0,
+                })
+            );
 
             res.json(transformedProjects);
         } catch (error) {
@@ -139,12 +169,12 @@ export class ProjectController {
                 description: description || null,
                 industry: industry || null,
                 startup_stage: startupStage || null,
+                onboarding_completed: Boolean(body.onboardingCompleted ?? body.onboarding_completed ?? false),
                 validation_answers: validationAnswers ? (typeof validationAnswers === 'string' ? validationAnswers : JSON.stringify(validationAnswers)) : null,
                 validation_report: validationReport ? (typeof validationReport === 'string' ? validationReport : JSON.stringify(validationReport)) : null,
                 status: 'draft',
                 slug: `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${Date.now()}`,
                 deleted: false,
-                timer_deadline: new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString(),
                 created_at: new Date().toISOString(),
                 updated_at: new Date().toISOString()
             };
@@ -186,6 +216,10 @@ export class ProjectController {
                 return res.status(404).json({ error: 'Project not found' });
             }
 
+            await spotlightRagService.indexSpotlightPage(project.id).catch((err) => {
+                console.warn('[ProjectController] updateProject re-index warning:', err?.message);
+            });
+
             res.json(this.transformPublicProject(project));
         } catch (error) {
             console.error('[ProjectController] Error getting project:', error);
@@ -197,6 +231,11 @@ export class ProjectController {
         try {
             const { id } = req.params;
             const body = req.body;
+            const ownerId = req.user?.id;
+            if (!ownerId) {
+                return res.status(401).json({ error: 'Authentication required' });
+            }
+            await AbuseCaseService.assertNotBanned(ownerId);
 
             console.log('[ProjectController] Updating project:', id);
 
@@ -204,13 +243,18 @@ export class ProjectController {
                 updated_at: new Date().toISOString()
             };
 
-            if (body.title !== undefined) updateData.title = body.title;
+            if (body.title !== undefined) updateData.title = sanitizeRichTextInput(body.title);
             if (body.oneLineSummary !== undefined || body.one_line_summary !== undefined) {
-                updateData.one_line_summary = body.oneLineSummary || body.one_line_summary;
+                updateData.one_line_summary = sanitizeRichTextInput(body.oneLineSummary || body.one_line_summary);
             }
-            if (body.introduction !== undefined) updateData.introduction = body.introduction;
-            if (body.description !== undefined) updateData.description = body.description;
-            if (body.status !== undefined) updateData.status = body.status;
+            if (body.introduction !== undefined) updateData.introduction = sanitizeRichTextInput(body.introduction);
+            if (body.description !== undefined) updateData.description = sanitizeRichTextInput(body.description);
+            if (body.status !== undefined) {
+                const normalizedStatus = String(body.status || '').trim().toLowerCase();
+                if (normalizedStatus === 'draft' || normalizedStatus === 'published') {
+                    updateData.status = normalizedStatus;
+                }
+            }
             if (body.industry !== undefined) updateData.industry = body.industry;
             if (body.startupStage !== undefined || body.startup_stage !== undefined) {
                 updateData.startup_stage = body.startupStage || body.startup_stage;
@@ -226,14 +270,6 @@ export class ProjectController {
             if (body.onboardingCompleted !== undefined || body.onboarding_completed !== undefined) {
                 updateData.onboarding_completed = body.onboardingCompleted ?? body.onboarding_completed;
             }
-
-            // Only generate a validation report if onboarding is actually completed and answers exist
-            if (updateData.onboarding_completed === true && !updateData.validation_report) {
-                const answersToUse = updateData.validation_answers;
-                if (answersToUse) {
-                    updateData.validation_report = ValidationEngine.generateReport(answersToUse);
-                }
-            }
             if (body.chatbotName !== undefined || body.chatbot_name !== undefined) {
                 updateData.chatbot_name = body.chatbotName || body.chatbot_name;
             }
@@ -243,18 +279,70 @@ export class ProjectController {
             if (body.primaryColor !== undefined || body.primary_color !== undefined) {
                 updateData.primary_color = body.primaryColor || body.primary_color;
             }
-            if (body.elevatorPitchUrl !== undefined || body.elevator_pitch_url !== undefined) {
-                updateData.elevator_pitch_url = body.elevatorPitchUrl || body.elevator_pitch_url;
+            const hasPitchUrlField = body.elevatorPitchUrl !== undefined || body.elevator_pitch_url !== undefined;
+            const rawPitchUrl = body.elevatorPitchUrl !== undefined ? body.elevatorPitchUrl : body.elevator_pitch_url;
+            const hasDurationField = body.elevatorPitchDuration !== undefined || body.elevator_pitch_duration !== undefined;
+            const rawDuration = body.elevatorPitchDuration !== undefined ? body.elevatorPitchDuration : body.elevator_pitch_duration;
+
+            if (hasPitchUrlField) {
+                const trimmedUrl = rawPitchUrl === null ? '' : String(rawPitchUrl).trim();
+                if (!trimmedUrl) {
+                    // H4: Deleting pitch video clears URL, duration and thumbnail cleanly (even if duration: 0 was sent)
+                    updateData.elevator_pitch_url = null;
+                    updateData.elevator_pitch_duration = null;
+                    updateData.elevator_pitch_thumbnail = null;
+                } else {
+                    const vidCheck = PublicVisibilityService.validateFounderPitchVideoUrl(trimmedUrl, ownerId);
+                    if (!vidCheck.valid) {
+                        return res.status(400).json({ error: vidCheck.error });
+                    }
+                    // Setting a non-empty pitch URL requires explicit positive duration <= 300s (30–60s recommended)
+                    if (!hasDurationField || rawDuration === null || rawDuration === '') {
+                        return res.status(400).json({ error: 'Pitch video duration is required and must be 300 seconds or less' });
+                    }
+                    const numDur = Number(rawDuration);
+                    if (!Number.isFinite(numDur) || numDur <= 0 || numDur > 300) {
+                        return res.status(400).json({ error: 'Pitch video must be 300 seconds or less' });
+                    }
+                    const probe = await PublicVisibilityService.probeVideoDurationSeconds(vidCheck.normalizedUrl);
+                    if (probe.rejected) {
+                        return res.status(400).json({ error: probe.reason });
+                    }
+                    if (probe.probed && probe.durationSeconds > 300.5) {
+                        return res.status(400).json({ error: 'Pitch video must be 300 seconds or less (measured server-side)' });
+                    }
+                    updateData.elevator_pitch_url = vidCheck.normalizedUrl;
+                    updateData.elevator_pitch_duration = probe.probed
+                        ? Math.max(1, Math.min(300, Math.round(probe.durationSeconds)))
+                        : Math.round(numDur);
+                }
+            } else if (hasDurationField) {
+                if (rawDuration !== null && rawDuration !== '' && Number(rawDuration) !== 0) {
+                    const numDur = Number(rawDuration);
+                    if (!Number.isFinite(numDur) || numDur <= 0 || numDur > 300) {
+                        return res.status(400).json({ error: 'Pitch video must be 300 seconds or less' });
+                    }
+                    updateData.elevator_pitch_duration = Math.round(numDur);
+                } else {
+                    updateData.elevator_pitch_duration = null;
+                }
             }
-            if (body.timerDeadline !== undefined || body.timer_deadline !== undefined) {
-                updateData.timer_deadline = body.timerDeadline || body.timer_deadline;
+            if (body.kbSearchableInSearch !== undefined || body.kb_searchable_in_search !== undefined) {
+                updateData.kb_searchable_in_search = Boolean(
+                    body.kbSearchableInSearch !== undefined ? body.kbSearchableInSearch : body.kb_searchable_in_search
+                );
+                searchService.clearCache();
+            }
+            if (body.elevatorPitchThumbnail !== undefined || body.elevator_pitch_thumbnail !== undefined) {
+                const rawThumb = body.elevatorPitchThumbnail !== undefined ? body.elevatorPitchThumbnail : body.elevator_pitch_thumbnail;
+                updateData.elevator_pitch_thumbnail = rawThumb ? String(rawThumb) : null;
             }
 
             const { data: project, error } = await supabase
                 .from('projects')
                 .update(updateData)
                 .eq('id', id)
-                .eq('owner_id', req.user?.id)
+                .eq('owner_id', ownerId)
                 .select()
                 .single();
 
@@ -318,10 +406,72 @@ export class ProjectController {
                 }
             }
 
+            await spotlightRagService.indexSpotlightPage(project.id).catch((err) => {
+                console.warn('[ProjectController] updateProject re-index warning:', err?.message);
+            });
+
             res.json(this.transformPublicProject(project));
-        } catch (error) {
+        } catch (error: any) {
+            if (error instanceof HuddleError) {
+                return res.status(error.statusCode).json({ error: error.message, code: error.code });
+            }
             console.error('[ProjectController] Error updating project:', error);
             res.status(500).json({ error: 'Internal server error' });
+        }
+    }
+
+    /**
+     * POST /api/projects/:id/publish & /api/projects/:id/unpublish (H1, H9)
+     */
+    async setPublishStatus(req: Request, res: Response, targetStatus: 'published' | 'draft') {
+        try {
+            const ownerId = req.user?.id;
+            if (!ownerId) {
+                return res.status(401).json({ error: 'Authentication required' });
+            }
+            await AbuseCaseService.assertNotBanned(ownerId);
+
+            const { id } = req.params;
+            const { data: existing, error: fetchErr } = await supabase
+                .from('projects')
+                .select('*')
+                .eq('id', id)
+                .eq('deleted', false)
+                .maybeSingle();
+
+            if (fetchErr || !existing) {
+                return res.status(404).json({ error: 'Project not found' });
+            }
+            if (existing.owner_id !== ownerId) {
+                return res.status(403).json({ error: 'Forbidden: Only the project owner can change publish status' });
+            }
+
+            const { data: updated, error: updErr } = await supabase
+                .from('projects')
+                .update({
+                    status: targetStatus,
+                    updated_at: new Date().toISOString(),
+                })
+                .eq('id', id)
+                .eq('owner_id', ownerId)
+                .select('*')
+                .single();
+
+            if (updErr || !updated) {
+                return res.status(500).json({ error: updErr?.message || 'Failed to update publish status' });
+            }
+            if (targetStatus === 'published') {
+                await spotlightRagService.indexSpotlightPage(updated.id).catch((err) => {
+                    console.warn('[ProjectController] publish re-index warning:', err?.message);
+                });
+            }
+            return res.json(this.transformPublicProject(updated));
+        } catch (error: any) {
+            if (error instanceof HuddleError) {
+                return res.status(error.statusCode).json({ error: error.message, code: error.code });
+            }
+            console.error('[ProjectController] setPublishStatus error:', error);
+            return res.status(500).json({ error: 'Internal server error' });
         }
     }
 
@@ -359,27 +509,22 @@ export class ProjectController {
         try {
             const { projectId } = req.params;
 
-            const { data: project, error } = await supabase
-                .from('projects')
-                .select('*')
-                .eq('id', projectId)
-                .single();
-
-            if (error || !project) {
+            const project = await PublicVisibilityService.getPublicProjectIfVisible(projectId);
+            if (!project) {
                 return res.status(404).json({ error: 'Project not found' });
             }
 
             const { data: user } = project.owner_id
-                ? await supabase.from('users').select('*').eq('id', project.owner_id).single()
+                ? await supabase.from('users').select('*').eq('id', project.owner_id).maybeSingle()
                 : { data: null };
 
             const { data: blog } = await supabase
                 .from('blogs')
                 .select('*')
                 .eq('project_id', project.id)
-                .single();
+                .maybeSingle();
 
-            return res.json(this.transformPublicProject(project, user, blog));
+            return res.json(this.forVisitors(this.transformPublicProject(project, user, blog)));
         } catch (error) {
             console.error('[ProjectController] getPublicProjectById error:', error);
             return res.status(500).json({ error: 'Internal server error' });
@@ -395,13 +540,13 @@ export class ProjectController {
 
             let project = null;
             if (isUuid) {
-                const { data } = await supabase.from('projects').select('*').eq('id', slug).single();
+                const { data } = await supabase.from('projects').select('*').eq('id', slug).maybeSingle();
                 project = data;
             }
 
             if (!project) {
                 // Try slug match
-                const { data } = await supabase.from('projects').select('*').eq('slug', slug).single();
+                const { data } = await supabase.from('projects').select('*').eq('slug', slug).maybeSingle();
                 project = data;
             }
 
@@ -409,26 +554,26 @@ export class ProjectController {
                 // Try extracting UUID from end of slug (e.g. title-1234-uuid)
                 const uuidMatch = slug.match(/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);
                 if (uuidMatch) {
-                    const { data } = await supabase.from('projects').select('*').eq('id', uuidMatch[1]).single();
+                    const { data } = await supabase.from('projects').select('*').eq('id', uuidMatch[1]).maybeSingle();
                     project = data;
                 }
             }
 
-            if (!project) {
+            if (!(await PublicVisibilityService.isProjectPubliclyVisible(project))) {
                 return res.status(404).json({ error: 'Project not found' });
             }
 
             const { data: user } = project.owner_id
-                ? await supabase.from('users').select('*').eq('id', project.owner_id).single()
+                ? await supabase.from('users').select('*').eq('id', project.owner_id).maybeSingle()
                 : { data: null };
 
             const { data: blog } = await supabase
                 .from('blogs')
                 .select('*')
                 .eq('project_id', project.id)
-                .single();
+                .maybeSingle();
 
-            return res.json(this.transformPublicProject(project, user, blog));
+            return res.json(this.forVisitors(this.transformPublicProject(project, user, blog)));
         } catch (error) {
             console.error('[ProjectController] getPublicProject error:', error);
             return res.status(500).json({ error: 'Internal server error' });
@@ -438,10 +583,12 @@ export class ProjectController {
     async getEarlyAccessPrice(req: Request, res: Response) {
         try {
             const { projectId } = req.params;
-            const { data: project } = await supabase.from('projects').select('early_access_price, title').eq('id', projectId).single();
+            const project = await PublicVisibilityService.getPublicProjectIfVisible(projectId);
             if (!project) return res.status(404).json({ error: 'Project not found' });
             return res.json({
                 earlyAccessPrice: project.early_access_price ? Number(project.early_access_price) : null,
+                kbSearchableInSearch: Boolean(project.kb_searchable_in_search),
+                kb_searchable_in_search: Boolean(project.kb_searchable_in_search),
                 projectTitle: project.title
             });
         } catch (error) {
@@ -452,9 +599,14 @@ export class ProjectController {
     async getPublicComments(req: Request, res: Response) {
         try {
             const { projectId } = req.params;
+            const project = await PublicVisibilityService.getPublicProjectIfVisible(projectId);
+            if (!project) {
+                return res.status(404).json({ error: 'Project not found' });
+            }
+
             const { data: members, error } = await supabase
                 .from('audience_members')
-                .select('id, name, email, feedback_text, feedback_submitted_at, last_interaction_at, feedback_source')
+                .select('id, name, feedback_text, feedback_submitted_at, last_interaction_at, feedback_source')
                 .eq('project_id', projectId)
                 .not('feedback_text', 'is', null)
                 .order('last_interaction_at', { ascending: false });
@@ -465,201 +617,22 @@ export class ProjectController {
             }
 
             const comments = (members || [])
-                .filter(m => m.feedback_text && m.feedback_text.trim().length > 0)
+                // Form answers are for the founder only.
+                .map(m => ({ ...m, comments: splitFeedback(m.feedback_text, m.feedback_source).comments }))
+                .filter(m => m.comments.length > 0)
                 .map(m => ({
                     id: m.id,
-                    name: m.name || 'Anonymous',
-                    text: m.feedback_text,
+                    name: publicName(m.name),
+                    text: m.comments.join('\n'),
                     timestamp: m.feedback_submitted_at || m.last_interaction_at || new Date().toISOString(),
-                    email: m.email || '',
-                    feedbackSource: m.feedback_source || 'Comment',
+                    email: '',
+                    feedbackSource: 'Comment',
                 }));
 
             return res.json(comments);
         } catch (error) {
             console.error('[ProjectController] getPublicComments error:', error);
             return res.json([]);
-        }
-    }
-
-    async unlockProject(req: Request, res: Response) {
-        try {
-            const { id } = req.params;
-            console.log('[ProjectController] Unlocking project:', id);
-
-            const { data: project, error } = await supabase
-                .from('projects')
-                .select('*')
-                .eq('id', id)
-                .eq('owner_id', req.user?.id)
-                .eq('deleted', false)
-                .single();
-
-            if (error || !project) {
-                return res.status(404).json({ error: 'Project not found' });
-            }
-
-            const rawDays = req.body?.days ?? req.query?.days;
-            const parsedDays = rawDays ? parseInt(String(rawDays), 10) : NaN;
-            const customDays = !isNaN(parsedDays) && parsedDays > 0 ? parsedDays : null;
-
-            const isStage3 = project.status?.toUpperCase() === 'CLOSED' || 
-                             project.status?.toUpperCase() === 'STAGE3_ACTIVE' || 
-                             Boolean(project.stage3_deadline);
-
-            const unlockHours = customDays ? customDays * 24 : (isStage3 ? 120 : 48);
-
-            const updatePayload = isStage3
-                ? {
-                    status: 'STAGE3_ACTIVE',
-                    stage3_deadline: new Date(Date.now() + unlockHours * 60 * 60 * 1000).toISOString(),
-                    updated_at: new Date().toISOString()
-                }
-                : {
-                    status: 'DRAFT',
-                    timer_deadline: new Date(Date.now() + unlockHours * 60 * 60 * 1000).toISOString(),
-                    updated_at: new Date().toISOString()
-                };
-
-            const { data: updatedProject, error: updateError } = await supabase
-                .from('projects')
-                .update(updatePayload)
-                .eq('id', id)
-                .select('*')
-                .single();
-
-            if (updateError || !updatedProject) {
-                console.error('[ProjectController] Error unlocking project in DB:', updateError);
-                return res.status(500).json({ error: 'Failed to unlock project' });
-            }
-
-            console.log('[ProjectController] Successfully unlocked project:', id);
-            return res.json(this.transformPublicProject(updatedProject));
-        } catch (error) {
-            console.error('[ProjectController] unlockProject error:', error);
-            return res.status(500).json({ error: 'Internal server error' });
-        }
-    }
-
-    async lockProject(req: Request, res: Response) {
-        try {
-            const { id } = req.params;
-            console.log('[ProjectController] Locking project:', id);
-
-            const { data: updatedProject, error: updateError } = await supabase
-                .from('projects')
-                .update({
-                    status: 'LOCKED',
-                    updated_at: new Date().toISOString()
-                })
-                .eq('id', id)
-                .select('*')
-                .single();
-
-            if (updateError || !updatedProject) {
-                return res.status(500).json({ error: 'Failed to lock project' });
-            }
-
-            return res.json(this.transformPublicProject(updatedProject));
-        } catch (error) {
-            console.error('[ProjectController] lockProject error:', error);
-            return res.status(500).json({ error: 'Internal server error' });
-        }
-    }
-
-    async getTimerStatus(req: Request, res: Response) {
-        try {
-            const { id } = req.params;
-            const { data: project, error } = await supabase
-                .from('projects')
-                .select('*')
-                .eq('id', id)
-                .eq('owner_id', req.user?.id)
-                .eq('deleted', false)
-                .single();
-
-            if (error || !project) {
-                return res.status(404).json({ error: 'Project not found' });
-            }
-
-            const now = new Date();
-            let deadline = project.timer_deadline
-                ? new Date(project.timer_deadline)
-                : new Date(new Date(project.created_at || now).getTime() + 48 * 60 * 60 * 1000);
-
-            // Fetch audience member validation counts
-            const { data: members } = await supabase
-                .from('audience_members')
-                .select('id, name, email, feedback_text, last_interaction_at')
-                .eq('project_id', id);
-
-            let gold = 0;
-            let silver = 0;
-            let bronze = 0;
-            (members || []).forEach((m: any) => {
-                const hasEmail = Boolean(m.email && m.email.includes('@'));
-                const hasFeedback = Boolean(m.feedback_text && m.feedback_text.trim().length > 10);
-                if (hasEmail && hasFeedback) gold++;
-                else if (hasEmail) silver++;
-                else bronze++;
-            });
-
-            const meetsRequirements = gold >= 5 && silver >= 10 && bronze >= 15;
-            const isExpired = now.getTime() > deadline.getTime();
-            let currentStatus = project.status || 'DRAFT';
-
-            // Auto-promote to Stage 3 if requirements met under Stage 2
-            if (meetsRequirements && (currentStatus.toUpperCase() === 'DRAFT' || currentStatus.toUpperCase() === 'PUBLISHED')) {
-                currentStatus = 'STAGE3_ACTIVE';
-                const stage3Deadline = project.stage3_deadline || new Date(now.getTime() + 120 * 60 * 60 * 1000).toISOString();
-                await supabase.from('projects').update({
-                    status: 'STAGE3_ACTIVE',
-                    stage3_deadline: stage3Deadline
-                }).eq('id', id);
-            }
-
-            // Auto-lock project if timer expired and validation requirements not met
-            if (isExpired && !meetsRequirements && currentStatus.toUpperCase() !== 'LOCKED' && currentStatus.toUpperCase() !== 'STAGE3_ACTIVE' && currentStatus.toUpperCase() !== 'CLOSED') {
-                currentStatus = 'LOCKED';
-                await supabase.from('projects').update({ status: 'LOCKED' }).eq('id', id);
-            }
-
-            // Auto-close Stage 3 project if 120-hour Pilot MVP timer has expired
-            if (currentStatus.toUpperCase() === 'STAGE3_ACTIVE' && project.stage3_deadline && now.getTime() > new Date(project.stage3_deadline).getTime()) {
-                currentStatus = 'CLOSED';
-                await supabase.from('projects').update({ status: 'CLOSED' }).eq('id', id);
-            }
-
-            const isStage3Active = currentStatus.toUpperCase() === 'STAGE3_ACTIVE';
-            const isClosed = currentStatus.toUpperCase() === 'CLOSED';
-            const secondsRemaining = Math.max(0, Math.floor((deadline.getTime() - now.getTime()) / 1000));
-            let stage3SecondsRemaining = 0;
-            if (project.stage3_deadline) {
-                stage3SecondsRemaining = Math.max(0, Math.floor((new Date(project.stage3_deadline).getTime() - now.getTime()) / 1000));
-            }
-
-            return res.json({
-                projectId: project.id,
-                status: currentStatus,
-                createdAt: project.created_at,
-                timerDeadline: deadline.toISOString(),
-                secondsRemaining,
-                isExpired,
-                isLocked: currentStatus.toUpperCase() === 'LOCKED',
-                meetsRequirements,
-                goldCount: gold,
-                goldRequired: 5,
-                silverCount: silver,
-                silverRequired: 10,
-                bronzeCount: bronze,
-                bronzeRequired: 15,
-                stage3SecondsRemaining,
-                isStage3Active,
-                isClosed
-            });
-        } catch (error) {
-            console.error('[ProjectController] getTimerStatus error:', error);
-            return res.status(500).json({ error: 'Internal server error' });
         }
     }
 }

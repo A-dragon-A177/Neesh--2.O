@@ -1,5 +1,5 @@
 import React from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import { useAuthContext } from '@/contexts/AuthContext';
 
 /**
@@ -18,11 +18,19 @@ interface ProtectedRouteProps {
     redirectTo?: string;
 }
 
+// Preview toggle for the local dev server only. A built website or app always asks people to sign in.
+export const BYPASS_AUTH_FOR_PREVIEW = import.meta.env.DEV;
+
 export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ 
     children, 
     redirectTo = '/login' 
 }) => {
     const { user, loading } = useAuthContext();
+    const { pathname, search } = useLocation();
+
+    if (BYPASS_AUTH_FOR_PREVIEW) {
+        return <>{children}</>;
+    }
 
     if (loading) {
         return (
@@ -36,7 +44,9 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
     }
 
     if (!user) {
-        return <Navigate to={redirectTo} replace />;
+        // After signing in they land on the page they opened.
+        const to = redirectTo === '/login' ? `/login?returnTo=${encodeURIComponent(pathname + search)}` : redirectTo;
+        return <Navigate to={to} replace />;
     }
 
     return <>{children}</>;

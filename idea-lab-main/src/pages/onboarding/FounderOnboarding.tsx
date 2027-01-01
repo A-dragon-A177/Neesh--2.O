@@ -1,29 +1,55 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
-import Navbar from '@/components/Navbar';
-import FooterSection from '@/components/sections/FooterSection';
-import { DomainProofWidget } from '@/components/DomainProofWidget';
-import { Sparkles, ArrowRight, CheckCircle2, AlertCircle, Rocket, Layers } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { ArrowLeft, ArrowRight, Check, Flame, HelpCircle, Layers, Lightbulb, MessageSquare, PartyPopper, Plus, Wand2, X } from 'lucide-react';
+import { BusyLabel, Field } from '@/components/auth/AuthParts';
+import { ChoiceTick, choiceClass } from '@/components/feed/FeedParts';
+import { DomainPicker, OnboardingPage, StepButtons } from '@/components/onboarding/OnboardingParts';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { useAuth } from '@/hooks/useAuth';
+import apiClient from '@/lib/api';
+import { mergeWithBackendDomains, type DomainCatalogItem } from '@/lib/domains';
+import { cn } from '@/lib/utils';
 
-interface DomainItem {
-  id: string;
-  name: string;
-  slug: string;
-  isOpen: boolean;
-  activeFounderCount?: number;
-}
+type DomainItem = DomainCatalogItem;
 
-export const FounderOnboarding: React.FC = () => {
-  const navigate = useNavigate();
+const DEFAULT_FOCUS_TAGS = [
+  'Market Feasibility',
+  'Pricing & WTP',
+  'Competitor Moat',
+  'GTM Strategy',
+  'Technical Architecture',
+];
+
+const STEPS = ['Field', 'Your Spark', 'Done'] as const;
+
+const SPARK_TYPES = [
+  { value: 'idea', icon: Lightbulb, label: 'Idea', text: 'Something you want to build' },
+  { value: 'problem', icon: HelpCircle, label: 'Problem', text: 'Something you want to check' },
+  { value: 'discussion', icon: MessageSquare, label: 'Question', text: 'Something you want to ask' },
+] as const;
+
+const EXAMPLE = {
+  title: 'Clinic visits that book themselves',
+  body: 'Small clinics lose patients because nobody answers the phone. We answer on WhatsApp and book the visit. Would a clinic with two doctors pay for this each month?',
+};
+
+export const FounderOnboarding = () => {
+  const [searchParams] = useSearchParams();
+  const { user } = useAuth();
 
   // State machine: 1 = Domain Selection, 2 = Post Spark, 3 = Confirmation
   const [step, setStep] = useState<1 | 2 | 3>(1);
 
   // Form state
-  const [domains, setDomains] = useState<DomainItem[]>([]);
-  const [selectedDomain, setSelectedDomain] = useState<DomainItem | null>(null);
+  const [domains, setDomains] = useState<DomainItem[]>(mergeWithBackendDomains());
+  const [selectedDomain, setSelectedDomain] = useState<DomainItem | null>(mergeWithBackendDomains()[0] || null);
   const [sparkTitle, setSparkTitle] = useState('');
-  const [sparkBody, setSparkBody] = useState('');
+  const [sparkType, setSparkType] = useState<'idea' | 'problem' | 'discussion'>('idea');
+  const [sparkBody, setSparkBody] = useState(() => searchParams.get('q') || '');
+  const [focusTags, setFocusTags] = useState<string[]>(DEFAULT_FOCUS_TAGS);
+  const [customTagInput, setCustomTagInput] = useState('');
   const [createdSparkId, setCreatedSparkId] = useState<string | null>(null);
 
   // Validation & UI state
@@ -31,325 +57,276 @@ export const FounderOnboarding: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    document.title = "Founder Onboarding — Post Your Spark | Neesh";
+    document.title = "Post your Spark | Neesh AI";
 
-    // Fetch active domains
+    // Fetch active domains and merge with canonical Basic + Advanced catalog
     const fetchDomains = async () => {
       try {
-        const res = await fetch('/api/domains');
-        if (res.ok) {
-          const data = await res.json();
-          const items = (data.domains || data || []).map((d: any) => ({
-            id: d.id,
-            name: d.name,
-            slug: d.slug,
-            isOpen: d.is_open ?? (d.activeFounderCount >= 5),
-            activeFounderCount: d.activeFounderCount || 0,
-          }));
-          setDomains(items);
-          if (items.length > 0) setSelectedDomain(items[0]);
-        }
+        const data = await apiClient.get<any>('/api/domains');
+        const merged = mergeWithBackendDomains(data.domains || data || []);
+        setDomains(merged);
+        if (merged.length > 0) setSelectedDomain((prev) => prev || merged[0]);
       } catch (err) {
-        // Fallback standard domains
-        const defaults: DomainItem[] = [
-          { id: 'dom-1', name: 'B2B SaaS', slug: 'b2b-saas', isOpen: true, activeFounderCount: 8 },
-          { id: 'dom-2', name: 'FinTech', slug: 'fintech', isOpen: true, activeFounderCount: 6 },
-          { id: 'dom-3', name: 'HealthTech', slug: 'healthtech', isOpen: false, activeFounderCount: 3 },
-          { id: 'dom-4', name: 'AI & Developer Tools', slug: 'ai-developer-tools', isOpen: true, activeFounderCount: 11 },
-          { id: 'dom-5', name: 'EdTech', slug: 'edtech', isOpen: false, activeFounderCount: 4 },
-        ];
+        const defaults = mergeWithBackendDomains();
         setDomains(defaults);
-        setSelectedDomain(defaults[0]);
+        setSelectedDomain((prev) => prev || defaults[0]);
       }
     };
 
     fetchDomains();
   }, []);
 
-  // Sentence count calculation: matches ending punctuation (. ? !)
+  // Sentence count calculation: matches ending punctuation (. ? !) or line breaks
   const countSentences = (text: string): number => {
-    const matches = text.match(/[^.!?]+[.!?]+(\s|$)/g);
-    return matches ? matches.length : (text.trim().length > 0 ? 1 : 0);
+    const trimmed = text.trim();
+    if (!trimmed) return 0;
+    // Normalize by ensuring final punctuation if long enough
+    const normalized = /[.!?]$/.test(trimmed) ? trimmed : trimmed + '.';
+    const matches = normalized.match(/[^.!?\n]+[.!?]+(\s|$)/g);
+    return matches ? matches.length : (trimmed.length >= 80 ? 2 : 1);
   };
 
   const sentenceCount = countSentences(sparkBody);
-  const isContentLengthValid = sparkBody.trim().length >= 50 && sparkBody.trim().length <= 300;
-  const isSentenceCountValid = sentenceCount >= 2 && sentenceCount <= 4;
+  const isContentLengthValid = sparkBody.trim().length >= 50;
+  const isSentenceCountValid = sentenceCount <= 4;
+
+  const addTag = () => {
+    const next = customTagInput.trim();
+    if (next && focusTags.length < 8 && !focusTags.some((t) => t.toLowerCase() === next.toLowerCase())) {
+      setFocusTags((prev) => [...prev, next]);
+      setCustomTagInput('');
+    }
+  };
 
   const handlePostSpark = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
 
     if (!selectedDomain) {
-      setErrorMsg('Please select a domain for your startup idea.');
+      setErrorMsg('Choose a field for your Spark first.');
+      setStep(1);
       return;
     }
 
     if (!sparkTitle.trim()) {
-      setErrorMsg('Please enter a startup title (max 80 characters).');
+      setErrorMsg('Give your Spark a title.');
       return;
     }
 
     if (sparkBody.trim().length < 50) {
-      setErrorMsg('Spark content must be at least 50 characters.');
+      setErrorMsg(`Write a little more. You have ${sparkBody.trim().length} of 50 characters.`);
       return;
     }
 
-    if (sparkBody.trim().length > 300) {
-      setErrorMsg('Spark content must not exceed 300 characters.');
+    if (sentenceCount > 4) {
+      setErrorMsg('Keep it to 4 sentences or fewer.');
       return;
     }
 
-    if (!isSentenceCountValid) {
-      setErrorMsg('Please provide your idea in 2 to 4 sentences (recommended: 3 clear sentences).');
+    if (!user) {
+      setErrorMsg('Sign in first, so the Spark is yours.');
       return;
     }
 
     setLoading(true);
     try {
-      const res = await fetch('/api/sparks', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          domain_id: selectedDomain.id,
-          domain: selectedDomain.slug,
-          title: sparkTitle.trim(),
-          content: sparkBody.trim(),
-        }),
+      const data = await apiClient.post<any>('/api/sparks', {
+        domain_id: selectedDomain.id,
+        domain: selectedDomain.slug,
+        title: sparkTitle.trim(),
+        content: sparkBody.trim(),
+        spark_type: sparkType,
+        feedback_tags: focusTags.length > 0 ? focusTags : DEFAULT_FOCUS_TAGS,
       });
 
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Failed to post spark');
-      }
-
-      setCreatedSparkId(data.id);
+      setCreatedSparkId(data.id || data.spark?.id || 'spark-dev');
       setStep(3); // Advance to confirmation
     } catch (err: any) {
-      setErrorMsg(err.message || 'Error creating spark. Please try again.');
+      setErrorMsg(err.message || 'We could not post your Spark. Please try again.');
     } finally {
       setLoading(false);
     }
   };
 
-  return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
-      <Navbar />
+  const signIn = !user && (
+    <Button asChild variant="outline">
+      <Link to="/login?returnTo=/onboarding/founder">Sign in</Link>
+    </Button>
+  );
 
-      <main className="flex-1 pt-28 pb-20 px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto w-full">
-        {/* Step Indicator */}
-        <div className="flex items-center justify-center gap-2 sm:gap-4 mb-10">
-          <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold ${
-            step === 1 ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30' : 'text-slate-400'
-          }`}>
-            <span className="w-5 h-5 rounded-full bg-slate-800 flex items-center justify-center text-[10px]">1</span>
-            Domain
+  if (step === 1) {
+    return (
+      <OnboardingPage steps={STEPS} current={0} icon={Layers} label="Step 1 of 3" title="Choose Your" accent="Field" text="We show your Spark to Explorers who know this field." error={errorMsg} errorAction={signIn}>
+        <DomainPicker domains={domains} value={selectedDomain?.slug} onChange={setSelectedDomain} />
+        <StepButtons>
+          <p className="text-[15px] text-muted-foreground">
+            Chosen: <strong className="text-foreground">{selectedDomain?.name || 'none yet'}</strong>
+          </p>
+          <Button size="lg" disabled={!selectedDomain} onClick={() => setStep(2)}>
+            Next <ArrowRight aria-hidden="true" />
+          </Button>
+        </StepButtons>
+      </OnboardingPage>
+    );
+  }
+
+  if (step === 3) {
+    return (
+      <OnboardingPage steps={STEPS} current={3} icon={PartyPopper} label="Done" title="Your Spark Is" accent="Live" text={`Explorers in ${selectedDomain?.name || 'your field'} can read it now.`}>
+        <ol className="space-y-4">
+          {[
+            ['First 48 hours', 'Any Explorer can answer for free.'],
+            ['Rate each answer', 'Your ratings count towards your Spotlight.'],
+            ['5 Explorers', 'Your Spotlight page opens and people can find you.'],
+          ].map(([title, text], i) => (
+            <li key={title} className="flex gap-4">
+              <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand text-sm font-extrabold text-brand-foreground">
+                {i + 1}
+              </span>
+              <span>
+                <span className="block text-base font-bold">{title}</span>
+                <span className="block text-[15px] text-muted-foreground">{text}</span>
+              </span>
+            </li>
+          ))}
+        </ol>
+        <StepButtons>
+          <Button asChild size="lg" variant="outline">
+            <Link to="/dashboard/founder">My space</Link>
+          </Button>
+          <Button asChild size="lg">
+            <Link to={createdSparkId ? `/spark/${createdSparkId}?manage=1` : '/dashboard/founder'}>
+              See My Spark <ArrowRight aria-hidden="true" />
+            </Link>
+          </Button>
+        </StepButtons>
+      </OnboardingPage>
+    );
+  }
+
+  const checks = [
+    { ok: Boolean(sparkTitle.trim()), label: 'A title' },
+    { ok: isContentLengthValid, label: '50 characters or more' },
+    { ok: Boolean(sparkBody.trim()) && isSentenceCountValid, label: '4 sentences or fewer' },
+  ];
+
+  return (
+    <OnboardingPage steps={STEPS} current={1} icon={Flame} label="Step 2 of 3" title="Write Your" accent="Spark" text={`Posting in ${selectedDomain?.name}. A few short sentences are enough.`} error={errorMsg} errorAction={signIn}>
+      <form onSubmit={handlePostSpark} className="space-y-6">
+        <fieldset>
+          <legend className="mb-2 text-sm font-semibold">What is it?</legend>
+          <div className="grid gap-3 sm:grid-cols-3">
+            {SPARK_TYPES.map((t) => (
+              <label key={t.value} className={cn(choiceClass(sparkType === t.value), 'relative flex cursor-pointer items-start gap-3 p-4 sm:flex-col')}>
+                <input type="radio" name="spark-type" className="sr-only" checked={sparkType === t.value} onChange={() => setSparkType(t.value)} />
+                <t.icon className="h-5 w-5 shrink-0 text-icon" aria-hidden="true" />
+                <span className="flex-1">
+                  <span className="block font-bold">{t.label}</span>
+                  <span className="block text-sm text-muted-foreground">{t.text}</span>
+                </span>
+                <span className="sm:absolute sm:right-3 sm:top-3">
+                  <ChoiceTick on={sparkType === t.value} />
+                </span>
+              </label>
+            ))}
           </div>
-          <div className="w-6 h-px bg-slate-800" />
-          <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold ${
-            step === 2 ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30' : 'text-slate-400'
-          }`}>
-            <span className="w-5 h-5 rounded-full bg-slate-800 flex items-center justify-center text-[10px]">2</span>
-            Post Spark
+        </fieldset>
+
+        <Field label="Title" value={sparkTitle} onChange={(e) => setSparkTitle(e.target.value)} placeholder={EXAMPLE.title} />
+
+        <div>
+          <div className="mb-1 flex items-center justify-between gap-3">
+            <label htmlFor="spark-body" className="text-sm font-semibold">
+              Your Spark
+            </label>
+            <button
+              type="button"
+              onClick={() => {
+                setSparkTitle(EXAMPLE.title);
+                setSparkBody(EXAMPLE.body);
+                setErrorMsg(null);
+              }}
+              className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-link hover:underline"
+            >
+              <Wand2 className="h-4 w-4" aria-hidden="true" /> Use an example
+            </button>
           </div>
-          <div className="w-6 h-px bg-slate-800" />
-          <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold ${
-            step === 3 ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'text-slate-400'
-          }`}>
-            <span className="w-5 h-5 rounded-full bg-slate-800 flex items-center justify-center text-[10px]">3</span>
-            Confirmation
-          </div>
+          <Textarea
+            id="spark-body"
+            rows={5}
+            value={sparkBody}
+            onChange={(e) => setSparkBody(e.target.value)}
+            placeholder="What is the problem? What is your idea? What do you want to know?"
+            className="text-base leading-relaxed"
+            aria-describedby="spark-checks"
+          />
+          <ul id="spark-checks" className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm">
+            {checks.map((k) => (
+              <li key={k.label} className={cn('flex items-center gap-1.5', k.ok ? 'font-semibold' : 'text-muted-foreground')}>
+                <span aria-hidden="true" className={cn('flex h-5 w-5 items-center justify-center rounded-full border', k.ok ? 'border-brand bg-brand text-brand-foreground' : 'border-input')}>
+                  {k.ok && <Check className="h-3.5 w-3.5" />}
+                </span>
+                {k.label}
+                {k.ok && <span className="sr-only">, done</span>}
+              </li>
+            ))}
+          </ul>
         </div>
 
-        {errorMsg && (
-          <div className="mb-6 p-4 rounded-xl bg-red-950/60 border border-red-500/40 text-red-200 text-sm flex items-center gap-3">
-            <AlertCircle className="w-5 h-5 text-red-400 flex-shrink-0" />
-            <span>{errorMsg}</span>
-          </div>
-        )}
-
-        {/* STEP 1: DOMAIN SELECTION */}
-        {step === 1 && (
-          <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-6 sm:p-8 shadow-xl">
-            <div className="mb-8">
-              <span className="text-xs font-bold uppercase tracking-widest text-indigo-400">Step 1 of 3</span>
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-white mt-1">Select Your Industry Domain</h1>
-              <p className="text-sm text-slate-400 mt-2">
-                Pioneers evaluate your startup inside focused domain pools. Choose the domain that best represents your core customer.
-              </p>
-            </div>
-
-            <div className="grid sm:grid-cols-2 gap-4 mb-8">
-              {domains.map((dom) => {
-                const isSelected = selectedDomain?.id === dom.id;
-                return (
-                  <button
-                    key={dom.id}
-                    type="button"
-                    onClick={() => setSelectedDomain(dom)}
-                    className={`text-left p-5 rounded-xl border transition-all ${
-                      isSelected
-                        ? 'border-indigo-500 bg-indigo-500/10 shadow-[0_0_15px_rgba(99,102,241,0.2)]'
-                        : 'border-slate-800 bg-slate-900/40 hover:border-slate-700'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="font-bold text-base text-white">{dom.name}</span>
-                      {isSelected && <CheckCircle2 className="w-5 h-5 text-indigo-400" />}
-                    </div>
-
-                    {/* Section N Domain Open Commitment status */}
-                    <div className="text-xs">
-                      {dom.isOpen ? (
-                        <span className="inline-flex items-center gap-1.5 text-emerald-400 font-medium">
-                          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                          Explorer signup open
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1.5 text-amber-400 font-medium">
-                          <span className="w-2 h-2 rounded-full bg-amber-400" />
-                          {dom.activeFounderCount || 2} of 5 founders committed
-                        </span>
-                      )}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="flex justify-end">
-              <button
-                type="button"
-                disabled={!selectedDomain}
-                onClick={() => setStep(2)}
-                className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm transition-all shadow-md disabled:opacity-50"
-              >
-                Continue to Step 2 <ArrowRight className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* STEP 2: POST YOUR SPARK */}
-        {step === 2 && (
-          <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-6 sm:p-8 shadow-xl">
-            <div className="mb-8">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-widest text-indigo-400">Step 2 of 3</span>
-                <span className="text-xs text-slate-400 bg-slate-800 px-2.5 py-1 rounded-full font-medium">
-                  Domain: {selectedDomain?.name}
+        <details className="rounded-2xl border border-border">
+          <summary className="flex min-h-12 cursor-pointer items-center px-4 py-2 text-[15px] font-bold">What should Explorers look at? ({focusTags.length})</summary>
+          <div className="space-y-4 px-4 pb-4">
+            <div className="flex flex-wrap gap-2">
+              {focusTags.map((tag) => (
+                <span key={tag} className={cn('inline-flex min-h-11 items-center rounded-lg border border-link/25 bg-tint text-sm font-semibold text-link', focusTags.length > 1 ? 'pl-3' : 'px-3')}>
+                  {tag}
+                  {focusTags.length > 1 && (
+                    <button type="button" onClick={() => setFocusTags((prev) => prev.filter((t) => t !== tag))} aria-label={`Remove ${tag}`} className="flex h-11 w-10 items-center justify-center rounded-lg hover:bg-card">
+                      <X className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  )}
                 </span>
-              </div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-white mt-1">Post Your Startup Spark</h1>
-              <p className="text-sm text-slate-400 mt-2">
-                A Spark is a concise 3-sentence summary of your startup concept. Verified Pioneers review it to provide targeted feedback.
-              </p>
+              ))}
             </div>
-
-            <form onSubmit={handlePostSpark} className="space-y-6">
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-2">
-                  Startup Title / Project Name <span className="text-slate-500">({sparkTitle.length}/80)</span>
-                </label>
-                <input
-                  type="text"
-                  maxLength={80}
-                  value={sparkTitle}
-                  onChange={(e) => setSparkTitle(e.target.value)}
-                  placeholder="e.g., NexaFlow — Real-time Churn Automation"
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-indigo-500 transition-colors"
+            {focusTags.length < 8 && (
+              <div className="flex gap-2">
+                <Input
+                  aria-label="Add your own topic"
+                  maxLength={32}
+                  value={customTagInput}
+                  onChange={(e) => setCustomTagInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      addTag();
+                    }
+                  }}
+                  placeholder="Add your own topic"
                 />
+                <Button type="button" variant="outline" onClick={addTag}>
+                  <Plus aria-hidden="true" /> Add
+                </Button>
               </div>
-
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <label className="text-xs font-bold uppercase tracking-wider text-slate-300">
-                    Your 3-Sentence Spark Body
-                  </label>
-                  <span className={`text-xs ${
-                    isContentLengthValid ? 'text-emerald-400 font-semibold' : 'text-slate-500'
-                  }`}>
-                    {sparkBody.length} / 300 chars · {sentenceCount} sentences (2–4 allowed)
-                  </span>
-                </div>
-                <textarea
-                  rows={4}
-                  value={sparkBody}
-                  onChange={(e) => setSparkBody(e.target.value)}
-                  placeholder="Sentence 1: What problem are you solving? Sentence 2: How does your solution work? Sentence 3: What is your primary hypothesis or biggest question for domain experts?"
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl p-4 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-indigo-500 transition-colors leading-relaxed"
-                />
-                <p className="text-xs text-slate-500 mt-2">
-                  Keep it between 50 and 300 characters. Punctuate each sentence with a period, question mark, or exclamation point.
-                </p>
-              </div>
-
-              <div className="flex items-center justify-between pt-4 border-t border-slate-800/80">
-                <button
-                  type="button"
-                  onClick={() => setStep(1)}
-                  className="text-xs font-semibold text-slate-400 hover:text-white transition-colors"
-                >
-                  ← Back to Domain Selection
-                </button>
-
-                <button
-                  type="submit"
-                  disabled={loading || !sparkTitle.trim() || !isContentLengthValid || !isSentenceCountValid}
-                  className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm transition-all shadow-md disabled:opacity-50"
-                >
-                  {loading ? 'Posting...' : 'Post Spark (Free)'} <Sparkles className="w-4 h-4" />
-                </button>
-              </div>
-            </form>
+            )}
+            <button type="button" onClick={() => setFocusTags(DEFAULT_FOCUS_TAGS)} className="min-h-11 text-sm font-semibold text-link hover:underline">
+              Go back to the usual topics
+            </button>
           </div>
-        )}
+        </details>
 
-        {/* STEP 3: CONFIRMATION & NEXT STEPS */}
-        {step === 3 && (
-          <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-6 sm:p-8 shadow-xl text-center">
-            <div className="w-16 h-16 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center mx-auto mb-5 shadow-[0_0_20px_rgba(16,185,129,0.2)]">
-              <CheckCircle2 className="w-8 h-8" />
-            </div>
-
-            <span className="text-xs font-bold uppercase tracking-widest text-emerald-400">Spark Activated</span>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-white mt-1 mb-3">
-              Your Spark is Live!
-            </h1>
-            <p className="text-sm text-slate-300 max-w-lg mx-auto mb-8 leading-relaxed">
-              Your startup is now published to the <strong>{selectedDomain?.name}</strong> domain pool. Verified Explorers and Pioneers will review your concept and provide structured signals.
-            </p>
-
-            {/* Embedded Domain Proof Feed Widget */}
-            <div className="max-w-md mx-auto mb-8 text-left">
-              <div className="text-xs font-semibold text-slate-400 mb-2 uppercase tracking-wider text-center">
-                Live Domain Activity
-              </div>
-              <DomainProofWidget slug={selectedDomain?.slug} />
-            </div>
-
-            {/* Next Step CTAs */}
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-4 border-t border-slate-800">
-              <Link
-                to={createdSparkId ? `/spark/${createdSparkId}` : `/dashboard/founder`}
-                className="w-full sm:w-auto px-6 py-3 rounded-xl border border-slate-700 bg-slate-800/80 hover:bg-slate-800 text-slate-200 font-bold text-sm transition-all"
-              >
-                View Your Spark
-              </Link>
-              <Link
-                to={createdSparkId ? `/sprint/checkout?spark_id=${createdSparkId}` : `/pricing`}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-sm transition-all shadow-lg shadow-indigo-500/25"
-              >
-                Upgrade to 7-Day Sprint (₹588) <Rocket className="w-4 h-4" />
-              </Link>
-            </div>
-          </div>
-        )}
-      </main>
-
-      <FooterSection />
-    </div>
+        <StepButtons>
+          <Button type="button" size="lg" variant="outline" onClick={() => setStep(1)}>
+            <ArrowLeft aria-hidden="true" /> Back
+          </Button>
+          <Button type="submit" size="lg" disabled={loading}>
+            <BusyLabel busy={loading} icon={Flame} busyText="Posting...">
+              Post for Free
+            </BusyLabel>
+          </Button>
+        </StepButtons>
+      </form>
+    </OnboardingPage>
   );
 };
-export default FounderOnboarding;
 
+export default FounderOnboarding;

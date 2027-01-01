@@ -1,21 +1,15 @@
-import React, { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import Navbar from '@/components/Navbar';
-import FooterSection from '@/components/sections/FooterSection';
-import { PioneerGradeBadge, PioneerGrade } from '@/components/pioneer/PioneerGradeBadge';
+import { AlertTriangle, ArrowRight, Compass, ExternalLink, Flame, Inbox, KeyRound, MessageSquare, TrendingUp, Wallet } from 'lucide-react';
 import { FoundingExplorerBadge } from '@/components/FoundingExplorerBadge';
-import {
-  Sparkles,
-  TrendingUp,
-  MessageSquare,
-  Clock,
-  Wallet,
-  ArrowRight,
-  ShieldCheck,
-  CheckCircle2,
-  AlertCircle,
-  ExternalLink,
-} from 'lucide-react';
+import { CardSkeletons, Notice, PageHero, SectionTitle, Tag } from '@/components/feed/FeedParts';
+import { HuddlesInboxPanel } from '@/components/huddles/HuddlesInboxPanel';
+import { AccessChatPanel } from '@/components/leads/AccessChatPanel';
+import { PioneerGradeBadge, PioneerGrade } from '@/components/pioneer/PioneerGradeBadge';
+import { panel } from '@/components/PublicPage';
+import { Button } from '@/components/ui/button';
+import apiClient from '@/lib/api';
+import { isHuddlesEnabled } from '@/lib/featureFlags';
 
 interface ActiveInteraction {
   id: string;
@@ -31,232 +25,362 @@ interface PendingDirectRequest {
   expiresAt: string;
 }
 
+interface AcceptedAccessGrant {
+  projectId: string;
+  projectTitle: string;
+  projectSlug: string | null;
+  accessMessage: string | null;
+  accessLink: string | null;
+  accessDecidedAt: string | null;
+}
+
+interface GradeProgressSummary {
+  currentGrade: string;
+  nextGrade: string | null;
+  nextGradeLabel: string | null;
+  progressPercent: number;
+  nextMissingLine: string;
+  underReview: boolean;
+  uncountedSignatures: number;
+  metrics: {
+    signatures: number;
+    signaturesRequired: number;
+    huddles: number;
+    huddlesRequired: number;
+    paidHuddles: number;
+    paidHuddlesRequired: number;
+    rating: number;
+    ratingRequired: number | null;
+    daysOnNeesh: number;
+    daysRequired: number;
+    streakDays: number;
+    streakRequired: number;
+    missesLeft: number;
+  };
+}
+
+interface WarningBannerData {
+  active: boolean;
+  currentRating: number | null;
+  requiredRating: number | null;
+  reviewDate: string | null;
+  recentFeedback: string[];
+}
+
 interface ExplorerDashboardData {
-  pioneerGrade: PioneerGrade;
+  isExplorer?: boolean;
+  pioneerGrade: PioneerGrade | null;
   pioneerPoints: number;
   gradeProgressPercent: number;
+  gradeProgress?: GradeProgressSummary | null;
+  warningBanner?: WarningBannerData;
   activeInteractions: ActiveInteraction[];
   pendingDirectRequests: PendingDirectRequest[];
+  acceptedAccessGrants?: AcceptedAccessGrant[];
   totalEarningsPaise: number;
   totalEarningsRupees?: number;
   commissionFreeUntil?: string | null;
   isFoundingExplorer: boolean;
 }
 
-export const ExplorerDashboard: React.FC = () => {
+export const ExplorerDashboard = () => {
   const [data, setData] = useState<ExplorerDashboardData | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [accessChats, setAccessChats] = useState<Array<{ id: string; projectTitle: string; counterpartyName: string; status: string }>>([]);
+  const [openChatId, setOpenChatId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const fetchDashboard = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [json, chatsRes] = await Promise.all([
+        apiClient.get<ExplorerDashboardData>('/api/dashboard/explorer'),
+        apiClient.get<{ chats: any[] }>('/api/access-chats').catch(() => ({ chats: [] })),
+      ]);
+      setData(json);
+      setAccessChats(chatsRes?.chats || []);
+    } catch (err: any) {
+      setError(err?.message || 'We could not load your space. Please try again.');
+      setData(null);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
-    document.title = "Explorer Dashboard — Pioneer Operations | Neesh";
-
-    const fetchDashboard = async () => {
-      try {
-        const res = await fetch('/api/dashboard/explorer');
-        if (res.ok) {
-          const json = await res.json();
-          setData(json);
-        }
-      } catch (err) {
-        // Fallback default state
-        setData({
-          pioneerGrade: 'RISING',
-          pioneerPoints: 145,
-          gradeProgressPercent: 62,
-          activeInteractions: [],
-          pendingDirectRequests: [],
-          totalEarningsPaise: 0,
-          totalEarningsRupees: 0,
-          commissionFreeUntil: null,
-          isFoundingExplorer: false,
-        });
-      } finally {
-        setLoading(false);
-      }
-    };
-
+    document.title = "Explorer space | Neesh AI";
     fetchDashboard();
   }, []);
 
   const totalEarningsRupees = (data?.totalEarningsPaise || 0) / 100;
 
+  const progress = data?.gradeProgress;
+  const m = progress?.metrics;
+  const needs = m
+    ? [
+        { label: 'Signatures', value: `${m.signatures} of ${m.signaturesRequired}` },
+        { label: 'Huddles', value: `${m.huddles} of ${m.huddlesRequired}` },
+        { label: 'Rating', value: `${m.rating > 0 ? m.rating.toFixed(1) : 'None yet'}${m.ratingRequired ? `, need ${m.ratingRequired.toFixed(1)}` : ''}` },
+        { label: 'Days on Neesh', value: `${m.daysOnNeesh} of ${m.daysRequired}` },
+        { label: 'Streak', value: `${m.streakDays} of ${m.streakRequired} days`, note: `${m.missesLeft} ${m.missesLeft === 1 ? 'miss' : 'misses'} left` },
+      ]
+    : [];
+
+  const isRegisteredExplorer = data ? data.isExplorer !== false : true;
+
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
-      <Navbar />
+    <div className="min-h-screen bg-background text-foreground">
+      <main className="mx-auto w-full max-w-6xl space-y-10 px-4 pb-20 pt-6 sm:px-6 lg:px-8">
+        <div className="space-y-4">
+          <PageHero
+            icon={Compass}
+            label="Explorer space"
+            title={isRegisteredExplorer ? 'Your Grade and' : 'Become an'}
+            accent={isRegisteredExplorer ? 'Huddles' : 'Explorer'}
+            text={
+              isRegisteredExplorer
+                ? 'See what you need for the next grade, and who is waiting for you.'
+                : 'Comment, follow, and post freely anytime. Register as an Explorer to submit graded Signals, join Huddles, and earn.'
+            }
+            className="mb-6"
+          >
+            {isRegisteredExplorer ? (
+              <Button asChild size="lg">
+                <Link to="/sparks">
+                  <Flame aria-hidden="true" /> Answer a Spark
+                </Link>
+              </Button>
+            ) : (
+              <Button asChild size="lg">
+                <Link to="/onboarding/explorer">
+                  <Compass aria-hidden="true" /> Register as an Explorer
+                </Link>
+              </Button>
+            )}
+          </PageHero>
 
-      <main className="flex-1 pt-28 pb-20 px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto w-full">
-        {/* Header & Overview Grid */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6 mb-8">
-          <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/10 border border-blue-500/20 text-blue-400 text-xs font-semibold uppercase tracking-wider mb-2">
-              <ShieldCheck className="w-3.5 h-3.5" /> Verified Pioneer
-            </div>
-            <h1 className="text-3xl font-extrabold text-white">Explorer Operations</h1>
-          </div>
+          {!loading && error && (
+            <Notice role="alert" title="Your space did not load" text={error}>
+              <Button onClick={fetchDashboard}>Try again</Button>
+            </Notice>
+          )}
 
-          {/* Earnings summary */}
-          <div className="flex items-center gap-4 bg-slate-900/80 border border-slate-800 rounded-2xl p-4 sm:px-6 shadow-md">
-            <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400">
-              <Wallet className="w-5 h-5" />
-            </div>
-            <div>
-              <span className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold block">
-                Total Earnings
-              </span>
-              <span className="text-xl font-black text-white">
-                ₹{loading ? '...' : totalEarningsRupees.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-              </span>
-            </div>
-            <Link
-              to="/dashboard/wallet"
-              className="ml-2 text-xs text-indigo-400 hover:text-indigo-300 font-bold transition-colors"
-            >
-              Wallet →
-            </Link>
-          </div>
-        </div>
-
-        {/* Pioneer Grade & Status Card */}
-        <div className="mb-10 bg-slate-900/60 border border-slate-800 rounded-2xl p-6 sm:p-8 shadow-xl">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-            <div className="flex items-center gap-4">
-              <PioneerGradeBadge grade={data?.pioneerGrade || 'SEED'} size="md" />
-              {data?.isFoundingExplorer && (
-                <FoundingExplorerBadge
-                  position={12}
-                  commissionFreeUntil={data.commissionFreeUntil}
-                />
+          {data?.warningBanner?.active && isRegisteredExplorer && (
+            <section aria-label="Rating warning" className="rounded-3xl border border-warning bg-warning/10 p-5 sm:p-6">
+              <h2 className="flex items-center gap-2 text-lg font-extrabold">
+                <AlertTriangle className="h-5 w-5 shrink-0" aria-hidden="true" /> Your rating is too low for your grade
+              </h2>
+              <p className="mt-1 text-[15px]">
+                You have <strong>{data.warningBanner.currentRating?.toFixed(1) ?? 'no rating'}</strong>, and you need <strong>{data.warningBanner.requiredRating?.toFixed(1) ?? 'more'}</strong>
+                {data.warningBanner.reviewDate ? ` by ${data.warningBanner.reviewDate}` : ''}.
+              </p>
+              {data.warningBanner.recentFeedback.length > 0 && (
+                <>
+                  <p className="mt-3 text-sm font-bold">What founders said</p>
+                  <ul className="mt-1 list-disc space-y-1 pl-5 text-[15px]">
+                    {data.warningBanner.recentFeedback.map((fb, idx) => (
+                      <li key={idx}>{fb}</li>
+                    ))}
+                  </ul>
+                </>
               )}
-            </div>
-
-            <div className="text-sm text-slate-400">
-              Pioneer Points: <strong className="text-white text-base">{data?.pioneerPoints || 0}</strong>
-            </div>
-          </div>
-
-          {/* Grade Progress Bar */}
-          <div>
-            <div className="flex items-center justify-between text-xs mb-2">
-              <span className="text-slate-400 font-medium">Progression to Next Pioneer Grade</span>
-              <span className="font-bold text-indigo-400">{data?.gradeProgressPercent || 0}% Complete</span>
-            </div>
-            <div className="w-full h-2.5 rounded-full bg-slate-800 overflow-hidden">
-              <div
-                className="h-full bg-gradient-to-r from-blue-500 via-indigo-500 to-purple-500 transition-all duration-500"
-                style={{ width: `${data?.gradeProgressPercent || 0}%` }}
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* Pending Direct Requests (48h countdown) */}
-        {data?.pendingDirectRequests && data.pendingDirectRequests.length > 0 && (
-          <div className="mb-10">
-            <h2 className="text-xl font-bold text-white mb-4 flex items-center gap-2">
-              <Clock className="w-5 h-5 text-amber-400" /> Pending Direct Requests (48h Action Required)
-            </h2>
-            <div className="space-y-3">
-              {data.pendingDirectRequests.map((req) => (
-                <div
-                  key={req.id}
-                  className="p-5 rounded-xl border border-amber-500/30 bg-amber-500/5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-                >
-                  <div>
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className="text-xs font-bold uppercase tracking-wider text-amber-400">
-                        Targeted Review Request
-                      </span>
-                      <span className="text-xs text-slate-400">· Fee: ₹{Number(req.fee_paise) / 100}</span>
-                    </div>
-                    <p className="text-xs text-slate-300">
-                      A founder has commissioned your direct review. Accept or decline within 48 hours.
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300">
-                      Decline
-                    </button>
-                    <button className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-bold text-white shadow-sm">
-                      Accept & Review
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Active Interactions List */}
-        <div>
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-xl font-bold text-white flex items-center gap-2">
-              <MessageSquare className="w-5 h-5 text-indigo-400" /> Active Interactions
-            </h2>
-            <Link
-              to="/space"
-              className="text-xs font-bold text-indigo-400 hover:text-indigo-300 transition-colors"
-            >
-              Browse Public Feed →
-            </Link>
-          </div>
+            </section>
+          )}
 
           {loading ? (
-            <div className="h-32 bg-slate-900/40 border border-slate-800 rounded-2xl animate-pulse" />
-          ) : data?.activeInteractions && data.activeInteractions.length > 0 ? (
-            <div className="space-y-3">
-              {data.activeInteractions.map((int) => (
-                <div
-                  key={int.id}
-                  className="p-5 rounded-xl border border-slate-800 bg-slate-900/50 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:border-slate-700 transition-all"
-                >
-                  <div>
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className="text-[10px] uppercase font-bold tracking-wider text-indigo-400 bg-indigo-500/10 px-2 py-0.5 rounded-full border border-indigo-500/20">
-                        {int.sparkDomain}
-                      </span>
-                      <span className="text-xs font-semibold text-slate-400">
-                        State: <strong className="text-white">{int.state}</strong>
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-300">
-                      {int.state === 'PENDING'
-                        ? 'Requires your response to submit to founder.'
-                        : 'Response submitted. Awaiting founder rating.'}
-                    </p>
-                  </div>
-
-                  <div className="flex items-center gap-3">
-                    <span className="text-xs text-slate-400 font-medium">
-                      Payout: ₹{Number(int.fee_paise) / 100}
-                    </span>
-                    <button className="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200">
-                      Open Interaction
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="p-10 rounded-2xl border border-dashed border-slate-800 bg-slate-900/20 text-center">
-              <MessageSquare className="w-10 h-10 text-slate-600 mx-auto mb-3" />
-              <h3 className="text-base font-bold text-white mb-1">No active interactions</h3>
-              <p className="text-xs text-slate-400 max-w-sm mx-auto mb-6">
-                Check the Spotlight feed to find live founder questions in your domain and submit verified reviews.
+            <CardSkeletons count={1} label="Loading your grade" />
+          ) : data && !isRegisteredExplorer ? (
+            <section aria-labelledby="register-explorer-title" className={panel}>
+              <Tag tone="blue">Not registered yet</Tag>
+              <h2 id="register-explorer-title" className="mt-4 text-xl font-extrabold leading-snug tracking-tight sm:text-2xl">
+                Complete your Explorer application to unlock Huddles and grading
+              </h2>
+              <p className="mt-2 max-w-2xl text-[15px] leading-relaxed text-muted-foreground">
+                With your regular account you can already browse, comment, follow, express interest, post Sparks and Spotlights, and invite Explorers to Huddles. To submit graded Spark Signals, earn Signatures, move up grades, and host Huddles to earn money, register as an Explorer.
               </p>
-              <Link
-                to="/space"
-                className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm shadow-md"
-              >
-                Browse Spotlight Feed <ArrowRight className="w-4 h-4" />
-              </Link>
-            </div>
+              <ul className="mt-5 grid gap-2 text-[15px] sm:grid-cols-2">
+                <li className="rounded-xl border border-border px-4 py-3"><strong>Starts at:</strong> New Explorer (NEW) instantly</li>
+                <li className="rounded-xl border border-border px-4 py-3"><strong>Moving up:</strong> Manual admin review for next grades</li>
+                <li className="rounded-xl border border-border px-4 py-3"><strong>Required:</strong> Domain, LinkedIn, name, username</li>
+                <li className="rounded-xl border border-border px-4 py-3"><strong>Also required:</strong> Role, company, email &amp; detailed bio</li>
+              </ul>
+              <div className="mt-6 flex flex-wrap gap-3">
+                <Button asChild size="lg">
+                  <Link to="/onboarding/explorer">
+                    <Compass aria-hidden="true" /> Register as an Explorer <ArrowRight aria-hidden="true" />
+                  </Link>
+                </Button>
+                <Button asChild size="lg" variant="outline">
+                  <Link to="/sparks">Keep browsing Sparks</Link>
+                </Button>
+              </div>
+            </section>
+          ) : (
+            data && (
+              <section aria-labelledby="grade-title" className={panel}>
+                <div className="flex flex-wrap items-center gap-2">
+                  <PioneerGradeBadge grade={data.pioneerGrade || 'NEW'} size="md" />
+                  {progress?.underReview && <Tag tone="blue">Being checked</Tag>}
+                  {data.isFoundingExplorer && <FoundingExplorerBadge commissionFreeUntil={data.commissionFreeUntil} />}
+                </div>
+                <h2 id="grade-title" className="mt-4 text-xl font-extrabold leading-snug tracking-tight sm:text-2xl">
+                  {progress?.nextMissingLine || 'Answer a Spark to begin.'}
+                </h2>
+                <p className="mt-4 flex items-center justify-between gap-3 text-[15px]">
+                  <span className="flex items-center gap-2">
+                    <TrendingUp className="h-4 w-4 text-icon" aria-hidden="true" />
+                    {progress?.nextGradeLabel ? `On the way to ${progress.nextGradeLabel}` : 'Your progress'}
+                  </span>
+                  <strong className="text-link">{data.gradeProgressPercent ?? 0}%</strong>
+                </p>
+                <div aria-hidden="true" className="mt-2 h-2.5 overflow-hidden rounded-full bg-muted">
+                  <div className="h-full rounded-full bg-brand" style={{ width: `${data.gradeProgressPercent ?? 0}%` }} />
+                </div>
+                {needs.length > 0 && (
+                  <dl className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-5">
+                    {needs.map((n) => (
+                      <div key={n.label} className="rounded-2xl border border-border p-4">
+                        <dt className="text-sm text-muted-foreground">{n.label}</dt>
+                        <dd className="mt-1 font-extrabold">{n.value}</dd>
+                        {n.note && <dd className="text-sm text-muted-foreground">{n.note}</dd>}
+                      </div>
+                    ))}
+                  </dl>
+                )}
+                {Boolean(progress?.uncountedSignatures) && (
+                  <p className="mt-4 rounded-xl border border-link/25 bg-tint p-4 text-[15px]">
+                    {progress?.uncountedSignatures} more {progress?.uncountedSignatures === 1 ? 'Signature counts' : 'Signatures count'} once we have checked the founder.
+                  </p>
+                )}
+              </section>
+            )
+          )}
+
+          {isRegisteredExplorer && (
+            <Link to="/dashboard/wallet" className="flex min-h-16 items-center gap-4 rounded-3xl border border-border bg-card p-4 shadow-sm transition-colors hover:border-link/40 sm:px-6">
+              <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-link/25 bg-tint text-icon">
+                <Wallet className="h-5 w-5" />
+              </span>
+              <span className="flex-1">
+                <span className="block text-sm text-muted-foreground">Earned so far</span>
+                <span className="block text-xl font-extrabold">{loading ? '...' : `₹${totalEarningsRupees.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`}</span>
+              </span>
+              <span className="flex items-center gap-1 text-[15px] font-bold text-link">
+                Wallet <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </span>
+            </Link>
           )}
         </div>
-      </main>
 
-      <FooterSection />
+        {isRegisteredExplorer && isHuddlesEnabled() && <HuddlesInboxPanel role="explorer" />}
+
+        {isRegisteredExplorer && !isHuddlesEnabled() && data?.pendingDirectRequests && data.pendingDirectRequests.length > 0 && (
+          <section aria-labelledby="requests-title">
+            <SectionTitle icon={Inbox} id="requests-title" className="mb-4">
+              Requests from founders
+            </SectionTitle>
+            <ul className="space-y-3">
+              {data.pendingDirectRequests.map((req) => (
+                <li key={req.id} className="rounded-3xl border border-border bg-card p-5 shadow-sm">
+                  <p className="font-bold">A founder asked for your answer</p>
+                  <p className="text-[15px] text-muted-foreground">
+                    Fee ₹{Number(req.fee_paise) / 100}. Open until {new Date(req.expiresAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}.
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {data?.acceptedAccessGrants && data.acceptedAccessGrants.length > 0 && (
+          <section id="accepted-access-grants" aria-labelledby="access-title">
+            <SectionTitle icon={KeyRound} id="access-title" className="mb-4">
+              You got access
+            </SectionTitle>
+            <ul className="grid gap-4 md:grid-cols-2">
+              {data.acceptedAccessGrants.map((grant) => (
+                <li key={grant.projectId} className="rounded-3xl border border-border bg-card p-5 shadow-sm sm:p-6">
+                  <Tag tone="lime">Approved</Tag>
+                  <h3 className="mt-3 break-words text-lg font-extrabold leading-snug">
+                    <Link to={`/p/${grant.projectSlug ? `${grant.projectSlug}-` : ''}${grant.projectId}`} className="hover:text-link hover:underline">
+                      {grant.projectTitle}
+                    </Link>
+                  </h3>
+                  {grant.accessMessage && <p className="mt-2 whitespace-pre-wrap break-words text-[15px] leading-relaxed">{grant.accessMessage}</p>}
+                  {grant.accessLink && (
+                    <a
+                      href={grant.accessLink}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-2 inline-flex min-h-11 items-center gap-2 break-all text-[15px] font-bold text-link hover:underline"
+                    >
+                      <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      {grant.accessLink}
+                    </a>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {accessChats.length > 0 && (
+          <section aria-labelledby="chats-title">
+            <SectionTitle icon={MessageSquare} id="chats-title" className="mb-4">
+              Private chats
+            </SectionTitle>
+            <ul className="grid items-start gap-4 md:grid-cols-2">
+              {accessChats.map((chat) => (
+                <li key={chat.id} className="space-y-4 rounded-3xl border border-border bg-card p-5 shadow-sm">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <h3 className="break-words font-extrabold">{chat.projectTitle}</h3>
+                      <p className="text-sm text-muted-foreground">
+                        With {chat.counterpartyName}
+                        {chat.status && chat.status !== 'OPEN' ? ', closed' : ''}
+                      </p>
+                    </div>
+                    <Button variant="outline" aria-expanded={openChatId === chat.id} onClick={() => setOpenChatId((prev) => (prev === chat.id ? null : chat.id))}>
+                      {openChatId === chat.id ? 'Close chat' : 'Open chat'}
+                    </Button>
+                  </div>
+                  {openChatId === chat.id && <AccessChatPanel chatId={chat.id} />}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {isRegisteredExplorer && !loading && !error && (
+          <section aria-labelledby="answers-title">
+            <SectionTitle icon={Flame} id="answers-title" className="mb-4">
+              My answers
+            </SectionTitle>
+            {data?.activeInteractions && data.activeInteractions.length > 0 ? (
+              <ul className="divide-y divide-border rounded-3xl border border-border bg-card px-5 shadow-sm sm:px-6">
+                {data.activeInteractions.map((int) => (
+                  <li key={int.id} className="flex flex-wrap items-center gap-3 py-4">
+                    {int.sparkDomain && <Tag tone="blue">{int.sparkDomain}</Tag>}
+                    <span className="min-w-0 flex-1 text-[15px] font-semibold">{int.state === 'PENDING' ? 'Waiting for your answer' : 'Sent. The founder has not rated it yet.'}</span>
+                    {Number(int.fee_paise) > 0 && <span className="text-[15px] font-bold">₹{Number(int.fee_paise) / 100}</span>}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <Notice title="Nothing waiting" text="Find a Spark in a field you know, and say what you think.">
+                <Button asChild>
+                  <Link to="/sparks">
+                    <Flame aria-hidden="true" /> Answer a Spark
+                  </Link>
+                </Button>
+              </Notice>
+            )}
+          </section>
+        )}
+      </main>
     </div>
   );
 };
-export default ExplorerDashboard;
 
+export default ExplorerDashboard;

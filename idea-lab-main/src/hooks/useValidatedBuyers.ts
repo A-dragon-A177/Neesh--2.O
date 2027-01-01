@@ -1,10 +1,11 @@
 import { useState, useEffect, useCallback } from "react";
+import { toast } from "sonner";
 import apiClient from "@/lib/api";
-import { supabase } from "@/integrations/supabase/client";
 
 export interface ValidatedBuyer {
   id: string;
   name: string;
+  explorerUsername?: string | null;
   email: string;
   occupation: string | null;
   validationTier: "GOLD" | "SILVER" | "BRONZE";
@@ -16,6 +17,14 @@ export interface ValidatedBuyer {
   lastInteractionAt: string | null;
   inPilotCohort?: boolean;
   pilotEnrolledAt?: string | null;
+  accessStatus?: "NONE" | "REQUESTED" | "ACCEPTED" | "DECLINED";
+  accessNote?: string | null;
+  founderNote?: string | null;
+  accessChatId?: string | null;
+  accessMessage?: string | null;
+  accessLink?: string | null;
+  accessRequestedAt?: string | null;
+  accessDecidedAt?: string | null;
 }
 
 export interface ValidatedBuyersData {
@@ -23,31 +32,8 @@ export interface ValidatedBuyersData {
   goldCount: number;
   silverCount: number;
   bronzeCount: number;
+  pendingAccessCount?: number;
   totalValidated: number;
-}
-
-function computeClientValidationTier(m: any): "GOLD" | "SILVER" | "BRONZE" {
-  const priority = m.interest_tag_priority ? Number(m.interest_tag_priority) : null;
-  const engagement = m.engagement_score ? Number(m.engagement_score) : 0;
-  const hasFeedback = Boolean(m.feedback_text && m.feedback_text.trim().length > 0);
-  const hasExplicitIntent = Boolean(m.interested_at || m.has_explicit_intent);
-  const hasOccupation = Boolean(m.occupation && m.occupation.trim().length > 0);
-  const qCount = m.total_questions ? Number(m.total_questions) : 0;
-
-  const isHighPriority = priority !== null && priority <= 2;
-  const isMediumPriority = priority !== null && priority <= 3;
-
-  // 1. GOLD TIER
-  if (isHighPriority && hasExplicitIntent && hasFeedback && qCount >= 3) return "GOLD";
-  if (hasExplicitIntent && hasFeedback && qCount >= 3 && hasOccupation) return "GOLD";
-
-  // 2. SILVER TIER
-  if (isHighPriority && hasExplicitIntent && (hasFeedback || qCount >= 2)) return "SILVER";
-  if (isMediumPriority && hasExplicitIntent && hasFeedback && qCount >= 1) return "SILVER";
-  if (engagement >= 65) return "SILVER";
-
-  // 3. BRONZE TIER
-  return "BRONZE";
 }
 
 export const useValidatedBuyers = (projectId: string | undefined) => {
@@ -75,53 +61,11 @@ export const useValidatedBuyers = (projectId: string | undefined) => {
         setLoading(false);
         return;
       }
-    } catch (err) {
-      console.warn("[useValidatedBuyers] Backend fetch failed, falling back to direct Supabase query:", err);
-    }
-
-    // Direct Supabase fallback
-    try {
-      const { data: members, error: supaErr } = await supabase
-        .from("audience_members" as any)
-        .select("*")
-        .eq("project_id", projectId)
-        .order("last_interaction_at", { ascending: false });
-
-      if (supaErr || !members) {
-        throw supaErr || new Error("No members returned");
-      }
-
-      const buyers: ValidatedBuyer[] = members.map((m: any) => ({
-        id: m.id,
-        name: m.name || "Anonymous Member",
-        email: m.email || "",
-        occupation: m.occupation || null,
-        validationTier: computeClientValidationTier(m),
-        engagementScore: m.engagement_score || 50,
-        hasExplicitIntent: Boolean(m.interested_at || m.has_explicit_intent),
-        interestTagLabel: m.interest_tag_label || null,
-        interestTagPriority: m.interest_tag_priority || null,
-        interestOtherText: m.interest_other_text || null,
-        lastInteractionAt: m.last_interaction_at || m.created_at,
-        inPilotCohort: Boolean(m.in_pilot_cohort),
-        pilotEnrolledAt: m.pilot_enrolled_at || null,
-      }));
-
-      const goldCount = buyers.filter((b) => b.validationTier === "GOLD").length;
-      const silverCount = buyers.filter((b) => b.validationTier === "SILVER").length;
-      const bronzeCount = buyers.filter((b) => b.validationTier === "BRONZE").length;
-
-      setData({
-        buyers,
-        goldCount,
-        silverCount,
-        bronzeCount,
-        totalValidated: buyers.length,
-      });
-    } catch (fallbackErr) {
-      console.error("[useValidatedBuyers] Error in Supabase fallback:", fallbackErr);
+      throw new Error("Invalid response from validated buyers endpoint");
+    } catch (err: any) {
+      console.error("[useValidatedBuyers] Backend fetch failed:", err);
       setData((prev) => prev || { buyers: [], goldCount: 0, silverCount: 0, bronzeCount: 0, totalValidated: 0 });
-      setError(fallbackErr instanceof Error ? fallbackErr.message : "Failed to fetch validated buyers");
+      setError(err instanceof Error ? err.message : "Failed to fetch validated buyers");
     } finally {
       setLoading(false);
     }
@@ -130,7 +74,7 @@ export const useValidatedBuyers = (projectId: string | undefined) => {
   const togglePilotCohort = async (memberIds: string[], enroll: boolean) => {
     if (!projectId) return null;
 
-    // Optimistically update local state so UI updates instantly
+    const prevSnapshot = data;
     setData((prev) => {
       if (!prev) return prev;
       const updatedBuyers = prev.buyers.map((b) =>
@@ -150,26 +94,90 @@ export const useValidatedBuyers = (projectId: string | undefined) => {
         setData(response);
       }
       return response;
-    } catch (err) {
-      console.warn("[useValidatedBuyers] Backend endpoint warning, persisting via Supabase directly:", err);
-      try {
-        await supabase
-          .from("audience_members" as any)
-          .update({
-            in_pilot_cohort: enroll,
-            pilot_enrolled_at: enroll ? new Date().toISOString() : null,
-          })
-          .in("id", memberIds);
-      } catch (supaErr) {
-        console.error("[useValidatedBuyers] Failed to update pilot cohort in Supabase:", supaErr);
-      }
-      return data;
+    } catch (err: any) {
+      setData(prevSnapshot);
+      toast.error(err?.message || "We could not save it. Please try again.");
+      throw err;
     }
+  };
+
+  const decideAccessRequest = async (
+    memberId: string,
+    decision: "ACCEPT" | "DECLINE",
+    opts?: { message?: string; link?: string }
+  ) => {
+    if (!projectId) return null;
+    try {
+      const res = await apiClient.post<{
+        memberId: string;
+        accessStatus: "ACCEPTED" | "DECLINED";
+        accessMessage?: string | null;
+        accessLink?: string | null;
+      }>(
+        `/api/projects/${projectId}/access-requests/${memberId}/decide`,
+        {
+          decision,
+          ...(opts?.message ? { message: opts.message } : {}),
+          ...(opts?.link ? { link: opts.link } : {}),
+        }
+      );
+      await fetchData({ silent: true });
+      toast.success(decision === "ACCEPT" ? "Access request accepted!" : "Access request declined.");
+      return res;
+    } catch (err: any) {
+      toast.error(err?.message || "We could not save it. Please try again.");
+      throw err;
+    }
+  };
+
+  const saveLeadNote = async (memberId: string, note: string) => {
+    if (!projectId) return;
+    try {
+      const res = await apiClient.put<{ memberId: string; founderNote: string | null }>(
+        `/api/projects/${projectId}/leads/${memberId}/note`,
+        { note }
+      );
+      setData((prev) =>
+        prev
+          ? {
+              ...prev,
+              buyers: prev.buyers.map((b) =>
+                b.id === memberId ? { ...b, founderNote: res.founderNote } : b
+              ),
+            }
+          : prev
+      );
+      toast.success("Private lead note saved");
+    } catch (err: any) {
+      toast.error(err?.message || "We could not save your note.");
+      throw err;
+    }
+  };
+
+  const exportLeadsCsv = async () => {
+    if (!projectId) return;
+    const session = await apiClient.safeGetSession();
+    const token = session?.access_token;
+    const baseUrl = import.meta.env.VITE_API_URL || import.meta.env.VITE_BACKEND_URL || "http://localhost:5000";
+    const res = await fetch(`${baseUrl}/api/projects/${projectId}/leads/export.csv`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!res.ok) {
+      toast.error("We could not make the file. Please try again.");
+      return;
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `leads-${projectId}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   useEffect(() => {
     fetchData();
   }, [fetchData]);
 
-  return { data, loading, error, refetch: fetchData, togglePilotCohort };
+  return { data, loading, error, refetch: fetchData, togglePilotCohort, decideAccessRequest, saveLeadNote, exportLeadsCsv };
 };

@@ -4,17 +4,15 @@
  * 
  * Non-negotiable rules:
  * 1. Pure arithmetic. No ML, no LLM, no OpenAI.
- * 2. WAR truncates to 2 decimal places — NEVER rounds up: FLOOR(raw * 100) / 100.
- * 3. Pioneer Points: FLOOR(WAR * 100) + (N * 10).
- * 4. Founder accounts < 30 days old are weighted 0.3x; >= 30 days weighted 1.0x.
- * 5. Auto-completed unrated interactions (aged > 7 days) count as rating 3.0 with weight 0.5.
- * 6. Spike check: 7-day velocity > 3x historical weekly average triggers spike flag.
+ * 2. Rating = FLOOR(((17.5 + sum) / (5 + count)) * 100) / 100 (truncated to 2 decimals).
+ * 3. Pioneer Points: FLOOR(Rating * 100) + (N * 10).
+ * 4. All trusted founders have equal weight (no age penalty, no synthetic silence rating).
+ * 5. Spike check: 7-day velocity > 3x historical weekly average triggers spike flag.
  */
 
 import { supabase } from '../config/supabase';
-import { GRADE_FEE_RANGES } from '../constants/pricing';
-
-export type PioneerGrade = 'SCOUT' | 'SEED' | 'RISING' | 'PRO' | 'MASTER' | 'ELITE';
+import { PioneerGrade } from '../constants/gradeRules';
+export type { PioneerGrade } from '../constants/gradeRules';
 
 export interface InteractionScoringItem {
   id?: string;
@@ -50,66 +48,40 @@ export class PioneerGradeService {
   public static readonly SCOUT_GRADUATION_MIN_WAR = 3.50;
 
   /**
-   * Checks if a Pioneer grade is an earned, fee-eligible paid grade (SEED and above).
-   */
-  public static isPaidGrade(grade: PioneerGrade): boolean {
-    return grade !== 'SCOUT';
-  }
-
-  /**
-   * Computes the Weighted Average Rating (WAR) and Pioneer Points.
-   * Exact PRD formula:
-   *   W_i = 1.0 if founder created > 30 days ago, else 0.3
-   *   Unrated auto-complete: R_i = 3.0, W_i = 0.5
-   *   Truncate WAR to 2 decimal places: FLOOR(raw * 100) / 100
-   *   Points = FLOOR(WAR * 100) + (N * 10)
+   * Computes Stage 2 rating with equal founder weighting and no synthetic silence rating:
+   *   Rating = FLOOR(((17.5 + sum) / (5 + count)) * 100) / 100 when count > 0
+   *   Unrated interactions are excluded cleanly.
    */
   public static computeWARAndPoints(
     interactions: InteractionScoringItem[],
-    nowDate: Date = new Date()
+    _nowDate: Date = new Date()
   ): WARComputationResult {
-    let totalWeightedScore = 0;
-    let totalWeight = 0;
+    let totalScore = 0;
     let qualifyingCount = 0;
-
-    const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
 
     for (const item of interactions) {
       if (item.state !== 'RATED' && item.state !== 'COMPLETE') {
         continue;
       }
 
-      qualifyingCount++;
-
-      // Check if unrated auto-completed interaction (Section M.4.5)
-      const isUnratedAutoComplete =
+      if (
         item.is_auto_completed ||
         item.founder_rating === null ||
-        item.founder_rating === undefined;
-
-      if (isUnratedAutoComplete) {
-        // Treated as 3.0 rating with 0.5 weight
-        totalWeightedScore += 3.0 * 0.5;
-        totalWeight += 0.5;
+        item.founder_rating === undefined
+      ) {
         continue;
       }
 
       const rating = Number(item.founder_rating);
-      let weight = 1.0;
-
-      if (item.founder_account_created_at) {
-        const createdAt = new Date(item.founder_account_created_at).getTime();
-        const ageMs = nowDate.getTime() - createdAt;
-        if (ageMs < thirtyDaysMs) {
-          weight = 0.3; // Founder account < 30 days old
-        }
+      if (!Number.isFinite(rating) || rating < 1 || rating > 5) {
+        continue;
       }
 
-      totalWeightedScore += rating * weight;
-      totalWeight += weight;
+      qualifyingCount++;
+      totalScore += rating;
     }
 
-    if (totalWeight === 0 || qualifyingCount === 0) {
+    if (qualifyingCount === 0) {
       return {
         war: 0.0,
         rawWar: 0.0,
@@ -120,16 +92,15 @@ export class PioneerGradeService {
       };
     }
 
-    const rawWar = totalWeightedScore / totalWeight;
-    // Non-negotiable truncation: FLOOR(raw * 100) / 100 (never round up)
+    const rawWar = (17.5 + totalScore) / (5 + qualifyingCount);
     const truncatedWar = Math.floor(rawWar * 100) / 100;
     const pioneerPoints = Math.floor(truncatedWar * 100) + qualifyingCount * 10;
 
     return {
       war: truncatedWar,
       rawWar,
-      totalWeightedScore,
-      totalWeight,
+      totalWeightedScore: totalScore,
+      totalWeight: qualifyingCount,
       qualifyingCount,
       pioneerPoints,
     };
@@ -159,8 +130,6 @@ export class PioneerGradeService {
     linkedinVerified: boolean;
     linkedinVerifiedAt?: string | Date | null;
     linkedinTenureMonths?: number;
-    seniorFastTrackCompleted?: boolean;
-    masterFounderInteractionsCount?: number;
     spikeFlagged?: boolean;
     nowDate?: Date;
   }): GradeEvaluationResult {
@@ -171,8 +140,6 @@ export class PioneerGradeService {
       linkedinVerified,
       linkedinVerifiedAt,
       linkedinTenureMonths = 0,
-      seniorFastTrackCompleted = false,
-      masterFounderInteractionsCount = 0,
       spikeFlagged = false,
       nowDate = new Date(),
     } = params;
@@ -194,15 +161,10 @@ export class PioneerGradeService {
       };
     }
 
-    // Check ELITE eligibility (from MASTER)
+    // MASTER/ELITE stay hidden under v3 FINAL
     if (currentGrade === 'MASTER') {
       const isReverifiedWithinYear = this.isVerifiedWithin365Days(linkedinVerifiedAt, nowDate);
-      if (
-        n >= 50 &&
-        war >= 4.5 &&
-        isReverifiedWithinYear &&
-        masterFounderInteractionsCount >= 10
-      ) {
+      if (n >= 50 && war >= 4.5 && isReverifiedWithinYear) {
         return {
           currentGrade,
           targetGrade: 'ELITE',
@@ -210,9 +172,9 @@ export class PioneerGradeService {
           war,
           n,
           points: Math.floor(war * 100) + n * 10,
-          reasons: ['Crossed ELITE thresholds (N>=50, WAR>=4.50, >=10 Master interactions)'],
+          reasons: ['Crossed ELITE thresholds (N>=50, WAR>=4.50)'],
           spikeFlagged: false,
-          requiresAdmin: true, // ELITE requires Admin approval
+          requiresAdmin: true,
         };
       }
     }
@@ -237,10 +199,9 @@ export class PioneerGradeService {
 
     // Check PRO eligibility (from RISING)
     if (currentGrade === 'RISING') {
-      const hasSeniorTenureOrFastTrack =
-        linkedinTenureMonths >= 60 || seniorFastTrackCompleted;
+      const hasSeniorTenure = linkedinTenureMonths >= 60;
 
-      if (n >= 10 && war >= 4.0 && linkedinVerified && hasSeniorTenureOrFastTrack) {
+      if (n >= 10 && war >= 4.0 && linkedinVerified && hasSeniorTenure) {
         return {
           currentGrade,
           targetGrade: 'PRO',
@@ -248,9 +209,26 @@ export class PioneerGradeService {
           war,
           n,
           points: Math.floor(war * 100) + n * 10,
-          reasons: ['Crossed PRO thresholds (N>=10, WAR>=4.00, tenure/fast-track verified)'],
+          reasons: ['Crossed PRO thresholds (N>=10, WAR>=4.00, tenure verified)'],
           spikeFlagged: false,
           requiresAdmin: false,
+        };
+      }
+    }
+
+    // Check SCOUT eligibility (from NEW)
+    if (currentGrade === 'NEW') {
+      if (n >= 5 && war >= 3.8 && linkedinVerified) {
+        return {
+          currentGrade,
+          targetGrade: 'SCOUT',
+          qualifies: true,
+          war,
+          n,
+          points: Math.floor(war * 100) + n * 10,
+          reasons: ['Crossed SCOUT thresholds (N>=5, WAR>=3.80, LinkedIn verified)'],
+          spikeFlagged: false,
+          requiresAdmin: true,
         };
       }
     }

@@ -2,7 +2,7 @@
  * Unit tests for sprint pricing arithmetic and parsePaise helper.
  *
  * Validates:
- * - SPRINT_DAY_PRICE_PAISE = 8400n (₹84/day)
+ * - SPRINT_DAY_PRICE_PAISE = 100n ($1/day)
  * - Allowed sprint durations: [1, 3, 7, 14, 30]
  * - parsePaise correctly converts decimal rupee strings to BigInt paise
  * - No IEEE 754 float rounding for boundary amounts
@@ -17,50 +17,50 @@ function parsePaise(raw: unknown): bigint {
   return BigInt(int + paddedFrac);
 }
 
-const SPRINT_DAY_PRICE_PAISE = 8400n;
+const SPRINT_DAY_PRICE_PAISE = 100n;
 const ALLOWED_SPRINT_DAYS = [1, 3, 7, 14, 30] as const;
 
 describe('Sprint day pricing constants', () => {
-  it('sprint day price is exactly ₹84 (8400 paise)', () => {
-    expect(SPRINT_DAY_PRICE_PAISE).toBe(8400n);
+  it('sprint day price is exactly $1 (100 cents)', () => {
+    expect(SPRINT_DAY_PRICE_PAISE).toBe(100n);
   });
 
   it('allowed sprint days are [1, 3, 7, 14, 30]', () => {
     expect([...ALLOWED_SPRINT_DAYS]).toEqual([1, 3, 7, 14, 30]);
   });
 
-  it('1-day sprint = 8,400 paise', () => {
-    expect(SPRINT_DAY_PRICE_PAISE * 1n).toBe(8400n);
+  it('1-day sprint = 100 cents ($1)', () => {
+    expect(SPRINT_DAY_PRICE_PAISE * 1n).toBe(100n);
   });
 
-  it('3-day sprint = 25,200 paise (₹252)', () => {
-    expect(SPRINT_DAY_PRICE_PAISE * 3n).toBe(25200n);
+  it('3-day sprint = 300 cents ($3)', () => {
+    expect(SPRINT_DAY_PRICE_PAISE * 3n).toBe(300n);
   });
 
-  it('7-day sprint = 58,800 paise (₹588)', () => {
-    expect(SPRINT_DAY_PRICE_PAISE * 7n).toBe(58800n);
+  it('7-day sprint = 700 cents ($7)', () => {
+    expect(SPRINT_DAY_PRICE_PAISE * 7n).toBe(700n);
   });
 
-  it('14-day sprint = 117,600 paise (₹1,176)', () => {
-    expect(SPRINT_DAY_PRICE_PAISE * 14n).toBe(117600n);
+  it('14-day sprint = 1,400 cents ($14)', () => {
+    expect(SPRINT_DAY_PRICE_PAISE * 14n).toBe(1400n);
   });
 
-  it('30-day sprint = 252,000 paise (₹2,520)', () => {
-    expect(SPRINT_DAY_PRICE_PAISE * 30n).toBe(252000n);
+  it('30-day sprint = 3,000 cents ($30)', () => {
+    expect(SPRINT_DAY_PRICE_PAISE * 30n).toBe(3000n);
   });
 });
 
 describe('parsePaise (M-02 fix)', () => {
-  it('whole number rupees', () => {
-    expect(parsePaise('84')).toBe(8400n);
+  it('whole number dollars', () => {
+    expect(parsePaise('1')).toBe(100n);
   });
 
   it('two decimal places', () => {
-    expect(parsePaise('84.00')).toBe(8400n);
+    expect(parsePaise('1.00')).toBe(100n);
   });
 
   it('one decimal place padded to two', () => {
-    expect(parsePaise('84.5')).toBe(8450n);
+    expect(parsePaise('1.5')).toBe(150n);
   });
 
   it('₹1,234.56 → 123456 paise', () => {
@@ -94,10 +94,10 @@ describe('parsePaise (M-02 fix)', () => {
 
   it('numeric input (not string)', () => {
     // Cashfree may send a number instead of string
-    expect(parsePaise(588)).toBe(58800n);
+    expect(parsePaise(7)).toBe(700n);
   });
 
   it('parsePaise result matches sprint 7-day price', () => {
-    expect(parsePaise('588.00')).toBe(SPRINT_DAY_PRICE_PAISE * 7n);
+    expect(parsePaise('7.00')).toBe(SPRINT_DAY_PRICE_PAISE * 7n);
   });
 });

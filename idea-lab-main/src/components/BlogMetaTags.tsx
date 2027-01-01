@@ -89,21 +89,21 @@ const BlogMetaTags = ({ title, description, imageUrl, url }: BlogMetaTagsProps) 
 
     // Cleanup function to reset meta tags when component unmounts
     return () => {
-      document.title = 'Neesh AI – Validate Your Ideas with AI'
+      document.title = 'Neesh AI: The Social App for Startups'
 
       const resetDescription = document.querySelector('meta[name="description"]')
       if (resetDescription) {
-        resetDescription.setAttribute('content', 'AI-powered content and niche project validation platform')
+        resetDescription.setAttribute('content', 'Neesh is a social app for startups. Post an idea, share a short pitch video and hear from people who know the market. Posting is free.')
       }
 
       const resetOgTitle = document.querySelector('meta[property="og:title"]')
       if (resetOgTitle) {
-        resetOgTitle.setAttribute('content', 'Neesh AI – Validate Your Ideas with AI')
+        resetOgTitle.setAttribute('content', 'Neesh AI: The Social App for Startups')
       }
 
       const resetOgDescription = document.querySelector('meta[property="og:description"]')
       if (resetOgDescription) {
-        resetOgDescription.setAttribute('content', 'AI-powered content and niche project validation platform')
+        resetOgDescription.setAttribute('content', 'Neesh is a social app for startups. Post an idea, share a short pitch video and hear from people who know the market. Posting is free.')
       }
     }
   }, [title, description, imageUrl, url])

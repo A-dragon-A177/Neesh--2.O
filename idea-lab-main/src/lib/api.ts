@@ -1,4 +1,5 @@
 import { supabase } from '@/integrations/supabase/client';
+import { BYPASS_AUTH_FOR_PREVIEW } from '@/components/ProtectedRoute';
 import type { Session } from '@supabase/supabase-js';
 
 const BASE_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:8082';
@@ -113,7 +114,9 @@ class ApiClient {
             }
 
             // Only redirect to login for authenticated requests that failed
-            window.location.href = '/login';
+            if (!BYPASS_AUTH_FOR_PREVIEW) {
+                window.location.href = '/login';
+            }
             throw new Error('Session expired. Please log in again.');
         }
 
@@ -121,7 +124,11 @@ class ApiClient {
             console.error(`[API ${timestamp}] Request failed with status ${response.status}`);
             const errorData = await response.json().catch(() => ({}));
             console.error(`[API ${timestamp}] Error details:`, errorData);
-            throw new Error(errorData.message || `Request failed with status ${response.status}`);
+            // Keep the server's details, such as free usernames to suggest, for the page that asked.
+            throw Object.assign(
+                new Error(errorData.error || errorData.message || `Request failed with status ${response.status}`),
+                { status: response.status, data: errorData }
+            );
         }
 
         // Handle empty responses (204 No Content)
@@ -197,6 +204,28 @@ class ApiClient {
         });
 
         if (IS_DEV) console.log(`[API ${timestamp}] 🟡 PUT Response - Status: ${response.status} ${response.statusText}`);
+        return this.handleResponse<T>(response, config?.skipAuth);
+    }
+
+    async patch<T>(endpoint: string, data?: unknown, config?: RequestConfig): Promise<T> {
+        const headers = config?.skipAuth ? { 'Content-Type': 'application/json' } : await this.getAuthHeaders();
+        const fullUrl = `${this.baseUrl}${endpoint}`;
+        const timestamp = new Date().toISOString();
+
+        if (IS_DEV) {
+            console.log(`[API ${timestamp}] 🟣 PATCH Request`);
+            console.log(`  URL: ${fullUrl}`);
+            console.log(`  Body:`, data);
+        }
+
+        const response = await fetch(fullUrl, {
+            method: 'PATCH',
+            headers,
+            body: data ? JSON.stringify(data) : undefined,
+            ...config,
+        });
+
+        if (IS_DEV) console.log(`[API ${timestamp}] 🟣 PATCH Response - Status: ${response.status} ${response.statusText}`);
         return this.handleResponse<T>(response, config?.skipAuth);
     }
 

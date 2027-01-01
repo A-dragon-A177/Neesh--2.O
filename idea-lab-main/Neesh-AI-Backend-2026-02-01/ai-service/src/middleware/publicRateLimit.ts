@@ -1,67 +1,51 @@
 import { Request, Response, NextFunction } from 'express';
+import { createRateLimiter } from './authRateLimit';
 
 /**
- * Stricter rate limiter specifically for PUBLIC (unauthenticated) endpoints.
- * 
- * Separate from the global rate limiter (30 req/min for authenticated users).
- * Public endpoints that call paid LLM APIs (Gemini/OpenAI) need aggressive
- * rate limiting to prevent financial abuse.
- * 
- * Configuration:
- * - 5 requests per minute per IP for public endpoints
- * - Auto-cleanup of expired entries every minute
- * - Capped map size to prevent memory exhaustion under DDoS
+ * Part 1 Item 3:
+ * Separate rate limiters with trusted IP resolution:
+ * Uses `req.ip` (which Express only populates from X-Forwarded-For when `trust proxy`
+ * is explicitly enabled for our own proxy). Never trusts raw `x-forwarded-for` headers blindly.
  */
 
-const publicLimitMap = new Map<string, { count: number; resetTime: number }>();
-const PUBLIC_WINDOW_MS = 60 * 1000;       // 1 minute window
-const PUBLIC_MAX_REQUESTS = 5;             // 5 requests per minute for unauthenticated
-const MAX_MAP_SIZE = 5000;                 // Cap map size
+// Public read endpoints (Sparks feed, Spotlights, Reels): 120 requests/min per IP
+export const publicReadRateLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  maxRequests: 120,
+  limiterName: 'PublicReadRateLimit',
+  errorMessage: 'Too many requests from this IP. Please try again in a minute.',
+});
 
-// Clean up expired entries periodically
-setInterval(() => {
-    const now = Date.now();
-    for (const [ip, record] of publicLimitMap.entries()) {
-        if (now > record.resetTime) {
-            publicLimitMap.delete(ip);
-        }
-    }
-}, PUBLIC_WINDOW_MS).unref();
+// Keep backwards-compatible export name pointed at publicReadRateLimiter (120/min)
+export const publicRateLimiter: (req: Request, res: Response, next: NextFunction) => any =
+  publicReadRateLimiter;
 
-export function publicRateLimiter(req: Request, res: Response, next: NextFunction) {
-    const ip = (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.ip || 'unknown';
-    const now = Date.now();
+// Public & authenticated Spotlight chatbot endpoints: 10 requests/min per IP
+export const chatbotRateLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  maxRequests: 10,
+  limiterName: 'ChatbotRateLimit',
+  errorMessage: 'Too many chatbot questions. Please wait a minute before asking again.',
+});
 
-    // Prevent map overflow
-    if (publicLimitMap.size >= MAX_MAP_SIZE && !publicLimitMap.has(ip)) {
-        for (const [k, v] of publicLimitMap.entries()) {
-            if (now > v.resetTime) {
-                publicLimitMap.delete(k);
-                break;
-            }
-        }
-        if (publicLimitMap.size >= MAX_MAP_SIZE) {
-            const firstKey = publicLimitMap.keys().next().value;
-            if (firstKey) publicLimitMap.delete(firstKey);
-        }
-    }
+// Search endpoint: 10 requests/min per IP
+export const searchRateLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  maxRequests: 30,
+  limiterName: 'SearchRateLimit',
+  errorMessage: 'Too many search queries. Please wait a minute before searching again.',
+});
 
-    let record = publicLimitMap.get(ip);
-    if (!record || now > record.resetTime) {
-        record = { count: 1, resetTime: now + PUBLIC_WINDOW_MS };
-        publicLimitMap.set(ip, record);
-        return next();
-    }
+export const searchAnswerRateLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  maxRequests: 30,
+  limiterName: 'SearchAnswerRateLimit',
+});
 
-    if (record.count >= PUBLIC_MAX_REQUESTS) {
-        console.warn(`[PublicRateLimit] Rate limit exceeded for IP: ${ip}`);
-        return res.status(429).json({
-            error: 'Rate limit exceeded',
-            message: 'Too many requests from this IP. Please try again in a minute.',
-            retryAfter: Math.ceil((record.resetTime - now) / 1000)
-        });
-    }
-
-    record.count++;
-    return next();
-}
+// AI character Huddles share one small free quota, so one visitor cannot use it all: 40 a day per IP
+export const aiCharacterDailyLimiter = createRateLimiter({
+  windowMs: 24 * 60 * 60 * 1000,
+  maxRequests: 40,
+  limiterName: 'AiCharacterDailyLimit',
+  errorMessage: 'You have used the AI replies for today. Please come back tomorrow.',
+});

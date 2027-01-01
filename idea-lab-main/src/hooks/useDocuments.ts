@@ -1,5 +1,4 @@
 import { useState, useEffect } from "react";
-import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "./useAuth";
 import { toast } from "sonner";
 import apiClient from "@/lib/api";
@@ -12,6 +11,9 @@ export interface Document {
   original_filename: string;
   storage_path: string;
   mime_type: string;
+  source_type?: "FILE" | "TEXT";
+  index_status?: "PROCESSING" | "READY" | "FAILED";
+  index_error?: string | null;
   version: number;
   is_active: boolean;
   created_at: string;
@@ -53,25 +55,68 @@ export const useDocuments = (projectId: string | undefined) => {
 
   const uploadDocument = async (file: File): Promise<Document | null> => {
     if (!user || !projectId) {
-      toast.error("You must be logged in to upload documents");
+      toast.error("Sign in first.");
       return null;
     }
 
     try {
       setUploading(true);
-      toast.info(`Uploading "${file.name}" to knowledge base...`);
+      toast.info(`Uploading ${file.name}`);
       const newDoc = await apiClient.uploadFile<Document>(`/api/documents/project/${projectId}`, file);
 
       setDocuments(prev => [newDoc, ...prev]);
-      toast.success(`"${file.name}" uploaded & trained successfully!`);
+      toast.success(`${file.name} is ready.`);
       return newDoc;
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to upload document";
       toast.error(message);
+      await fetchDocuments();
       console.error("Error uploading document:", err);
       return null;
     } finally {
       setUploading(false);
+    }
+  };
+
+  const uploadPastedText = async (title: string, text: string): Promise<Document | null> => {
+    if (!user || !projectId) {
+      toast.error("Sign in first.");
+      return null;
+    }
+    try {
+      setUploading(true);
+      const newDoc = await apiClient.post<Document>(`/api/documents/project/${projectId}/text`, {
+        title,
+        text,
+      });
+      setDocuments((prev) => [newDoc, ...prev]);
+      toast.success(`${newDoc.original_filename} is ready.`);
+      return newDoc;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Failed to save pasted text";
+      toast.error(message);
+      await fetchDocuments();
+      return null;
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const retryDocument = async (documentId: string): Promise<Document | null> => {
+    if (!user) return null;
+    try {
+      setDocuments((prev) =>
+        prev.map((d) => (d.id === documentId ? { ...d, index_status: "PROCESSING", index_error: null } : d))
+      );
+      const updated = await apiClient.post<Document>(`/api/documents/${documentId}/retry`, {});
+      setDocuments((prev) => prev.map((d) => (d.id === documentId ? updated : d)));
+      toast.success("Document indexed successfully!");
+      return updated;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Retry failed";
+      toast.error(message);
+      await fetchDocuments();
+      return null;
     }
   };
 
@@ -89,7 +134,7 @@ export const useDocuments = (projectId: string | undefined) => {
       // I'll quickly check if I can add a put variant to uploadFile or just use fetch with safeGetSession
       const session = await apiClient.safeGetSession();
       const token = session?.access_token;
-      const backendUrl = import.meta.env.VITE_BACKEND_URL || "http://localhost:8081";
+      const backendUrl = import.meta.env.VITE_API_URL || import.meta.env.VITE_BACKEND_URL || "http://localhost:5000";
 
       const formData = new FormData();
       formData.append("file", file);
@@ -127,13 +172,7 @@ export const useDocuments = (projectId: string | undefined) => {
     }
 
     try {
-      // Soft delete
-      const { error: deleteError } = await supabase
-        .from("documents")
-        .update({ is_active: false })
-        .eq("id", documentId);
-
-      if (deleteError) throw deleteError;
+      await apiClient.delete(`/api/documents/${documentId}`);
 
       setDocuments(prev => prev.filter(d => d.id !== documentId));
       toast.success("Document deleted successfully!");
@@ -153,12 +192,7 @@ export const useDocuments = (projectId: string | undefined) => {
     }
 
     try {
-      const { error: updateError } = await supabase
-        .from("documents")
-        .update({ original_filename: newName })
-        .eq("id", documentId);
-
-      if (updateError) throw updateError;
+      await apiClient.patch(`/api/documents/${documentId}`, { originalFilename: newName });
 
       setDocuments(prev => prev.map(d =>
         d.id === documentId ? { ...d, original_filename: newName } : d
@@ -174,7 +208,7 @@ export const useDocuments = (projectId: string | undefined) => {
 
   const refreshKnowledge = async (): Promise<boolean> => {
     if (!user || !projectId) {
-      toast.error("You must be logged in to refresh knowledge base");
+      toast.error("Sign in first.");
       return false;
     }
 
@@ -185,7 +219,7 @@ export const useDocuments = (projectId: string | undefined) => {
       // Re-fetch documents to ensure we have the latest data
       await fetchDocuments();
 
-      toast.success("Knowledge base refreshed successfully!");
+      toast.success("Done. Your chatbot read the files again.");
       return true;
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to refresh knowledge base";
@@ -202,6 +236,8 @@ export const useDocuments = (projectId: string | undefined) => {
     error,
     fetchDocuments,
     uploadDocument,
+    uploadPastedText,
+    retryDocument,
     replaceDocument,
     deleteDocument,
     renameDocument,

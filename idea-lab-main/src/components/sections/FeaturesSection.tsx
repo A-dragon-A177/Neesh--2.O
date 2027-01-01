@@ -4,7 +4,7 @@ import { useInView } from "../../hooks/useScrollProgress";
 const FEATURES = [
   {
     icon: (
-      <svg viewBox="0 0 24 24" fill="#09daed" width="22" height="22">
+      <svg viewBox="0 0 24 24" fill="#007AFF" width="22" height="22">
         <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z" />
       </svg>
     ),
@@ -34,7 +34,7 @@ const FEATURES = [
   },
   {
     icon: (
-      <svg viewBox="0 0 24 24" fill="#09daed" width="22" height="22">
+      <svg viewBox="0 0 24 24" fill="#007AFF" width="22" height="22">
         <path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z" />
       </svg>
     ),
@@ -74,19 +74,19 @@ function FeatureCard({ feature, index }: { feature: typeof FEATURES[0]; index: n
       initial={{ opacity: 0, y: 40 }}
       animate={inView ? { opacity: 1, y: 0 } : {}}
       transition={{ duration: 0.6, delay: index * 0.1 }}
-      className="group relative bg-white p-6 border border-gray-200 hover:border-[#09daed]/30 transition-all duration-300 flex flex-col"
+      className="group relative bg-white p-6 border border-gray-200 hover:border-foreground/25 transition-all duration-300 flex flex-col"
       style={{ boxShadow: "0 2px 12px rgba(0,0,0,0.06)" }}
     >
       <div className="absolute top-2 left-2 text-[10px] text-gray-400 font-mono font-bold">
         {String(index + 1).padStart(2, "0")}
       </div>
-      <div className="absolute top-0 left-0 bottom-0 w-[2px] bg-transparent group-hover:bg-[#09daed] transition-colors duration-300" />
-      <div className="absolute top-0 right-0 w-8 h-8 border-t border-r border-gray-100 group-hover:border-[#09daed]/30 transition-all duration-300" />
-      <div className="absolute bottom-0 left-0 w-8 h-8 border-b border-l border-gray-100 group-hover:border-[#09daed]/30 transition-all duration-300" />
+      <div className="absolute top-0 left-0 bottom-0 w-[2px] bg-transparent group-hover:bg-brand transition-colors duration-300" />
+      <div className="absolute top-0 right-0 w-8 h-8 border-t border-r border-gray-100 group-hover:border-foreground/25 transition-all duration-300" />
+      <div className="absolute bottom-0 left-0 w-8 h-8 border-b border-l border-gray-100 group-hover:border-foreground/25 transition-all duration-300" />
 
       <div className="flex items-start justify-between mb-4">
         <div>{feature.icon}</div>
-        <div className="text-[9px] font-bold tracking-widest text-[#09daed]/70 border border-[#09daed]/20 px-2 py-0.5 bg-[#09daed]/5">
+        <div className="text-[9px] font-bold tracking-widest text-link/70 border border-border px-2 py-0.5 bg-tint">
           {feature.tag}
         </div>
       </div>
@@ -108,7 +108,7 @@ export default function FeaturesSection() {
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={inView ? { opacity: 1, y: 0 } : {}}
-            className="text-[#09daed] text-sm font-bold tracking-widest uppercase mb-4"
+            className="text-link text-sm font-bold tracking-widest uppercase mb-4"
           >
             Core Features
           </motion.div>
@@ -137,7 +137,7 @@ export default function FeaturesSection() {
         </div>
       </div>
 
-      <div className="absolute bottom-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-[#09daed]/20 to-transparent" />
+      <div className="absolute bottom-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-tint to-transparent" />
     </section>
   );
 }

@@ -16,6 +16,7 @@ import { Request, Response } from 'express';
 import { v4 as uuidv4 } from 'uuid';
 import { supabase } from '../config/supabase';
 import { CashfreeService } from '../services/CashfreeService';
+import { HuddlePaymentService } from '../services/HuddlePaymentService';
 import { LedgerService } from '../services/LedgerService';
 
 // Converts a decimal rupee string (e.g. "1234.56") to paise as BigInt.
@@ -54,7 +55,7 @@ export class WebhookController {
     console.log(`[WebhookController] Received Cashfree webhook for order ${orderId}, event ${eventType}`);
 
     // STEP 1 — SIGNATURE VERIFY (first — before any DB access)
-    const isSignatureValid = CashfreeService.verifyWebhookSignature(rawBody, signature);
+    const isSignatureValid = CashfreeService.verifyWebhookSignature(rawBody, signature, timestamp);
     if (!isSignatureValid) {
       console.warn(`[WebhookController] Invalid signature detected for order ${orderId}`);
       await CashfreeService.logSecurityAudit({
@@ -79,6 +80,27 @@ export class WebhookController {
         reason: `Timestamp ${timestamp} older than 300 seconds or invalid`,
       });
       res.status(200).json({ status: 'ignored', reason: 'stale_timestamp' });
+      return;
+    }
+
+    // STEP 2B — HUDDLE ORDER ROUTING (HDL_*)
+    if (orderId.startsWith('HDL_')) {
+      try {
+        const payerIdentifier = CashfreeService.extractPayerIdentifier(paymentData);
+        const result = await HuddlePaymentService.processWebhookOrder({
+          orderId,
+          paymentId,
+          payerIdentifier,
+          sourceIp,
+        });
+        res.status(200).json(result);
+      } catch (err: any) {
+        console.error(`[WebhookController] Huddle webhook error for ${orderId}:`, err);
+        res.status(500).json({
+          error: 'HUDDLE_WEBHOOK_ERROR',
+          message: err?.message || 'Huddle webhook processing failed',
+        });
+      }
       return;
     }
 

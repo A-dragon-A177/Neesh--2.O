@@ -1,3 +1,5 @@
+import { shareOrigin } from './platform';
+
 export const slugify = (text: string): string => {
   return text
     .toLowerCase()
@@ -9,7 +11,7 @@ export const slugify = (text: string): string => {
 
 export const generateShareableUrl = (projectId: string, projectTitle: string): string => {
   const slug = slugify(projectTitle);
-  const baseUrl = window.location.origin;
+  const baseUrl = shareOrigin();
   return `${baseUrl}/p/${slug}-${projectId}`;
 };
 

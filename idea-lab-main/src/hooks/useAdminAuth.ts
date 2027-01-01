@@ -1,24 +1,41 @@
-import { useState, useCallback } from 'react';
-import { storeAdminToken } from '@/lib/adminApi';
+import { useState, useCallback, useEffect } from 'react';
+import { getAdminToken, storeAdminToken } from '@/lib/adminApi';
 
 // Admin token lives in module memory (adminApi.ts) only — never persisted to localStorage.
-// Re-login is required on page refresh, which is the correct trade-off for an admin session.
+// Shared listeners ensure Login -> /admin preserves the in-memory admin session across route transitions.
+let _sharedAdminName: string | null = null;
+const _listeners = new Set<() => void>();
+
+function notifyAdminListeners() {
+  for (const fn of _listeners) fn();
+}
 
 export const useAdminAuth = () => {
-  const [adminToken, setAdminToken] = useState<string | null>(null);
-  const [adminName, setAdminName] = useState<string | null>(null);
+  const [adminToken, setAdminToken] = useState<string | null>(() => getAdminToken());
+  const [adminName, setAdminName] = useState<string | null>(() => _sharedAdminName);
   const [loading] = useState(false);
+
+  useEffect(() => {
+    const sync = () => {
+      setAdminToken(getAdminToken());
+      setAdminName(_sharedAdminName);
+    };
+    _listeners.add(sync);
+    return () => {
+      _listeners.delete(sync);
+    };
+  }, []);
 
   const adminLogin = useCallback((token: string, displayName: string) => {
     storeAdminToken(token);
-    setAdminToken(token);
-    setAdminName(displayName);
+    _sharedAdminName = displayName;
+    notifyAdminListeners();
   }, []);
 
   const adminLogout = useCallback(() => {
     storeAdminToken(null);
-    setAdminToken(null);
-    setAdminName(null);
+    _sharedAdminName = null;
+    notifyAdminListeners();
   }, []);
 
   return {
@@ -30,4 +47,3 @@ export const useAdminAuth = () => {
     adminLogout,
   };
 };
-

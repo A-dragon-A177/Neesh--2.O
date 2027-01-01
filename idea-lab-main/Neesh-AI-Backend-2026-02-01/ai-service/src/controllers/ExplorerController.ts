@@ -4,10 +4,106 @@
  */
 
 import { Request, Response } from 'express';
+import '../middleware/supabaseAuth';
+import '../middleware/adminTokenAuth';
 import { supabase } from '../config/supabase';
 import { DomainGatingService } from '../services/DomainGatingService';
 import { ExplorerService, LinkedInRole } from '../services/ExplorerService';
+import { computeExplorerRankScore, sortExplorersByRank } from '../services/ExplorerRanking';
 import { PioneerGradeService } from '../services/PioneerGradeService';
+import { GradeApprovalError, Stage3GradeEvaluationService } from '../services/Stage3GradeEvaluationService';
+import { DailyQuestionService } from '../services/DailyQuestionService';
+import { StreakService } from '../services/StreakService';
+import { CHARGABLE_GRADES, canCharge } from '../constants/gradeRules';
+import { findCanonicalDomain } from './DomainController';
+import { AbuseCaseService } from '../services/AbuseCaseService';
+import { HuddleError } from '../services/HuddleService';
+
+async function resolveDomainRowBySlug(domainSlug: string) {
+  const normalized = (domainSlug || '').trim().toLowerCase();
+  const canonical = findCanonicalDomain(normalized);
+  const candidateSlugs = Array.from(
+    new Set([normalized, ...(canonical ? [canonical.slug, ...(canonical.aliases || [])] : [])])
+  );
+
+  const { data: domain } = await supabase
+    .from('domains')
+    .select('*')
+    .in('slug', candidateSlugs)
+    .limit(1)
+    .maybeSingle();
+
+  if (domain) return domain;
+
+  if (canonical) {
+    try {
+      const { data: inserted } = await supabase
+        .from('domains')
+        .insert({
+          id: canonical.id,
+          name: canonical.name,
+          slug: canonical.slug,
+          active_sprint_founder_count: canonical.active_sprint_founder_count,
+          explorer_signup_open: canonical.explorer_signup_open,
+        })
+        .select('*')
+        .maybeSingle();
+      return inserted || canonical;
+    } catch {
+      return canonical;
+    }
+  }
+  return null;
+}
+
+/**
+ * Strictly validates and normalizes ONLY real LinkedIn personal profile URLs:
+ *   - https://www.linkedin.com/in/username
+ *   - https://in.linkedin.com/in/username?utm_source=...
+ *   - linkedin.com/in/username
+ * Rejects bare words, non-LinkedIn domains, and non-profile paths (/company/, /jobs/, /feed, etc.).
+ */
+export function extractAndNormalizeLinkedIn(input: string): { valid: boolean; normalizedUrl?: string; username?: string; error?: string } {
+  const raw = (input || '').trim();
+  if (!raw) {
+    return { valid: false, error: 'Please enter your LinkedIn profile URL (e.g. https://www.linkedin.com/in/yourname).' };
+  }
+
+  // Reject whitespace or malformed schemes
+  if (/\s/.test(raw)) {
+    return { valid: false, error: 'LinkedIn profile URL must not contain spaces.' };
+  }
+
+  const candidate = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+  let parsed: URL;
+  try {
+    parsed = new URL(candidate);
+  } catch {
+    return { valid: false, error: 'Please enter a valid LinkedIn profile URL (e.g. https://www.linkedin.com/in/yourname).' };
+  }
+
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    return { valid: false, error: 'LinkedIn profile URL must use http:// or https://.' };
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  const isLinkedInHost = host === 'linkedin.com' || /^[a-z0-9-]+\.linkedin\.com$/.test(host);
+  if (!isLinkedInHost) {
+    return { valid: false, error: 'Only LinkedIn profile links are allowed (e.g. https://www.linkedin.com/in/yourname).' };
+  }
+
+  const pathMatch = parsed.pathname.match(/^\/in\/([a-zA-Z0-9][a-zA-Z0-9\-_%]{1,98}[a-zA-Z0-9]|[a-zA-Z0-9]{3,100})\/?$/);
+  if (!pathMatch || !pathMatch[1]) {
+    return { valid: false, error: 'Enter a personal LinkedIn profile link containing /in/yourname (not a company page or random text).' };
+  }
+
+  const handle = pathMatch[1].toLowerCase();
+  return {
+    valid: true,
+    username: handle,
+    normalizedUrl: `https://www.linkedin.com/in/${handle}`,
+  };
+}
 
 export class ExplorerController {
   /**
@@ -23,11 +119,7 @@ export class ExplorerController {
         return;
       }
 
-      const { data: domain } = await supabase
-        .from('domains')
-        .select('*')
-        .eq('slug', domainSlug.trim().toLowerCase())
-        .maybeSingle();
+      const domain = await resolveDomainRowBySlug(domainSlug);
 
       if (!domain) {
         res.status(404).json({ error: `Domain '${domainSlug}' not found` });
@@ -54,11 +146,7 @@ export class ExplorerController {
         return;
       }
 
-      const { data: domain } = await supabase
-        .from('domains')
-        .select('id, name, slug, explorer_signup_open')
-        .eq('slug', domainSlug.trim().toLowerCase())
-        .maybeSingle();
+      const domain = await resolveDomainRowBySlug(domainSlug);
 
       if (!domain) {
         res.status(404).json({ error: `Domain '${domainSlug}' not found` });
@@ -97,17 +185,17 @@ export class ExplorerController {
    */
   public static async verifyLinkedIn(req: Request, res: Response): Promise<void> {
     try {
-      const userId = (req as any).user?.id || req.body?.userId;
+      const userId = (req as any).user?.id;
       if (!userId) {
         res.status(401).json({ error: 'Authentication required' });
         return;
       }
+      await AbuseCaseService.assertNotBanned(userId);
 
       const {
         domainSlug,
         username,
         displayName,
-        roles = [] as LinkedInRole[],
         linkedinProfileUrl,
         bio,
       } = req.body || {};
@@ -117,44 +205,109 @@ export class ExplorerController {
         return;
       }
 
-      const { data: domain } = await supabase
-        .from('domains')
-        .select('id, name')
-        .eq('slug', domainSlug.trim().toLowerCase())
-        .maybeSingle();
+      const domain = await resolveDomainRowBySlug(domainSlug);
 
       if (!domain) {
         res.status(404).json({ error: `Domain '${domainSlug}' not found` });
         return;
       }
 
-      // 1. Parse tenure per Section P.0
-      const tenureResult = ExplorerService.calculateTenureMonths(roles);
+      // Check existing Explorer row so re-enrolling preserves grade/verified unless LinkedIn URL or role changed
+      const { data: existing, error: existingErr } = await supabase
+        .from('explorer_profiles')
+        .select('id, pioneer_grade, linkedin_verified, linkedin_verified_at, linkedin_profile_url, fee_min_paise, fee_max_paise, role_title, role_company, role_status, role_verified_at')
+        .eq('user_id', userId)
+        .maybeSingle();
 
-      // 2. Insert or update explorer_profiles
-      // V20: General new Explorer starts as SCOUT. Senior Fast-Track starts at PRO.
-      // Default for new explorers is 'SCOUT' (set at application layer)
-      // Database column default remains 'SEED' for legacy safety
-      const initialGrade = tenureResult.isSeniorFastTrackEligible ? 'PRO' : 'SCOUT';
-      const initialFeeMin = tenureResult.isSeniorFastTrackEligible ? '80000' : '0';
-      const initialFeeMax = tenureResult.isSeniorFastTrackEligible ? '300000' : '0';
+      if (existingErr) {
+        res.status(500).json({ error: existingErr.message || 'Failed to look up profile' });
+        return;
+      }
 
-      const profileData: any = {
-        user_id: userId,
-        username: username.trim().toLowerCase(),
-        display_name: displayName || username,
-        domain_id: domain.id,
-        pioneer_grade: initialGrade,
-        linkedin_verified: true,
-        linkedin_verified_at: new Date().toISOString(),
-        linkedin_domain_tenure_years: tenureResult.qualifyingYears,
-        linkedin_tenure_months: tenureResult.totalQualifyingMonths,
-        linkedin_profile_url: linkedinProfileUrl || null,
-        bio: bio || null,
-        fee_min_paise: initialFeeMin,
-        fee_max_paise: initialFeeMax,
-        senior_fast_track: tenureResult.isSeniorFastTrackEligible,
-      };
+      const rawIncomingUrl = typeof linkedinProfileUrl === 'string' ? linkedinProfileUrl.trim() : '';
+      let nextLinkedinUrl: string | null = existing?.linkedin_profile_url || null;
+      let nextLinkedinVerified = Boolean(existing?.linkedin_verified);
+      let nextLinkedinVerifiedAt: string | null = existing?.linkedin_verified_at || null;
+
+      if (rawIncomingUrl) {
+        const parsedIncoming = extractAndNormalizeLinkedIn(rawIncomingUrl);
+        if (!parsedIncoming.valid || !parsedIncoming.normalizedUrl) {
+          res.status(400).json({ error: parsedIncoming.error || 'Invalid LinkedIn profile URL' });
+          return;
+        }
+        const savedNorm = existing?.linkedin_profile_url
+          ? extractAndNormalizeLinkedIn(existing.linkedin_profile_url).normalizedUrl || existing.linkedin_profile_url.trim().toLowerCase()
+          : null;
+        const incomingNorm = parsedIncoming.normalizedUrl;
+
+        const { data: conflictRow } = await supabase
+          .from('explorer_profiles')
+          .select('id, user_id')
+          .eq('linkedin_profile_url', incomingNorm)
+          .maybeSingle();
+        if (conflictRow && conflictRow.user_id !== userId) {
+          res.status(409).json({
+            error: 'This LinkedIn profile is already registered with another Explorer account.',
+          });
+          return;
+        }
+
+        nextLinkedinUrl = incomingNorm;
+        if (savedNorm !== incomingNorm) {
+          nextLinkedinVerified = false;
+          nextLinkedinVerifiedAt = null;
+        }
+      }
+
+      const incomingRoleTitle = typeof (req.body?.roleTitle ?? req.body?.role_title) === 'string'
+        ? String(req.body?.roleTitle ?? req.body?.role_title).trim()
+        : undefined;
+      const incomingRoleCompany = typeof (req.body?.roleCompany ?? req.body?.role_company) === 'string'
+        ? String(req.body?.roleCompany ?? req.body?.role_company).trim()
+        : undefined;
+      const nextRoleTitle = incomingRoleTitle !== undefined ? (incomingRoleTitle || null) : (existing?.role_title ?? null);
+      const nextRoleCompany = incomingRoleCompany !== undefined ? (incomingRoleCompany || null) : (existing?.role_company ?? null);
+      const roleChanged =
+        (incomingRoleTitle !== undefined && nextRoleTitle !== (existing?.role_title ?? null)) ||
+        (incomingRoleCompany !== undefined && nextRoleCompany !== (existing?.role_company ?? null));
+      const nextRoleStatus = roleChanged ? 'SELF_REPORTED' : (existing?.role_status ?? 'NONE');
+      const nextRoleVerifiedAt = roleChanged ? null : (existing?.role_verified_at ?? null);
+
+      const profileData: any = existing
+        ? {
+            user_id: userId,
+            username: username.trim().toLowerCase(),
+            display_name: displayName || username,
+            domain_id: domain.id,
+            pioneer_grade: existing.pioneer_grade || 'NEW',
+            linkedin_verified: nextLinkedinVerified,
+            linkedin_verified_at: nextLinkedinVerifiedAt,
+            linkedin_profile_url: nextLinkedinUrl,
+            role_title: nextRoleTitle,
+            role_company: nextRoleCompany,
+            role_status: nextRoleStatus,
+            role_verified_at: nextRoleVerifiedAt,
+            bio: bio || null,
+            fee_min_paise: existing.fee_min_paise ?? '0',
+            fee_max_paise: existing.fee_max_paise ?? '0',
+            senior_fast_track: false,
+          }
+        : {
+            user_id: userId,
+            username: username.trim().toLowerCase(),
+            display_name: displayName || username,
+            domain_id: domain.id,
+            pioneer_grade: 'NEW',
+            linkedin_verified: false,
+            linkedin_verified_at: null,
+            linkedin_domain_tenure_years: 0,
+            linkedin_tenure_months: 0,
+            linkedin_profile_url: nextLinkedinUrl,
+            bio: bio || null,
+            fee_min_paise: '0',
+            fee_max_paise: '0',
+            senior_fast_track: false,
+          };
 
       const { data: profile, error: profileError } = await supabase
         .from('explorer_profiles')
@@ -163,28 +316,46 @@ export class ExplorerController {
         .single();
 
       if (profileError || !profile) {
+        if (
+          profileError?.code === '23505' &&
+          (String(profileError?.message || '').includes('linkedin') ||
+            String(profileError?.details || '').includes('linkedin'))
+        ) {
+          res.status(409).json({
+            error: 'This LinkedIn profile is already registered with another Explorer account.',
+          });
+          return;
+        }
         console.error('[ExplorerController] Failed to save explorer profile:', profileError);
         res.status(500).json({ error: `Failed to save profile: ${profileError?.message}` });
         return;
       }
 
-      // 3. Founding Explorer cumulative platform-wide check (Section O.2)
-      const foundingResult = await ExplorerService.checkAndEnrollFoundingExplorer(profile.id);
-      const effectiveGrade = foundingResult.enrolled && initialGrade === 'SCOUT' ? 'SEED' : initialGrade;
+      if (nextLinkedinUrl || req.body?.phone) {
+        await AbuseCaseService.flagIdentityMatchesForCandidate({
+          userId,
+          linkedinUrl: nextLinkedinUrl,
+          phone: typeof req.body?.phone === 'string' ? req.body.phone : null,
+        }).catch(() => {});
+      }
 
-      // 4. Return profile state + eligibility
+      // Founding Explorer enrollment grants the badge & 0% commission without bumping grade from NEW
+      const foundingResult = await ExplorerService.checkAndEnrollFoundingExplorer(profile.id);
+
       res.status(200).json({
         profileId: profile.id,
         username: profile.username,
-        grade: effectiveGrade,
-        tenureMonths: tenureResult.totalQualifyingMonths,
+        grade: profile.pioneer_grade || 'NEW',
+        linkedinVerified: Boolean(profile.linkedin_verified),
         isFoundingExplorer: foundingResult.enrolled,
         foundingEnrollmentNumber: foundingResult.enrollmentNumber || null,
         commissionFreeUntil: foundingResult.commissionFreeUntil || null,
-        seniorFastTrackEligible: tenureResult.isSeniorFastTrackEligible,
-        requiresManualReview: tenureResult.requiresManualReview,
       });
     } catch (err: any) {
+      if (err instanceof HuddleError) {
+        res.status(err.statusCode).json({ error: err.message, code: err.code });
+        return;
+      }
       console.error('[ExplorerController] verifyLinkedIn error:', err);
       res.status(500).json({ error: err.message || 'Internal server error' });
     }
@@ -192,63 +363,60 @@ export class ExplorerController {
 
   /**
    * POST /api/explorer/senior-fast-track/choice
-   * Explorer chooses "CONTINUE" (test interaction) or "RISING_INSTEAD".
+   * Legacy V19/V20 bypass removed in v3 FINAL (Stage 1).
    */
   public static async chooseFastTrack(req: Request, res: Response): Promise<void> {
-    try {
-      const userId = (req as any).user?.id;
-      const { choice } = req.body || {};
-
-      if (choice !== 'CONTINUE' && choice !== 'RISING_INSTEAD') {
-        res.status(400).json({ error: "choice must be 'CONTINUE' or 'RISING_INSTEAD'" });
-        return;
-      }
-
-      const { data: profile } = await supabase
-        .from('explorer_profiles')
-        .select('id')
-        .eq('user_id', userId)
-        .maybeSingle();
-
-      if (!profile) {
-        res.status(404).json({ error: 'Explorer profile not found' });
-        return;
-      }
-
-      const result = await ExplorerService.handleFastTrackChoice(profile.id, choice);
-      res.status(200).json(result);
-    } catch (err: any) {
-      res.status(500).json({ error: err.message || 'Internal server error' });
+    const userId = (req as any).user?.id;
+    if (!userId) {
+      res.status(401).json({ error: 'Authentication required' });
+      return;
     }
+    res.status(410).json({
+      error: 'Gone',
+      message: 'Self-service Senior Fast-Track bypass is disabled. All Explorers start at NEW.',
+    });
   }
 
   /**
    * POST /api/explorer/verify-linkedin
-   * Validates LinkedIn URL format, duplicate check, and checks Senior Fast-Track candidate status.
+   * Validates LinkedIn URL format and checks for duplicate claims across users.
+   * Does NOT grant linkedin_verified or fast-track grades from URL or self-reported years.
    */
   public static async verifyLinkedInUrl(req: Request, res: Response): Promise<void> {
     try {
-      const { linkedinUrl, url, yearsInDomain } = req.body || {};
-      const targetUrl = (linkedinUrl || url || '').trim();
+      const userId = (req as any).user?.id;
+      if (!userId) {
+        res.status(401).json({ error: 'Authentication required' });
+        return;
+      }
 
-      // Validate URL format: must match linkedin.com/in/[username]
-      const linkedInPattern = /^https?:\/\/(www\.)?linkedin\.com\/in\/[a-zA-Z0-9_\-\.\%]+\/?$/i;
-      if (!targetUrl || !linkedInPattern.test(targetUrl)) {
+      const { linkedinUrl, url } = req.body || {};
+      const targetInput = (linkedinUrl || url || '').trim();
+
+      const normalized = extractAndNormalizeLinkedIn(targetInput);
+      if (!normalized.valid || !normalized.normalizedUrl) {
         res.status(400).json({
           valid: false,
-          error: 'Invalid LinkedIn URL format. Must be https://linkedin.com/in/[username]',
+          error: normalized.error || 'Invalid LinkedIn URL format. Must be https://linkedin.com/in/[username]',
         });
         return;
       }
 
-      // Check for existing profile with this LinkedIn URL (prevent duplicates)
-      const { data: existingProfile } = await supabase
+      const canonicalUrl = normalized.normalizedUrl;
+
+      // Check for existing profile with this LinkedIn URL (prevent duplicate claims across DIFFERENT users)
+      const { data: existingProfile, error: checkErr } = await supabase
         .from('explorer_profiles')
         .select('id, user_id')
-        .eq('linkedin_profile_url', targetUrl)
+        .eq('linkedin_profile_url', canonicalUrl)
         .maybeSingle();
 
-      if (existingProfile) {
+      if (checkErr) {
+        res.status(500).json({ valid: false, error: checkErr.message || 'Database error verifying LinkedIn URL' });
+        return;
+      }
+
+      if (existingProfile && existingProfile.user_id !== userId) {
         res.status(409).json({
           valid: false,
           error: 'This LinkedIn profile is already registered with another Explorer account.',
@@ -256,132 +424,369 @@ export class ExplorerController {
         return;
       }
 
-      const monthsExperience = req.body?.monthsExperience !== undefined
-        ? Number(req.body.monthsExperience)
-        : (Number(yearsInDomain) || 1) * 12;
-      const isSeniorCandidate = ExplorerService.isSeniorCandidate(monthsExperience);
-      // Borderline: 55–64 months → manual review; full fast-track: ≥60 months
-      const requiresManualReview = monthsExperience >= 55 && monthsExperience < 60;
-      const years = Math.max(1, Math.min(40, Math.floor(monthsExperience / 12)));
-      const isSeniorFastTrack = isSeniorCandidate;
-
       res.status(200).json({
         valid: true,
-        isSeniorFastTrack,
-        isSeniorCandidate,
-        requiresManualReview,
-        monthsExperience,
-        yearsInDomain: years,
-        message: isSeniorFastTrack
-          ? 'Eligible for Senior Fast-Track (5+ years in domain).'
-          : requiresManualReview
-          ? 'Borderline tenure detected — application will be reviewed within 48 hours.'
-          : 'Standard verification passed.',
+        normalizedUrl: canonicalUrl,
+        username: normalized.username,
+        linkedinVerified: false,
+        message: 'LinkedIn URL saved for verification review. All Explorers begin at New Explorer (NEW).',
       });
     } catch (err: any) {
       console.error('[ExplorerController] verifyLinkedInUrl error:', err);
-      res.status(500).json({ error: 'Internal server error' });
+      res.status(500).json({ valid: false, error: err?.message || 'Internal server error' });
     }
   }
 
   /**
+   * GET /api/explorer/check-username?username=...
+   * Instagram-style real-time username availability check (case-insensitive).
+   * Returns 3 verified-available suggestions when taken.
+   */
+  public static async checkUsername(req: Request, res: Response): Promise<void> {
+    try {
+      const userId = (req as any).user?.id || null;
+      const raw = typeof req.query.username === 'string' ? req.query.username : '';
+      const clean = raw.trim().toLowerCase();
+
+      if (!/^[a-z0-9_-]{2,64}$/.test(clean)) {
+        res.status(200).json({
+          valid: false,
+          available: false,
+          username: clean,
+          reason: 'Use 2 to 64 lowercase letters, numbers, _ or -.',
+          suggestions: [],
+        });
+        return;
+      }
+
+      const conflict = await ExplorerController.findUsernameConflict(clean, userId);
+      if (!conflict) {
+        res.status(200).json({
+          valid: true,
+          available: true,
+          username: clean,
+          suggestions: [],
+        });
+        return;
+      }
+
+      const suggestions = await ExplorerController.suggestAvailableUsernames(clean, userId);
+      res.status(200).json({
+        valid: true,
+        available: false,
+        username: clean,
+        reason: `@${clean} is already taken.`,
+        suggestions,
+      });
+    } catch (err: any) {
+      console.error('[ExplorerController] checkUsername error:', err);
+      res.status(500).json({ error: err?.message || 'Failed to check username availability' });
+    }
+  }
+
+  private static escapeLike(value: string): string {
+    return value.replace(/[\\%_]/g, '\\$&');
+  }
+
+  private static async findUsernameConflict(
+    cleanUsername: string,
+    excludeUserId?: string | null
+  ): Promise<{ id: string; user_id: string } | null> {
+    const escaped = ExplorerController.escapeLike(cleanUsername);
+    const { data, error } = await supabase
+      .from('explorer_profiles')
+      .select('id, user_id, username')
+      .ilike('username', escaped)
+      .limit(5);
+
+    if (error) {
+      throw new Error(error.message || 'Database error checking username');
+    }
+
+    const match = (data || []).find(
+      (row: any) =>
+        String(row.username || '').toLowerCase() === cleanUsername &&
+        (!excludeUserId || row.user_id !== excludeUserId)
+    );
+    return match ? { id: match.id, user_id: match.user_id } : null;
+  }
+
+  private static async suggestAvailableUsernames(
+    baseUsername: string,
+    excludeUserId?: string | null
+  ): Promise<string[]> {
+    const root = baseUsername.replace(/[_-]+$/, '').slice(0, 50) || 'explorer';
+    const yearSuffix = String(new Date().getFullYear()).slice(-2);
+    const candidates = Array.from(
+      new Set([
+        `${root}_1`,
+        `${root}_2`,
+        `${root}_${yearSuffix}`,
+        `${root}_hq`,
+        `${root}_in`,
+        `${root}_pro`,
+        `${root}_${Math.floor(10 + Math.random() * 89)}`,
+      ])
+    ).filter((c) => c !== baseUsername && /^[a-z0-9_-]{2,64}$/.test(c));
+
+    const { data: existingRows } = await supabase
+      .from('explorer_profiles')
+      .select('username, user_id')
+      .in('username', candidates);
+
+    const taken = new Set(
+      (existingRows || [])
+        .filter((r: any) => !excludeUserId || r.user_id !== excludeUserId)
+        .map((r: any) => String(r.username || '').toLowerCase())
+    );
+
+    return candidates.filter((c) => !taken.has(c)).slice(0, 3);
+  }
+
+  /**
    * POST /api/explorer/enroll
-   * Enrolls an Explorer, sets initial Pioneer grade, and awards Founding Explorer status if cap < 65.
+   * Enrolls an Explorer strictly under req.user.id starting at NEW (or preserves existing grade on re-enroll).
    */
   public static async enrollExplorer(req: Request, res: Response): Promise<void> {
     try {
-      const userId = (req as any).user?.id || req.body?.userId || '00000000-0000-0000-0000-000000000003';
+      const userId = (req as any).user?.id;
+      if (!userId) {
+        res.status(401).json({ error: 'Authentication required' });
+        return;
+      }
+      await AbuseCaseService.assertNotBanned(userId);
+
       const {
         domainId,
         domainSlug,
         username,
         displayName,
         linkedinUrl,
-        yearsInDomain = 1,
-        startAsRising = false,
+        linkedinProfileUrl,
+        bio,
       } = req.body || {};
 
       let resolvedDomainId = domainId;
       if (!resolvedDomainId && domainSlug) {
-        const { data: domain } = await supabase
-          .from('domains')
-          .select('id')
-          .eq('slug', domainSlug.trim().toLowerCase())
-          .maybeSingle();
+        const domain = await resolveDomainRowBySlug(domainSlug);
         if (domain) resolvedDomainId = domain.id;
       }
 
-      const years = Number(yearsInDomain) || 1;
-      // V20: General new Explorer starts as SCOUT (0n fee).
-      // Senior Fast-Track (>= 5 years / 60 months) starts at PRO.
-      // Default for new explorers is 'SCOUT' (set at application layer)
-      // Database column default remains 'SEED' for legacy safety
-      let initialGrade: 'SCOUT' | 'SEED' | 'RISING' | 'PRO' = 'SCOUT';
-      let feeMin = '0';
-      let feeMax = '0';
-      let isSeniorFastTrack = false;
-
-      if (years >= 5 && !startAsRising) {
-        initialGrade = 'PRO';
-        feeMin = '80000';  // ₹800
-        feeMax = '300000'; // ₹3,000
-        isSeniorFastTrack = true;
-      } else if (years >= 3 || startAsRising) {
-        initialGrade = 'RISING';
-        feeMin = '20000';  // ₹200
-        feeMax = '80000';  // ₹800
-      } else {
-        initialGrade = 'SCOUT';
-        feeMin = '0';
-        feeMax = '0';
+      if (!resolvedDomainId) {
+        res.status(400).json({ error: 'Please select a valid domain.' });
+        return;
       }
 
-      const cleanUsername = (username || `pioneer_${Date.now().toString().slice(-6)}`).toLowerCase().trim();
-      const cleanDisplayName = displayName || cleanUsername;
-
-      // Upsert explorer profile
-      const { data: profile, error: profileErr } = await supabase
+      // Preserve existing grade and verification state if Explorer already exists (unless LinkedIn URL or role changes)
+      const { data: existing, error: lookupErr } = await supabase
         .from('explorer_profiles')
-        .upsert(
-          {
+        .select('id, pioneer_grade, linkedin_verified, linkedin_verified_at, linkedin_profile_url, fee_min_paise, fee_max_paise, is_founding_explorer, commission_free_until, role_title, role_company, role_status, role_verified_at, bio, username')
+        .eq('user_id', userId)
+        .maybeSingle();
+
+      if (lookupErr) {
+        res.status(500).json({ error: lookupErr.message || 'Failed to look up Explorer profile' });
+        return;
+      }
+
+      const cleanDisplayName = typeof displayName === 'string' ? displayName.trim() : '';
+      if (!cleanDisplayName || cleanDisplayName.length < 2) {
+        res.status(400).json({ error: 'Display name is required (at least 2 characters).' });
+        return;
+      }
+
+      const rawUsername = typeof username === 'string' ? username.trim().toLowerCase() : '';
+      const cleanUsername = rawUsername || (existing?.username || '').toLowerCase();
+      if (!/^[a-z0-9_-]{2,64}$/.test(cleanUsername)) {
+        res.status(400).json({ error: 'Username is required (2 to 64 characters: lowercase letters, numbers, _ or -).' });
+        return;
+      }
+
+      const usernameConflict = await ExplorerController.findUsernameConflict(cleanUsername, userId);
+      if (usernameConflict) {
+        const suggestions = await ExplorerController.suggestAvailableUsernames(cleanUsername, userId);
+        res.status(409).json({
+          error: `Username @${cleanUsername} is already taken. Choose another one.`,
+          code: 'USERNAME_TAKEN',
+          suggestions,
+        });
+        return;
+      }
+
+      const rawIncomingLinkedin = typeof (linkedinUrl ?? linkedinProfileUrl) === 'string'
+        ? String(linkedinUrl ?? linkedinProfileUrl).trim()
+        : '';
+      if (!rawIncomingLinkedin && !existing?.linkedin_profile_url) {
+        res.status(400).json({ error: 'LinkedIn profile link is required.' });
+        return;
+      }
+
+      let cleanLinkedin: string | null = existing?.linkedin_profile_url || null;
+      let nextLinkedinVerified = Boolean(existing?.linkedin_verified);
+      let nextLinkedinVerifiedAt: string | null = existing?.linkedin_verified_at || null;
+
+      if (rawIncomingLinkedin) {
+        const parsedIncoming = extractAndNormalizeLinkedIn(rawIncomingLinkedin);
+        if (!parsedIncoming.valid || !parsedIncoming.normalizedUrl) {
+          res.status(400).json({ error: parsedIncoming.error || 'Invalid LinkedIn URL format' });
+          return;
+        }
+        const savedNorm = existing?.linkedin_profile_url
+          ? extractAndNormalizeLinkedIn(existing.linkedin_profile_url).normalizedUrl || existing.linkedin_profile_url.trim().toLowerCase()
+          : null;
+
+        const { data: conflictRow } = await supabase
+          .from('explorer_profiles')
+          .select('id, user_id')
+          .eq('linkedin_profile_url', parsedIncoming.normalizedUrl)
+          .maybeSingle();
+        if (conflictRow && conflictRow.user_id !== userId) {
+          res.status(409).json({
+            error: 'This LinkedIn profile is already registered with another Explorer account.',
+          });
+          return;
+        }
+
+        cleanLinkedin = parsedIncoming.normalizedUrl;
+        if (savedNorm !== parsedIncoming.normalizedUrl) {
+          nextLinkedinVerified = false;
+          nextLinkedinVerifiedAt = null;
+        }
+      }
+
+      const incomingRoleTitle = typeof (req.body?.roleTitle ?? req.body?.role_title) === 'string'
+        ? String(req.body?.roleTitle ?? req.body?.role_title).trim()
+        : undefined;
+      const incomingRoleCompany = typeof (req.body?.roleCompany ?? req.body?.role_company) === 'string'
+        ? String(req.body?.roleCompany ?? req.body?.role_company).trim()
+        : undefined;
+      const nextRoleTitle = incomingRoleTitle !== undefined ? (incomingRoleTitle || null) : (existing?.role_title ?? null);
+      const nextRoleCompany = incomingRoleCompany !== undefined ? (incomingRoleCompany || null) : (existing?.role_company ?? null);
+
+      if (!nextRoleTitle || nextRoleTitle.length < 2) {
+        res.status(400).json({ error: 'Current role title is required.' });
+        return;
+      }
+      if (!nextRoleCompany || nextRoleCompany.length < 2) {
+        res.status(400).json({ error: 'Current company is required.' });
+        return;
+      }
+
+      const incomingBio = typeof bio === 'string' ? bio.trim() : undefined;
+      const nextBio = incomingBio !== undefined ? incomingBio : String(existing?.bio || '').trim();
+      if (nextBio.length < 50) {
+        res.status(400).json({ error: 'Detailed bio is required (at least 50 characters).' });
+        return;
+      }
+      if (nextBio.length > 1000) {
+        res.status(400).json({ error: 'Bio must be 1000 characters or fewer.' });
+        return;
+      }
+
+      const roleChanged =
+        !existing ||
+        (incomingRoleTitle !== undefined && nextRoleTitle !== (existing?.role_title ?? null)) ||
+        (incomingRoleCompany !== undefined && nextRoleCompany !== (existing?.role_company ?? null));
+      const nextRoleStatus = roleChanged ? 'SELF_REPORTED' : (existing?.role_status ?? 'SELF_REPORTED');
+      const nextRoleVerifiedAt = roleChanged ? null : (existing?.role_verified_at ?? null);
+
+      const upsertPayload = existing
+        ? {
+            user_id: userId,
+            domain_id: resolvedDomainId,
+            display_name: cleanDisplayName,
+            username: cleanUsername,
+            linkedin_profile_url: cleanLinkedin,
+            bio: nextBio,
+            pioneer_grade: existing.pioneer_grade || 'NEW',
+            linkedin_verified: nextLinkedinVerified,
+            linkedin_verified_at: nextLinkedinVerifiedAt,
+            role_title: nextRoleTitle,
+            role_company: nextRoleCompany,
+            role_status: nextRoleStatus,
+            role_verified_at: nextRoleVerifiedAt,
+            fee_min_paise: existing.fee_min_paise ?? '0',
+            fee_max_paise: existing.fee_max_paise ?? '0',
+            senior_fast_track: false,
+          }
+        : {
             user_id: userId,
             domain_id: resolvedDomainId,
             username: cleanUsername,
             display_name: cleanDisplayName,
-            linkedin_profile_url: linkedinUrl || null,
-            linkedin_verified: true,
-            linkedin_verified_at: new Date().toISOString(),
-            linkedin_domain_tenure_years: years,
-            linkedin_tenure_months: years * 12,
-            pioneer_grade: initialGrade,
-            fee_min_paise: feeMin,
-            fee_max_paise: feeMax,
-            senior_fast_track: isSeniorFastTrack,
-          },
-          { onConflict: 'user_id' }
-        )
-        .select('id, user_id, username, pioneer_grade, display_name')
+            linkedin_profile_url: cleanLinkedin,
+            bio: nextBio,
+            role_title: nextRoleTitle,
+            role_company: nextRoleCompany,
+            role_status: 'SELF_REPORTED',
+            role_verified_at: null,
+            linkedin_verified: false,
+            linkedin_verified_at: null,
+            linkedin_domain_tenure_years: 0,
+            linkedin_tenure_months: 0,
+            pioneer_grade: 'NEW',
+            fee_min_paise: '0',
+            fee_max_paise: '0',
+            senior_fast_track: false,
+          };
+
+      const { data: profile, error: profileErr } = await supabase
+        .from('explorer_profiles')
+        .upsert(upsertPayload, { onConflict: 'user_id' })
+        .select('id, user_id, username, pioneer_grade, display_name, linkedin_verified')
         .single();
 
       if (profileErr || !profile) {
-        console.error('[ExplorerController] Failed to enroll explorer:', profileErr);
-        res.status(500).json({ error: 'Failed to create explorer profile' });
+        const errText = `${profileErr?.message || ''} ${profileErr?.details || ''}`.toLowerCase();
+        if (profileErr?.code === '23505' && errText.includes('username')) {
+          const suggestions = await ExplorerController.suggestAvailableUsernames(cleanUsername, userId);
+          res.status(409).json({
+            error: `Username @${cleanUsername} is already taken. Choose another one.`,
+            code: 'USERNAME_TAKEN',
+            suggestions,
+          });
+          return;
+        }
+        if (profileErr?.code === '23505' && errText.includes('linkedin')) {
+          res.status(409).json({
+            error: 'This LinkedIn profile is already registered with another Explorer account.',
+          });
+          return;
+        }
+        console.error('[ExplorerController] Failed to upsert explorer profile in DB:', profileErr);
+        res.status(500).json({ error: profileErr?.message || 'Failed to enroll Explorer profile' });
         return;
       }
 
-      // Check Founding Explorer status
-      const foundingResult = await ExplorerService.checkAndEnrollFoundingExplorer(profile.id);
-      const returnGrade = foundingResult.enrolled && initialGrade === 'SCOUT' ? 'SEED' : profile.pioneer_grade;
+      if (cleanLinkedin || req.body?.phone) {
+        await AbuseCaseService.flagIdentityMatchesForCandidate({
+          userId,
+          linkedinUrl: cleanLinkedin,
+          phone: typeof req.body?.phone === 'string' ? req.body.phone : null,
+        }).catch(() => {});
+      }
+
+      // Check Founding Explorer status (never alters pioneer_grade from NEW)
+      // Someone who already has the badge keeps their saved end date.
+      const foundingResult: Awaited<ReturnType<typeof ExplorerService.checkAndEnrollFoundingExplorer>> =
+        existing?.is_founding_explorer
+          ? { enrolled: true, commissionFreeUntil: existing.commission_free_until || undefined }
+          : await ExplorerService.checkAndEnrollFoundingExplorer(profile.id);
 
       res.status(201).json({
         profileId: profile.id,
         username: profile.username,
-        pioneerGrade: returnGrade,
-        isFoundingExplorer: foundingResult.enrolled,
+        pioneerGrade: profile.pioneer_grade || 'NEW',
+        linkedinVerified: Boolean(profile.linkedin_verified),
+        isFoundingExplorer: foundingResult.enrolled || Boolean(existing?.is_founding_explorer),
         foundingPosition: foundingResult.enrollmentNumber || null,
         commissionFreeUntil: foundingResult.commissionFreeUntil || null,
       });
     } catch (err: any) {
+      if (err instanceof HuddleError) {
+        res.status(err.statusCode).json({ error: err.message, code: err.code });
+        return;
+      }
       console.error('[ExplorerController] enrollExplorer error:', err);
       res.status(500).json({ error: 'Internal server error' });
     }
@@ -393,13 +798,9 @@ export class ExplorerController {
    */
   public static async getFoundingStatus(req: Request, res: Response): Promise<void> {
     try {
-      const userId = (req as any).user?.id || req.query.userId;
+      const userId = (req as any).user?.id;
       if (!userId) {
-        res.status(200).json({
-          isFoundingExplorer: false,
-          position: null,
-          commissionFreeUntil: null,
-        });
+        res.status(401).json({ error: 'Authentication required' });
         return;
       }
 
@@ -420,14 +821,14 @@ export class ExplorerController {
 
       const { data: founding } = await supabase
         .from('founding_explorer_registrations')
-        .select('id, enrollment_order, commission_free_until')
+        .select('id, enrollment_number, commission_free_until')
         .eq('explorer_id', profile.id)
         .maybeSingle();
 
       if (founding) {
         res.status(200).json({
           isFoundingExplorer: true,
-          position: founding.enrollment_order,
+          position: founding.enrollment_number,
           commissionFreeUntil: founding.commission_free_until,
         });
         return;
@@ -463,11 +864,11 @@ export class ExplorerController {
       const { data: profile, error } = await supabase
         .from('explorer_profiles')
         .select(`
-          id, username, display_name, pioneer_grade, pioneer_points,
+          id, user_id, username, display_name, pioneer_grade, pioneer_points,
           verified_interaction_count, avg_founder_rating, bio,
           linkedin_verified, linkedin_domain_tenure_years,
           fee_min_paise, fee_max_paise,
-          is_founding_explorer,
+          is_founding_explorer, is_banned,
           domains (name, slug)
         `)
         .eq('username', cleanUsername)
@@ -478,18 +879,46 @@ export class ExplorerController {
         return;
       }
 
-      // Suspended, deleted, or unverified accounts are hidden (prevents enumeration)
+      // Suspended, deleted, or banned accounts are hidden (prevents enumeration)
       if (
+        profile.is_banned ||
         profile.pioneer_grade === 'SUSPENDED' ||
-        profile.pioneer_grade === 'DELETED' ||
-        !profile.linkedin_verified
+        profile.pioneer_grade === 'DELETED'
       ) {
         res.status(404).json({ error: 'Profile not found' });
         return;
       }
 
+      // K1 & K2b: Hide upheld-hidden profiles and blocked users' profiles
+      const { SafetyEnforcementService } = await import('../services/SafetyEnforcementService');
+      const [hiddenByProfileId, hiddenByUserId] = await Promise.all([
+        SafetyEnforcementService.isContentHidden('PROFILE', profile.id),
+        profile.user_id ? SafetyEnforcementService.isContentHidden('PROFILE', profile.user_id) : Promise.resolve(false),
+      ]);
+      if (hiddenByProfileId || hiddenByUserId) {
+        res.status(404).json({ error: 'Profile not found' });
+        return;
+      }
+
+      let viewerUserId: string | null = (req as any).user?.id || null;
+      const authHdr = String(req.headers.authorization || '');
+      if (!viewerUserId && authHdr.startsWith('Bearer ')) {
+        try {
+          const { data: vr } = await supabase.auth.getUser(authHdr.slice(7).trim());
+          viewerUserId = vr?.user?.id || null;
+        } catch {}
+      }
+      if (viewerUserId && profile.user_id && viewerUserId !== profile.user_id) {
+        const blocked = await SafetyEnforcementService.isBlockedBetween(viewerUserId, profile.user_id);
+        if (blocked) {
+          res.status(404).json({ error: 'Profile not found' });
+          return;
+        }
+      }
+
       res.status(200).json({
         id: profile.id,
+        user_id: profile.user_id,
         username: profile.username,
         display_name: profile.display_name,
         pioneer_grade: profile.pioneer_grade,
@@ -501,6 +930,7 @@ export class ExplorerController {
         fee_min_paise: profile.fee_min_paise || 0,
         fee_max_paise: profile.fee_max_paise || 0,
         is_founding_explorer: profile.is_founding_explorer || false,
+        linkedin_verified: Boolean(profile.linkedin_verified),
         domain: profile.domains
           ? { name: (profile.domains as any).name, slug: (profile.domains as any).slug }
           : null,
@@ -568,28 +998,40 @@ export class ExplorerController {
       const rawGrade = ((req.query.grade as string) || '').toUpperCase();
       const grade = VALID_GRADES.has(rawGrade) ? rawGrade : '';
       const limit = Math.min(Number(req.query.limit) || 20, 100);
+      const huddlesFlag = process.env.HUDDLES_ENABLED === 'true';
+      const freeOnly = huddlesFlag && req.query.freeOnly === 'true';
       const offset = Number(req.query.offset) || 0;
 
       let query = supabase
         .from('explorer_profiles')
-        .select(`
+        .select(
+          huddlesFlag
+            ? `
           id, username, display_name, pioneer_grade, pioneer_points,
           verified_interaction_count, avg_founder_rating, bio,
           linkedin_domain_tenure_years, fee_min_paise, fee_max_paise,
-          is_founding_explorer, state,
+          is_founding_explorer,
+          role_title, role_company, role_status, assists_count, huddles_count,
+          paid_huddles_enabled, free_huddles_enabled, fixed_price_only,
           domains (name, slug)
-        `)
+        `
+            : `
+          id, username, display_name, pioneer_grade, pioneer_points,
+          verified_interaction_count, avg_founder_rating, bio,
+          linkedin_domain_tenure_years, fee_min_paise, fee_max_paise,
+          is_founding_explorer,
+          domains (name, slug)
+        `
+        )
         .eq('linkedin_verified', true)
-        .eq('state', 'ACTIVE')
-        .not('pioneer_grade', 'in', '("SUSPENDED","DELETED","SCOUT")')
-        .order('verified_interaction_count', { ascending: false });
+        .in('pioneer_grade', [...CHARGABLE_GRADES]);
+
+      if (freeOnly) {
+        query = query.eq('free_huddles_enabled', true) as typeof query;
+      }
 
       if (domainSlug) {
-        const { data: domain } = await supabase
-          .from('domains')
-          .select('id')
-          .eq('slug', domainSlug.trim().toLowerCase())
-          .maybeSingle();
+        const domain = await resolveDomainRowBySlug(domainSlug);
         if (domain) {
           query = query.eq('domain_id', domain.id) as typeof query;
         }
@@ -599,19 +1041,41 @@ export class ExplorerController {
         query = query.eq('pioneer_grade', grade) as typeof query;
       }
 
-      const { data: profiles, error } = await query.range(offset, offset + limit - 1);
+      const { data: rawProfiles, error } = await query;
 
       if (error) {
         res.status(500).json({ error: 'Failed to fetch marketplace profiles' });
         return;
       }
 
-      const formatted = (profiles || []).map((p: any) => ({
+      const chargeableProfiles: any[] = ((rawProfiles || []) as any[]).filter((p: any) => canCharge(p.pioneer_grade));
+      const rankedProfiles = sortExplorersByRank(chargeableProfiles);
+      const profiles = rankedProfiles.slice(offset, offset + limit);
+
+      const minFloorByExplorer = new Map<string, number>();
+      if (huddlesFlag && profiles && profiles.length > 0) {
+        const explorerIds = profiles.map((p: any) => p.id);
+        const { data: priceRows } = await supabase
+          .from('explorer_huddle_prices')
+          .select('explorer_id, floor_paise')
+          .in('explorer_id', explorerIds);
+        for (const row of priceRows || []) {
+          const eid = (row as any).explorer_id;
+          const floor = Number((row as any).floor_paise);
+          const prev = minFloorByExplorer.get(eid);
+          if (prev === undefined || floor < prev) {
+            minFloorByExplorer.set(eid, floor);
+          }
+        }
+      }
+
+      const formatted = profiles.map((p: any) => ({
         id: p.id,
         username: p.username,
         display_name: p.display_name,
         pioneer_grade: p.pioneer_grade,
         pioneer_points: p.pioneer_points || 0,
+        rank_score: computeExplorerRankScore(p),
         interaction_count: p.verified_interaction_count || 0,
         avg_rating: p.avg_founder_rating ?? null,
         bio: p.bio || null,
@@ -620,9 +1084,22 @@ export class ExplorerController {
         fee_max_paise: p.fee_max_paise || 0,
         is_founding_explorer: p.is_founding_explorer || false,
         domain: p.domains ? { name: p.domains.name, slug: p.domains.slug } : null,
+        ...(huddlesFlag
+          ? {
+              role_title: p.role_title || null,
+              role_company: p.role_company || null,
+              role_status: p.role_status || 'NONE',
+              assists_count: Number(p.assists_count || 0),
+              huddles_count: Number(p.huddles_count || 0),
+              paid_huddles_enabled: Boolean(p.paid_huddles_enabled),
+              free_huddles_enabled: Boolean(p.free_huddles_enabled),
+              fixed_price_only: Boolean(p.fixed_price_only),
+              from_price_paise: minFloorByExplorer.get(p.id) ?? null,
+            }
+          : {}),
       }));
 
-      res.status(200).json({ profiles: formatted, total: formatted.length, offset, limit });
+      res.status(200).json({ profiles: formatted, total: rankedProfiles.length, offset, limit });
     } catch (err: any) {
       console.error('[ExplorerController] getMarketplace error:', err);
       res.status(500).json({ error: 'Internal server error' });
@@ -633,70 +1110,37 @@ export class ExplorerController {
 
   /**
    * GET /api/admin/grade-reviews
-   * Returns all Explorer profiles that qualify for the next Pioneer grade.
-   * Uses PioneerGradeService.evaluateAdvancement to compute eligibility.
-   * Paginated: ?limit=50&offset=0
+   * Returns pending Stage 3 promotion & demotion queue entries with numbers and 5 sample Signatures.
    */
-  public static async listGradeReviewCandidates(req: Request, res: Response): Promise<void> {
+  public static async listGradeReviewCandidates(_req: Request, res: Response): Promise<void> {
     try {
-      const limit = Math.min(parseInt((req.query.limit as string) || '50', 10), 200);
-      const offset = parseInt((req.query.offset as string) || '0', 10);
-
-      // Fetch profiles that could plausibly qualify — pre-filter in DB to avoid scanning all rows
-      const { data: profiles, error } = await supabase
-        .from('explorer_profiles')
-        .select('id, username, display_name, pioneer_grade, pioneer_points, verified_interaction_count, avg_founder_rating, linkedin_verified, linkedin_verified_at, linkedin_tenure_months, senior_fast_track_completed, master_founder_interactions_count, domain_id, domains(name)')
-        .or(
-          'and(pioneer_grade.eq.SCOUT,verified_interaction_count.gte.3,avg_founder_rating.gte.3.5),' +
-          'and(pioneer_grade.eq.SEED,verified_interaction_count.gte.3,avg_founder_rating.gte.3.8),' +
-          'and(pioneer_grade.eq.RISING,verified_interaction_count.gte.10,avg_founder_rating.gte.4.0),' +
-          'and(pioneer_grade.eq.PRO,verified_interaction_count.gte.25,avg_founder_rating.gte.4.3),' +
-          'and(pioneer_grade.eq.MASTER,verified_interaction_count.gte.50,avg_founder_rating.gte.4.5)'
-        )
-        .order('avg_founder_rating', { ascending: false })
-        .range(offset, offset + limit - 1);
-
-      if (error) {
-        res.status(500).json({ error: 'Failed to fetch grade review candidates' });
-        return;
-      }
-
-      const candidates: any[] = [];
+      const queue = await Stage3GradeEvaluationService.listPendingQueue();
       const now = new Date();
-
-      for (const p of (profiles || [])) {
-        const result = PioneerGradeService.evaluateAdvancement({
-          currentGrade: p.pioneer_grade,
-          war: Math.floor((parseFloat(p.avg_founder_rating) || 0) * 100) / 100,
-          n: p.verified_interaction_count || 0,
-          linkedinVerified: p.linkedin_verified || false,
-          linkedinVerifiedAt: p.linkedin_verified_at || null,
-          linkedinTenureMonths: p.linkedin_tenure_months || 0,
-          seniorFastTrackCompleted: p.senior_fast_track_completed || false,
-          masterFounderInteractionsCount: p.master_founder_interactions_count || 0,
-          nowDate: now,
-        });
-
-        if (result.qualifies) {
-          candidates.push({
-            id: p.id,
-            username: p.username,
-            display_name: p.display_name || p.username,
-            current_grade: result.currentGrade,
-            next_grade: result.targetGrade,
-            verified_interaction_count: p.verified_interaction_count || 0,
-            avg_founder_rating: parseFloat(p.avg_founder_rating) || 0,
-            pioneer_points: p.pioneer_points || 0,
-            domain_name: (p.domains as any)?.name || 'Unknown',
-            qualifies: result.qualifies,
-            requires_admin: result.requiresAdmin,
-            war: result.war,
-            spike_flagged: result.spikeFlagged,
-          });
-        }
-      }
-
-      res.status(200).json(candidates);
+      const mapped = queue.map((q: any) => {
+        const joinedAt = q.explorer_profiles?.created_at ? new Date(q.explorer_profiles.created_at) : null;
+        const computedDays = joinedAt ? Math.max(0, Math.floor((now.getTime() - joinedAt.getTime()) / 86400000)) : 0;
+        return {
+          id: q.id,
+          explorer_id: q.explorer_id,
+          username: q.explorer_profiles?.username || 'explorer',
+          display_name: q.explorer_profiles?.display_name || q.explorer_profiles?.username || 'Explorer',
+          review_type: q.review_type,
+          current_grade: q.current_grade,
+          next_grade: q.target_grade,
+          target_grade: q.target_grade,
+          verified_interaction_count: q.metrics_snapshot?.countedSignatures ?? 0,
+          counted_signatures: q.metrics_snapshot?.countedSignatures ?? 0,
+          counted_huddles: q.metrics_snapshot?.countedHuddles ?? 0,
+          avg_founder_rating: q.metrics_snapshot?.rating ?? 0,
+          days_since_joined: q.metrics_snapshot?.daysSinceJoined ?? computedDays,
+          streak: q.metrics_snapshot?.maxStreakInLast30Days ?? q.metrics_snapshot?.currentStreak ?? 0,
+          domain_name: q.explorer_profiles?.domains?.name || 'General',
+          metrics_snapshot: q.metrics_snapshot || {},
+          sample_signatures: Array.isArray(q.sample_signatures) ? q.sample_signatures : [],
+          created_at: q.created_at,
+        };
+      });
+      res.status(200).json(mapped);
     } catch (err: any) {
       console.error('[ExplorerController] listGradeReviewCandidates error:', err);
       res.status(500).json({ error: err.message || 'Internal server error' });
@@ -705,112 +1149,132 @@ export class ExplorerController {
 
   /**
    * POST /api/admin/grade-approve/:id
-   * Admin approves a grade advancement for the given Explorer.
-   * Re-verifies eligibility server-side before updating.
+   * Admin approves a queued grade promotion, senior lane promotion, or day-14 demotion.
    */
   public static async approveGradeAdvancement(req: Request, res: Response): Promise<void> {
     try {
       const { id } = req.params;
       if (!id) {
-        res.status(400).json({ error: 'Explorer ID is required' });
+        res.status(400).json({ error: 'Queue or Explorer ID is required' });
         return;
       }
-
-      const { data: profile, error: fetchErr } = await supabase
-        .from('explorer_profiles')
-        .select('id, username, pioneer_grade, verified_interaction_count, avg_founder_rating, linkedin_verified, linkedin_verified_at, linkedin_tenure_months, senior_fast_track_completed, master_founder_interactions_count')
-        .eq('id', id)
-        .maybeSingle();
-
-      if (fetchErr || !profile) {
-        res.status(404).json({ error: 'Explorer profile not found' });
-        return;
-      }
-
-      const result = PioneerGradeService.evaluateAdvancement({
-        currentGrade: profile.pioneer_grade,
-        war: Math.floor((parseFloat(profile.avg_founder_rating) || 0) * 100) / 100,
-        n: profile.verified_interaction_count || 0,
-        linkedinVerified: profile.linkedin_verified || false,
-        linkedinVerifiedAt: profile.linkedin_verified_at || null,
-        linkedinTenureMonths: profile.linkedin_tenure_months || 0,
-        seniorFastTrackCompleted: profile.senior_fast_track_completed || false,
-        masterFounderInteractionsCount: profile.master_founder_interactions_count || 0,
-        nowDate: new Date(),
-      });
-
-      if (!result.qualifies) {
-        res.status(422).json({
-          error: 'Explorer does not currently qualify for grade advancement',
-          reasons: result.reasons,
-          currentGrade: result.currentGrade,
-          war: result.war,
-          n: result.n,
-        });
-        return;
-      }
-
-      const newPoints = Math.floor(result.war * 100) + (result.n * 10);
-
-      const { error: updateErr } = await supabase
-        .from('explorer_profiles')
-        .update({
-          pioneer_grade: result.targetGrade,
-          pioneer_points: newPoints,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', id);
-
-      if (updateErr) {
-        res.status(500).json({ error: 'Failed to update Pioneer grade' });
-        return;
-      }
-
-      console.log(`[GradeReview] Admin approved ${profile.username}: ${result.currentGrade} → ${result.targetGrade}`);
-      res.status(200).json({
-        success: true,
-        explorerId: id,
-        username: profile.username,
-        previousGrade: result.currentGrade,
-        newGrade: result.targetGrade,
-        newPoints,
-      });
+      const adminId = req.user?.id || req.adminUser?.adminId || 'admin';
+      const { reason } = req.body || {};
+      const result = await Stage3GradeEvaluationService.decideQueueItem(id, 'APPROVE', adminId, reason);
+      res.status(200).json(result);
     } catch (err: any) {
-      console.error('[ExplorerController] approveGradeAdvancement error:', err);
-      res.status(500).json({ error: err.message || 'Internal server error' });
+      if (err instanceof GradeApprovalError) {
+        res.status(err.statusCode).json({ error: err.message, code: err.code });
+        return;
+      }
+      const msg = err?.message || 'Failed approving grade review';
+      const status = msg.includes('not found') ? 404 : 400;
+      res.status(status).json({ error: msg });
     }
   }
 
   /**
    * POST /api/admin/grade-reject/:id
-   * Admin rejects a grade advancement. Logs the reason but does not modify the profile.
-   * Body: { reason?: string }
+   * Admin rejects a queued grade review item.
    */
   public static async rejectGradeAdvancement(req: Request, res: Response): Promise<void> {
     try {
       const { id } = req.params;
       const { reason } = req.body || {};
       if (!id) {
-        res.status(400).json({ error: 'Explorer ID is required' });
+        res.status(400).json({ error: 'Queue ID is required' });
         return;
       }
-
-      const { data: profile } = await supabase
-        .from('explorer_profiles')
-        .select('id, username, pioneer_grade')
-        .eq('id', id)
-        .maybeSingle();
-
-      if (!profile) {
-        res.status(404).json({ error: 'Explorer profile not found' });
-        return;
-      }
-
-      console.log(`[GradeReview] Admin rejected ${profile.username} (grade: ${profile.pioneer_grade}). Reason: ${reason || 'None provided'}`);
-      res.status(200).json({ success: true, explorerId: id, username: profile.username });
+      const adminId = req.user?.id || req.adminUser?.adminId || 'admin';
+      const result = await Stage3GradeEvaluationService.decideQueueItem(id, 'REJECT', adminId, reason);
+      res.status(200).json(result);
     } catch (err: any) {
-      console.error('[ExplorerController] rejectGradeAdvancement error:', err);
-      res.status(500).json({ error: err.message || 'Internal server error' });
+      if (err instanceof GradeApprovalError) {
+        res.status(err.statusCode).json({ error: err.message, code: err.code });
+        return;
+      }
+      const msg = err?.message || 'Internal server error';
+      res.status(msg.includes('not found') ? 404 : 500).json({ error: msg });
+    }
+  }
+
+  public static async getDailyQuestion(req: Request, res: Response): Promise<void> {
+    try {
+      const userId = req.user?.id;
+      if (!userId) { res.status(401).json({ error: 'Unauthorized' }); return; }
+      const { data: ep } = await supabase.from('explorer_profiles').select('id').eq('user_id', userId).maybeSingle();
+      if (!ep) { res.status(404).json({ error: 'Explorer profile not found' }); return; }
+      const result = await DailyQuestionService.getTodayQuestion(ep.id);
+      res.status(200).json(result);
+    } catch (err: any) {
+      res.status(500).json({ error: err.message || 'Failed loading daily question' });
+    }
+  }
+
+  public static async answerDailyQuestion(req: Request, res: Response): Promise<void> {
+    try {
+      const userId = req.user?.id;
+      if (!userId) { res.status(401).json({ error: 'Unauthorized' }); return; }
+      const { data: ep } = await supabase.from('explorer_profiles').select('id').eq('user_id', userId).maybeSingle();
+      if (!ep) { res.status(404).json({ error: 'Explorer profile not found' }); return; }
+      const { questionId, answer } = req.body || {};
+      const saved = await DailyQuestionService.submitAnswer(ep.id, questionId, answer);
+      res.status(201).json({ answer: saved });
+    } catch (err: any) {
+      const msg = err.message || 'Failed saving daily question answer';
+      const status = msg.includes('already answered') ? 409 : msg.includes('20 characters') ? 400 : 400;
+      res.status(status).json({ error: msg });
+    }
+  }
+
+  public static async getStreakSummary(req: Request, res: Response): Promise<void> {
+    try {
+      const userId = req.user?.id;
+      if (!userId) { res.status(401).json({ error: 'Unauthorized' }); return; }
+      const { data: ep } = await supabase.from('explorer_profiles').select('id').eq('user_id', userId).maybeSingle();
+      if (!ep) { res.status(404).json({ error: 'Explorer profile not found' }); return; }
+      const summary = await StreakService.getExplorerStreakSummary(ep.id);
+      res.status(200).json(summary);
+    } catch (err: any) {
+      res.status(500).json({ error: err.message || 'Failed loading streak' });
+    }
+  }
+
+  public static async createHolidayPause(req: Request, res: Response): Promise<void> {
+    try {
+      const userId = req.user?.id;
+      if (!userId) { res.status(401).json({ error: 'Unauthorized' }); return; }
+      const { data: ep } = await supabase.from('explorer_profiles').select('id').eq('user_id', userId).maybeSingle();
+      if (!ep) { res.status(404).json({ error: 'Explorer profile not found' }); return; }
+      const { startDay, endDay } = req.body || {};
+      const pause = await StreakService.createHolidayPause(ep.id, startDay, endDay);
+      res.status(201).json({ pause });
+    } catch (err: any) {
+      res.status(400).json({ error: err.message || 'Invalid holiday pause request' });
+    }
+  }
+
+  public static async reportRatingThreat(req: Request, res: Response): Promise<void> {
+    try {
+      const userId = req.user?.id;
+      if (!userId) { res.status(401).json({ error: 'Unauthorized' }); return; }
+      const { data: ep } = await supabase.from('explorer_profiles').select('id').eq('user_id', userId).maybeSingle();
+      if (!ep) { res.status(404).json({ error: 'Explorer profile not found' }); return; }
+      const sourceType = String(req.params.sourceType || '').toUpperCase();
+      if (sourceType !== 'INTERACTION' && sourceType !== 'HUDDLE') {
+        res.status(400).json({ error: 'sourceType must be INTERACTION or HUDDLE' });
+        return;
+      }
+      const report = await Stage3GradeEvaluationService.reportThreat({
+        explorerId: ep.id,
+        sourceType,
+        sourceId: req.params.sourceId,
+        reason: req.body?.reason || '',
+      });
+      res.status(201).json({ report });
+    } catch (err: any) {
+      const msg = err.message || 'Failed reporting threat';
+      res.status(msg.includes('already exists') ? 409 : 400).json({ error: msg });
     }
   }
 }

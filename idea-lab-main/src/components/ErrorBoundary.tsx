@@ -78,7 +78,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
                         </p>
                         <button 
                             onClick={this.handleRetry}
-                            className="inline-flex items-center px-4 py-2 text-sm font-medium rounded-md bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
+                            className="inline-flex items-center px-4 py-2 text-sm font-semibold rounded-full bg-brand text-brand-foreground hover:bg-brand-hover transition-colors"
                         >
                             Try Again
                         </button>

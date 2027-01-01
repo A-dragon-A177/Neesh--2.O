@@ -131,11 +131,12 @@ async function fetchProjectData(projectId, slugWithId, backendUrl, siteUrl) {
     return { status: 404 };
   }
 
-  const fallbackImage = `${siteUrl}/og-default.png`;
+  const fallbackImage = `${siteUrl}/neesh-ai-share.png`;
 
   let project = null;
   let blog = null;
   let relatedPitches = [];
+  let answered = false;
 
   try {
     const timeoutSignal = typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(3000) : undefined;
@@ -157,6 +158,7 @@ async function fetchProjectData(projectId, slugWithId, backendUrl, siteUrl) {
     // Handle HTTP status from backend
     if (projectRes.status === "fulfilled" && projectRes.value) {
       const res = projectRes.value;
+      answered = res.status < 500;
       if (res.status === 410) return { status: 410 };
       if (res.ok) {
         try { project = await res.json(); } catch (e) {}
@@ -186,29 +188,25 @@ async function fetchProjectData(projectId, slugWithId, backendUrl, siteUrl) {
     }
   }
 
-  // Default mock project for fallback/dev if backend is offline but valid ID provided
-  if (!project && (projectId === "c7e3f37b-90fe-4d68-a2a7-bca5d2800f27" || (projectId && projectId.length >= 8))) {
-    project = {
-      projectId,
-      title: "AI Niche Validator",
-      slug: "ai-niche-validator",
-      oldSlugs: ["old-slug-name", "previous-title-idea"],
-      isPublished: true,
-      industry: "AI Tools",
-      startupStage: "MVP",
-      oneLineSummary: "Validate raw SaaS concepts by auto-generating Spotlight pages, 30s pitch reels, and context-trained AI chatbots.",
-    };
-  }
-
-  if (!relatedPitches || relatedPitches.length === 0) {
-    relatedPitches = [
-      { projectId: "mock-1", slug: "ai-copilot-saas", title: "AI Copilot SaaS", oneLineSummary: "Interactive AI assistant for early founders." },
-      { projectId: "mock-2", slug: "fintech-flow", title: "Fintech Flow Engine", oneLineSummary: "Real-time cash flow and subscription management." },
-    ];
-  }
-
   if (!project) {
-    return { status: 404 };
+    if (answered) return { status: 404 };
+    // The server is asleep or down. Send a plain page: the app loads the startup itself once the server answers.
+    const path = slugWithId || projectId;
+    return {
+      status: 200,
+      temporary: true,
+      canonicalUrl: `${siteUrl}/p/${path}`,
+      meta: {
+        projectId,
+        title: unslugify(slugWithId, projectId) || "Startup",
+        slug: path,
+        description: "See this startup on Neesh AI.",
+        imageUrl: fallbackImage,
+        videoUrl: null,
+        updatedAt: new Date().toISOString(),
+        relatedPitches: [],
+      },
+    };
   }
 
     // Check for 301 Permanent Redirect on Slug Changes
@@ -221,7 +219,7 @@ async function fetchProjectData(projectId, slugWithId, backendUrl, siteUrl) {
     if ((cleanRequestedSlug && cleanRequestedSlug !== canonicalPathSlug.toLowerCase() && cleanRequestedSlug !== canonicalSlug.toLowerCase()) || isOldSlug) {
       return {
         status: 301,
-        redirectUrl: `${siteUrl}/p/${canonicalPathSlug}`,
+        redirectUrl: `/p/${canonicalPathSlug}`,
       };
     }
 
@@ -233,7 +231,7 @@ async function fetchProjectData(projectId, slugWithId, backendUrl, siteUrl) {
       project.introduction ||
       project.description ||
       blog?.introduction ||
-      `Explore ${title} on Neesh AI — the startup idea validation platform.`;
+      `Explore ${title} on Neesh AI.`;
     const description = truncate(rawDescription, 200);
 
     // Helper to check valid HTTP/HTTPS URL for OG tag
@@ -283,7 +281,7 @@ function generateJsonLd(meta, canonicalUrl, siteUrl) {
     headline: meta.title,
     description: meta.description,
     url: canonicalUrl,
-    image: meta.imageUrl || `${siteUrl}/og-default.png`,
+    image: meta.imageUrl || `${siteUrl}/neesh-ai-share.png`,
     dateModified: meta.updatedAt,
     publisher: {
       "@type": "Organization",
@@ -291,7 +289,7 @@ function generateJsonLd(meta, canonicalUrl, siteUrl) {
       url: siteUrl,
       logo: {
         "@type": "ImageObject",
-        url: `${siteUrl}/neesh-logo.png`,
+        url: `${siteUrl}/neesh-ai-logo.png`,
       },
     },
     mainEntityOfPage: {
@@ -304,7 +302,8 @@ function generateJsonLd(meta, canonicalUrl, siteUrl) {
     jsonLd.about = { "@type": "Thing", name: meta.industry };
   }
 
-  return JSON.stringify(jsonLd);
+  // "<" is escaped so a startup name can never close the script tag.
+  return JSON.stringify(jsonLd).replace(/</g, "\\u003c");
 }
 
 // ── Format Declarative Summary Paragraph (40-60 words) ────────────────
@@ -313,8 +312,7 @@ function formatDeclarativeSummary(meta) {
   if (cleanIntro && cleanIntro.length >= 120 && cleanIntro.length <= 400) {
     return cleanIntro;
   }
-  const industryText = meta.industry ? ` within the ${meta.industry} sector` : "";
-  return `${meta.title} is an early-stage startup concept${industryText} designed to address critical customer pain points. By providing an interactive Spotlight page paired with a context-trained AI chatbot, the platform enables potential users to ask questions, evaluate core product capabilities, and submit direct feedback before full-scale software development begins.`;
+  return cleanIntro || `See ${meta.title} on Neesh AI.`;
 }
 
 // ── Generate full SSR HTML document ──────────────────────────────────
@@ -340,8 +338,8 @@ function generateSsrHtml(meta, canonicalUrl, siteUrl, buildAssets) {
   const declarativeSummary = formatDeclarativeSummary(meta);
   const articleContent = meta.blogContent || meta.fullDescription || "";
   const articleBodyHtml = `
-    <div style="font-size:1.1rem;line-height:1.65;color:#1e293b;background:#f8fafc;border-left:4px solid #09daed;padding:1.25rem 1.5rem;border-radius:0 8px 8px 0;margin-bottom:2rem;font-weight:500;">
-      <strong style="color:#0f172a;display:block;margin-bottom:0.35rem;font-size:0.95rem;text-transform:uppercase;letter-spacing:0.05em;">Idea Summary &amp; Problem Statement:</strong>
+    <div style="font-size:1.1rem;line-height:1.65;color:#1e293b;background:#f8fafc;border-left:4px solid #94eb00;padding:1.25rem 1.5rem;border-radius:0 8px 8px 0;margin-bottom:2rem;font-weight:500;">
+      <strong style="color:#020617;display:block;margin-bottom:0.35rem;font-size:0.95rem;text-transform:uppercase;letter-spacing:0.05em;">Summary</strong>
       ${escapeHtml(declarativeSummary)}
     </div>
     ${articleContent ? markdownToHtml(articleContent) : `<p>${description}</p>`}
@@ -358,13 +356,13 @@ function generateSsrHtml(meta, canonicalUrl, siteUrl, buildAssets) {
           : `/p/${item.projectId}`;
         const itemTitle = escapeHtml(item.title || "Startup Pitch");
         const itemSummary = escapeHtml(item.oneLineSummary || "Explore this startup idea");
-        return `<li style="margin-bottom:0.75rem;"><a href="${itemPath}" style="color:#09daed;font-weight:600;text-decoration:none;">${itemTitle}</a> — <span style="color:#64748b;font-size:0.9rem;">${itemSummary}</span></li>`;
+        return `<li style="margin-bottom:0.75rem;"><a href="${itemPath}" style="color:#0068de;font-weight:600;text-decoration:none;">${itemTitle}</a> — <span style="color:#475569;font-size:0.9rem;">${itemSummary}</span></li>`;
       })
       .join("\n");
 
     relatedHtml = `
       <section style="margin-top:3rem;padding-top:2rem;border-top:1px solid #e2e8f0;">
-        <h2 style="font-size:1.4rem;margin-bottom:1rem;color:#0f172a;">Related Startup Ideas</h2>
+        <h2 style="font-size:1.4rem;margin-bottom:1rem;color:#020617;">More startups</h2>
         <ul style="list-style:none;padding-left:0;">
           ${items}
         </ul>
@@ -373,8 +371,8 @@ function generateSsrHtml(meta, canonicalUrl, siteUrl, buildAssets) {
   } else {
     relatedHtml = `
       <section style="margin-top:3rem;padding-top:2rem;border-top:1px solid #e2e8f0;">
-        <h2 style="font-size:1.4rem;margin-bottom:1rem;color:#0f172a;">Explore Startup Ideas</h2>
-        <p><a href="/space" style="color:#09daed;font-weight:600;text-decoration:none;">Browse Pitches Space &rarr;</a></p>
+        <h2 style="font-size:1.4rem;margin-bottom:1rem;color:#020617;">More startups</h2>
+        <p><a href="/sparks" style="color:#0068de;font-weight:600;text-decoration:none;">See all Sparks &rarr;</a></p>
       </section>
     `;
   }
@@ -384,10 +382,10 @@ function generateSsrHtml(meta, canonicalUrl, siteUrl, buildAssets) {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <link rel="icon" type="image/png" href="/favicon.png" />
-  <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png" />
-  <link rel="icon" type="image/png" sizes="16x16" href="/favicon.png" />
-  <link rel="apple-touch-icon" href="/favicon.png" />
+  <link rel="icon" type="image/png" href="/neesh-ai-icon.png" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/neesh-ai-icon.png" />
+  <link rel="icon" type="image/png" sizes="16x16" href="/neesh-ai-icon.png" />
+  <link rel="apple-touch-icon" href="/neesh-ai-apple-touch-icon.png" />
 
   <!-- Primary Meta Tags -->
   <title>${title} | ${siteName}</title>
@@ -429,33 +427,33 @@ function generateSsrHtml(meta, canonicalUrl, siteUrl, buildAssets) {
 <body>
   <div id="root">
     <!-- Server-rendered content for crawlers & instant render -->
-    <header style="background:#0f172a;color:#fff;padding:1rem 1.5rem;">
+    <header style="background:#f5f5f5;color:#020617;padding:1rem 1.5rem;">
       <nav aria-label="Main navigation" style="max-width:1000px;margin:0 auto;display:flex;gap:1.5rem;align-items:center;">
-        <a href="/" style="color:#09daed;font-weight:bold;text-decoration:none;font-size:1.1rem;">Neesh AI</a>
-        <a href="/ideas" style="color:#94a3b8;text-decoration:none;font-size:0.95rem;">Ideas Directory</a>
-        <a href="/space" style="color:#94a3b8;text-decoration:none;font-size:0.95rem;">Explore Pitches Space</a>
-        <a href="/features" style="color:#94a3b8;text-decoration:none;font-size:0.95rem;">Features</a>
-        <a href="/pricing" style="color:#94a3b8;text-decoration:none;font-size:0.95rem;">Pricing</a>
+        <a href="/" style="color:#0068de;font-weight:bold;text-decoration:none;font-size:1.1rem;">Neesh AI</a>
+        <a href="/sparks" style="color:#020617;text-decoration:none;font-size:0.95rem;">Ideas</a>
+        <a href="/pitches" style="color:#020617;text-decoration:none;font-size:0.95rem;">Explore</a>
+        <a href="/features" style="color:#020617;text-decoration:none;font-size:0.95rem;">Features</a>
+        <a href="/pricing" style="color:#020617;text-decoration:none;font-size:0.95rem;">Pricing</a>
       </nav>
     </header>
 
     <main style="max-width:800px;margin:2rem auto;padding:0 1.5rem;">
       <article itemscope itemtype="https://schema.org/Article">
-        <nav aria-label="Breadcrumbs" style="margin-bottom:1.5rem;font-size:0.85rem;color:#64748b;">
-          <a href="/" style="color:#09daed;text-decoration:none;">Home</a> &gt;
-          <a href="/ideas" style="color:#09daed;text-decoration:none;">Ideas</a> &gt;
-          <a href="/space" style="color:#09daed;text-decoration:none;">Pitches</a> &gt;
+        <nav aria-label="Breadcrumbs" style="margin-bottom:1.5rem;font-size:0.85rem;color:#475569;">
+          <a href="/" style="color:#0068de;text-decoration:none;">Home</a> &gt;
+          <a href="/sparks" style="color:#0068de;text-decoration:none;">Ideas</a> &gt;
+          <a href="/pitches" style="color:#0068de;text-decoration:none;">Pitches</a> &gt;
           <span>${title}</span>
         </nav>
 
         ${meta.blogCoverImageUrl ? `<img src="${escapeHtml(meta.blogCoverImageUrl)}" alt="${title}" width="800" height="400" style="width:100%;max-height:400px;aspect-ratio:16/9;object-fit:cover;border-radius:12px;margin-bottom:1.5rem;" itemprop="image" />` : ""}
 
-        <h1 itemprop="headline" style="font-size:2.25rem;font-weight:800;color:#0f172a;line-height:1.2;margin-bottom:1rem;">${title}</h1>
+        <h1 itemprop="headline" style="font-size:2.25rem;font-weight:800;color:#020617;line-height:1.2;margin-bottom:1rem;">${title}</h1>
 
         ${meta.oneLineSummary ? `<p itemprop="description" style="font-size:1.2rem;font-weight:500;color:#475569;margin-bottom:1.5rem;">${escapeHtml(meta.oneLineSummary)}</p>` : ""}
 
         <div style="display:flex;gap:0.75rem;margin-bottom:2rem;flex-wrap:wrap;">
-          ${meta.industry ? `<span style="background:#e0f2fe;color:#0369a1;padding:0.25rem 0.75rem;border-radius:9999px;font-size:0.8rem;font-weight:600;">${escapeHtml(meta.industry)}</span>` : ""}
+          ${meta.industry ? `<span style="background:#eaf4fe;color:#0068de;padding:0.25rem 0.75rem;border-radius:9999px;font-size:0.8rem;font-weight:600;">${escapeHtml(meta.industry)}</span>` : ""}
           ${meta.startupStage ? `<span style="background:#f1f5f9;color:#475569;padding:0.25rem 0.75rem;border-radius:9999px;font-size:0.8rem;font-weight:600;">Stage: ${escapeHtml(meta.startupStage)}</span>` : ""}
         </div>
 
@@ -467,28 +465,28 @@ function generateSsrHtml(meta, canonicalUrl, siteUrl, buildAssets) {
       </article>
     </main>
 
-    <footer style="background:#f8fafc;border-top:1px solid #e2e8f0;padding:2.5rem 1.5rem;margin-top:4rem;text-align:center;color:#64748b;font-size:0.9rem;">
+    <footer style="background:#f8fafc;border-top:1px solid #e2e8f0;padding:2.5rem 1.5rem;margin-top:4rem;text-align:center;color:#475569;font-size:0.9rem;">
       <div style="margin-bottom:1.5rem;">
         <a href="${escapeHtml(siteUrl)}"
            data-analytics-event="badge_click"
            onclick="if(window.gtag){gtag('event','badge_click',{event_category:'backlink',event_label:'footer_badge'});}"
-           style="display:inline-flex;align-items:center;gap:0.5rem;background:#ffffff;border:1px solid #09daed;color:#0f172a;font-weight:700;font-size:0.88rem;padding:0.6rem 1.2rem;border-radius:9999px;text-decoration:none;box-shadow:0 2px 8px rgba(9,218,237,0.15);">
-          <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#09daed;"></span>
-          Validated on Neesh AI | Test Your Startup Idea Free &rarr;
+           style="display:inline-flex;align-items:center;gap:0.5rem;background:#ffffff;border:1px solid #0068de;color:#020617;font-weight:700;font-size:0.88rem;padding:0.6rem 1.2rem;border-radius:9999px;text-decoration:none;box-shadow:0 2px 8px rgba(9,218,237,0.15);">
+          <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#94eb00;"></span>
+          Get feedback on your own idea &rarr;
         </a>
       </div>
-      <p>Published on <a href="${escapeHtml(siteUrl)}" style="color:#09daed;font-weight:bold;text-decoration:none;">Neesh AI</a> — The AI-powered startup idea validation platform.</p>
-      <p style="margin-top:0.5rem;"><a href="/ideas" style="color:#6366f1;text-decoration:none;">Browse Ideas Directory &rarr;</a> | <a href="/space" style="color:#6366f1;text-decoration:none;">Explore Pitch Reels &rarr;</a></p>
+      <p>Published on <a href="${escapeHtml(siteUrl)}" style="color:#0068de;font-weight:bold;text-decoration:none;">Neesh AI</a>. Get honest feedback on your startup idea.</p>
+      <p style="margin-top:0.5rem;"><a href="/sparks" style="color:#0068de;text-decoration:none;">See all ideas &rarr;</a> | <a href="/pitches" style="color:#0068de;text-decoration:none;">Watch pitches &rarr;</a></p>
     </footer>
   </div>
 </body>
 </html>`;
 }
 
-// ── Discover SPA build assets from index.html ────────────────────────
+// ── Discover SPA build assets from app.html, the page without home-only files ────────────────────────
 async function discoverBuildAssets(origin) {
   try {
-    const res = await fetch(`${origin}/index.html`, {
+    const res = await fetch(`${origin}/app.html`, {
       signal: AbortSignal.timeout(2000),
     });
     if (!res.ok) return getDefaultAssets();
@@ -536,7 +534,7 @@ export default async function handler(request) {
     "http://localhost:8082"
   ).replace(/\/+$/, "");
 
-  const siteUrl = url.origin;
+  const siteUrl = (process.env.SITE_URL || "https://neeshglobal.com").replace(/\/+$/, "");
 
   // Fetch project + blog + related pitches (with status handling)
   const result = await fetchProjectData(projectId, slug, backendUrl, siteUrl);
@@ -559,15 +557,15 @@ export default async function handler(request) {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>410 Gone | Neesh AI</title>
+  <title>Startup removed | Neesh AI</title>
   <meta name="robots" content="noindex, nofollow" />
 </head>
-<body style="font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;text-align:center;padding:4rem 1.5rem;background:#f8fafc;color:#0f172a;">
-  <h1 style="font-size:2.25rem;font-weight:800;margin-bottom:1rem;color:#0f172a;">410 — Pitch Reel &amp; Idea Removed</h1>
-  <p style="color:#64748b;max-width:520px;margin:0 auto 2rem;line-height:1.6;font-size:1.1rem;">
-    The startup concept you are looking for has been unpublished or deleted by the creator.
+<body style="font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;text-align:center;padding:4rem 1.5rem;background:#f8fafc;color:#020617;">
+  <h1 style="font-size:2.25rem;font-weight:800;margin-bottom:1rem;color:#020617;">This startup was removed</h1>
+  <p style="color:#475569;max-width:520px;margin:0 auto 2rem;line-height:1.6;font-size:1.1rem;">
+    The founder took this page down.
   </p>
-  <a href="/ideas" style="display:inline-block;background:#09daed;color:#0f172a;font-weight:700;padding:0.75rem 1.5rem;border-radius:8px;text-decoration:none;">Browse Active Ideas Directory &rarr;</a>
+  <a href="/sparks" style="display:inline-block;background:#94eb00;color:#020617;font-weight:700;padding:0.75rem 1.5rem;border-radius:8px;text-decoration:none;">See other startups</a>
 </body>
 </html>`;
 
@@ -587,15 +585,15 @@ export default async function handler(request) {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>404 Not Found | Neesh AI</title>
+  <title>Startup not found | Neesh AI</title>
   <meta name="robots" content="noindex, nofollow" />
 </head>
-<body style="font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;text-align:center;padding:4rem 1.5rem;background:#f8fafc;color:#0f172a;">
-  <h1 style="font-size:2.25rem;font-weight:800;margin-bottom:1rem;color:#0f172a;">404 — Idea Not Found</h1>
-  <p style="color:#64748b;max-width:520px;margin:0 auto 2rem;line-height:1.6;font-size:1.1rem;">
-    The requested URL does not exist on Neesh AI.
+<body style="font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;text-align:center;padding:4rem 1.5rem;background:#f8fafc;color:#020617;">
+  <h1 style="font-size:2.25rem;font-weight:800;margin-bottom:1rem;color:#020617;">We could not find this startup</h1>
+  <p style="color:#475569;max-width:520px;margin:0 auto 2rem;line-height:1.6;font-size:1.1rem;">
+    The link may be wrong or incomplete.
   </p>
-  <a href="/ideas" style="display:inline-block;background:#09daed;color:#0f172a;font-weight:700;padding:0.75rem 1.5rem;border-radius:8px;text-decoration:none;">Explore Ideas Directory &rarr;</a>
+  <a href="/sparks" style="display:inline-block;background:#94eb00;color:#020617;font-weight:700;padding:0.75rem 1.5rem;border-radius:8px;text-decoration:none;">See other startups</a>
 </body>
 </html>`;
 
@@ -620,7 +618,7 @@ export default async function handler(request) {
     searchParams.has("bypass") ||
     request.headers.get("Cache-Control")?.includes("no-cache");
 
-  const cacheControlHeader = isRefreshRequested
+  const cacheControlHeader = isRefreshRequested || result.temporary
     ? "no-cache, no-store, must-revalidate"
     : "public, max-age=0, s-maxage=3600, stale-while-revalidate=86400";
 

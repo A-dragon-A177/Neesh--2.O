@@ -11,7 +11,7 @@ export default {
         DEFAULT: "1rem",
         xs: "0.75rem",
         sm: "1rem",
-        lg: "1rem",
+        lg: "0.625rem",
         xl: "1rem",
         "2xl": "1rem",
       },
@@ -29,8 +29,8 @@ export default {
     },
     extend: {
       fontFamily: {
-        sans: ['Inter', 'SF Pro Text', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'sans-serif'],
-        display: ['Inter', 'SF Pro Display', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+        sans: ['-apple-system', 'SF Pro Text', 'Inter', 'system-ui', 'BlinkMacSystemFont', 'Segoe UI', 'sans-serif'],
+        display: ['-apple-system', 'SF Pro Display', 'Inter', 'system-ui', 'BlinkMacSystemFont', 'sans-serif'],
         mono: ['JetBrains Mono', 'Fira Code', 'monospace'],
       },
       fontSize: {
@@ -51,6 +51,15 @@ export default {
         background: "hsl(var(--background))",
         foreground: "hsl(var(--foreground))",
         surface: "hsl(var(--surface))",
+        brand: {
+          DEFAULT: "hsl(var(--brand) / <alpha-value>)",
+          hover: "hsl(var(--brand-hover) / <alpha-value>)",
+          soft: "hsl(var(--brand-soft) / <alpha-value>)",
+          foreground: "hsl(var(--brand-foreground) / <alpha-value>)",
+        },
+        link: "hsl(var(--link) / <alpha-value>)",
+        tint: "hsl(var(--tint) / <alpha-value>)",
+        icon: "hsl(var(--icon) / <alpha-value>)",
         primary: {
           DEFAULT: "hsl(var(--primary))",
           foreground: "hsl(var(--primary-foreground))",
@@ -99,18 +108,19 @@ export default {
         },
       },
       borderRadius: {
-        lg: "0.5rem",
-        md: "0.375rem",
-        sm: "0.25rem",
-        xl: "0.5rem",
-        "2xl": "0.5rem",
-        "3xl": "0.5rem",
-        "4xl": "0.5rem",
+        sm: "0.625rem",
+        md: "0.75rem",
+        lg: "0.625rem",
+        xl: "0.75rem",
+        "2xl": "0.75rem",
+        "3xl": "0.875rem",
+        "4xl": "1rem",
       },
       spacing: {
         '18': '4.5rem',
       },
       boxShadow: {
+        glow: "0 6px 20px rgb(148 235 0 / 0.38)",
         'sm': 'var(--shadow-sm)',
         'md': 'var(--shadow-md)',
         'lg': 'var(--shadow-lg)',

@@ -9,7 +9,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
-  Database,
+  FileText,
   Upload,
   Trash2,
   Plus,
@@ -19,6 +19,7 @@ import {
   ChevronDown,
   Type,
 } from "lucide-react";
+import { Eyebrow } from "@/components/feed/FeedParts";
 import SpotlightTagConfig, { TagItem } from "./SpotlightTagConfig";
 
 export interface SectionItem {
@@ -62,6 +63,16 @@ interface SpotlightEditorTabProps {
   isSavingTags?: boolean;
 }
 
+/** A file picker that looks like a button and works by touch and keyboard. */
+function FileButton({ label, accept, onChange }: { label: string; accept: string; onChange: (e: React.ChangeEvent<HTMLInputElement>) => void }) {
+  return (
+    <label className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-full border border-border bg-card px-5 text-sm font-semibold transition-colors focus-within:ring-2 focus-within:ring-link hover:bg-secondary">
+      <Upload className="h-4 w-4 text-icon" aria-hidden="true" /> {label}
+      <input type="file" accept={accept} onChange={onChange} className="sr-only" />
+    </label>
+  );
+}
+
 export default function SpotlightEditorTab({
   projectTitle,
   onTitleChange,
@@ -79,19 +90,24 @@ export default function SpotlightEditorTab({
   isSavingTags,
 }: SpotlightEditorTabProps) {
   const addSection = (type: "text" | "image" | "video") => {
+    if (type === "video" && sections.some((s) => s.type === "video")) {
+      return;
+    }
     const titleMap = {
       text: `Section ${sections.length + 1}`,
       image: `Image ${sections.filter((s) => s.type === "image").length + 1}`,
-      video: `Video ${sections.filter((s) => s.type === "video").length + 1}`,
+      video: `Video`,
     };
     const newSection: SectionItem = {
       id: String(Date.now()),
       title: titleMap[type],
+      sectionTitle: type === "text" ? titleMap[type] : undefined,
       content: "",
       type,
     };
     setSections([...sections, newSection]);
   };
+  const hasVideoSection = sections.some((s) => s.type === "video");
 
   const moveSection = (index: number, direction: "up" | "down") => {
     if (
@@ -116,83 +132,55 @@ export default function SpotlightEditorTab({
   return (
     <div className="max-w-3xl mx-auto space-y-6">
       {/* Project Header Card */}
-      <div className="bg-card rounded-2xl border border-border/30 p-6 shadow-card">
-        <div className="flex items-center justify-between mb-6">
-          <div className="flex items-center gap-4">
-            <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center">
-              <Database className="w-6 h-6 text-primary" />
-            </div>
-            <div>
-              <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                Spotlight Page Editor
-              </span>
-              <h1 className="font-display font-bold text-2xl text-foreground">
-                Edit Page Content
-              </h1>
-            </div>
-          </div>
+      <div className="hero-card rounded-3xl border border-border p-5 shadow-sm sm:p-6">
+        <div className="mb-6">
+          <Eyebrow icon={FileText} boxed>Spotlight page</Eyebrow>
+          <h1 className="mt-3 text-2xl font-extrabold tracking-tight sm:text-3xl">
+            Edit your <span className="text-link">page</span>
+          </h1>
         </div>
 
         {/* Project Title Input */}
         <div className="space-y-2 mb-6">
-          <label className="text-sm font-medium text-foreground">Project Title</label>
+          <label htmlFor="spotlight-title" className="text-sm font-semibold">Startup name</label>
           <Input
             value={projectTitle}
             onChange={(e) => onTitleChange(e.target.value)}
-            placeholder="Enter your project title..."
-            className="text-lg font-semibold bg-background"
+            id="spotlight-title"
+            className="text-lg font-semibold"
           />
         </div>
 
         {/* Cover Image Upload */}
         <div className="space-y-2">
-          <label className="text-sm font-medium text-foreground">Cover Image</label>
+          <p className="text-sm font-semibold">Cover picture</p>
           {coverImage ? (
-            <div className="relative rounded-xl overflow-hidden border border-border/50 bg-slate-950/30 flex items-center justify-center group min-h-[160px] max-h-[600px] p-1">
-              <img
-                src={coverImage}
-                alt="Cover"
-                className="w-full h-auto max-h-[580px] object-contain rounded-lg"
-              />
-              <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-3">
-                <label className="cursor-pointer">
-                  <Button variant="secondary" size="sm" className="gap-2 pointer-events-none">
-                    <Upload className="w-4 h-4" /> Change Image
-                  </Button>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={onCoverImageUpload}
-                    className="hidden"
-                  />
-                </label>
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  onClick={onRemoveCoverImage}
-                  className="gap-2"
-                >
-                  <Trash2 className="w-4 h-4" /> Remove
+            <div className="space-y-3">
+              <img src={coverImage} alt="Cover" className="max-h-[480px] w-full rounded-2xl border border-border bg-muted object-contain" />
+              <div className="flex flex-wrap gap-3">
+                <FileButton label="Change picture" accept="image/*" onChange={onCoverImageUpload} />
+                <Button variant="ghost" onClick={onRemoveCoverImage} className="text-destructive hover:text-destructive">
+                  <Trash2 aria-hidden="true" /> Remove
                 </Button>
               </div>
             </div>
           ) : (
-            <label className="border-2 border-dashed rounded-xl p-8 text-center transition-colors cursor-pointer block border-border bg-muted/30 hover:bg-muted/50 hover:border-primary/50">
+            <label className="block cursor-pointer rounded-2xl border-2 border-dashed border-link/40 bg-tint/50 p-8 text-center transition-colors focus-within:ring-2 focus-within:ring-link hover:bg-tint">
               <input
                 type="file"
                 accept="image/*"
                 onChange={onCoverImageUpload}
                 disabled={uploadingCover}
-                className="hidden"
+                className="sr-only"
               />
-              <div className="w-12 h-12 rounded-xl bg-card shadow-card flex items-center justify-center mx-auto mb-3">
-                <ImageIcon className="w-6 h-6 text-muted-foreground" />
+              <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl border border-link/25 bg-card">
+                <ImageIcon className="h-6 w-6 text-icon" aria-hidden="true" />
               </div>
               <p className="font-semibold text-foreground text-sm mb-1">
-                {uploadingCover ? "Uploading..." : "Upload Cover Image"}
+                {uploadingCover ? "Uploading" : "Add a cover picture"}
               </p>
-              <p className="text-xs text-muted-foreground">
-                PNG, JPG or WEBP (Recommended 1200x630)
+              <p className="text-[13px] text-muted-foreground">
+                PNG, JPG or WEBP. 1200 by 630 fits best.
               </p>
             </label>
           )}
@@ -204,29 +192,45 @@ export default function SpotlightEditorTab({
         {sections.map((section, index) => (
           <div
             key={section.id}
-            className="bg-card rounded-2xl border border-border/30 p-6 shadow-card relative group"
+            className="relative rounded-3xl border border-border bg-card p-5 shadow-sm sm:p-6"
           >
             {/* Section Controls */}
-            <div className="flex items-center justify-between mb-4">
-              <span className="text-sm font-semibold text-primary">
-                {section.title}
-              </span>
+            <div className="flex items-center justify-between gap-2 mb-4">
+              {section.type === "text" && section.id !== "1" && section.id !== "2" ? (
+                <Input
+                  value={section.sectionTitle ?? section.title}
+                  onChange={(e) => {
+                    const nextHeading = e.target.value;
+                    setSections((prev) =>
+                      prev.map((s) =>
+                        s.id === section.id ? { ...s, sectionTitle: nextHeading, title: nextHeading } : s
+                      )
+                    );
+                  }}
+                  aria-label="Section heading"
+                  className="max-w-xs font-semibold"
+                />
+              ) : (
+                <span className="font-bold">
+                  {section.sectionTitle || section.title}
+                </span>
+              )}
               <div className="flex items-center gap-1">
                 <Button
                   variant="ghost"
                   size="icon"
+                  aria-label={`Move up: ${section.sectionTitle || section.title}`}
                   disabled={index === 0}
                   onClick={() => moveSection(index, "up")}
-                  className="h-8 w-8 rounded-lg"
                 >
                   <ChevronUp className="w-4 h-4" />
                 </Button>
                 <Button
                   variant="ghost"
                   size="icon"
+                  aria-label={`Move down: ${section.sectionTitle || section.title}`}
                   disabled={index === sections.length - 1}
                   onClick={() => moveSection(index, "down")}
-                  className="h-8 w-8 rounded-lg"
                 >
                   <ChevronDown className="w-4 h-4" />
                 </Button>
@@ -234,8 +238,9 @@ export default function SpotlightEditorTab({
                   <Button
                     variant="ghost"
                     size="icon"
+                    aria-label={`Delete ${section.sectionTitle || section.title}`}
                     onClick={() => deleteSection(section.id)}
-                    className="h-8 w-8 rounded-lg text-destructive hover:text-destructive"
+                    className="text-destructive hover:text-destructive"
                   >
                     <Trash2 className="w-4 h-4" />
                   </Button>
@@ -246,20 +251,18 @@ export default function SpotlightEditorTab({
             {/* Section Content Rendering */}
             {section.type === "feedback" ? (
               <div className="space-y-4">
-                <div className="bg-primary/5 border border-primary/20 rounded-xl p-4 mb-3">
-                  <p className="text-sm text-primary font-medium">
-                    📋 Feedback Form (Preview - editable via Feedback Builder)
-                  </p>
-                </div>
+                <p className="rounded-2xl border border-link/25 bg-tint px-4 py-3 text-sm font-semibold text-link">
+                  This is a preview of your feedback form.
+                </p>
                 <div>
-                  <h3 className="font-semibold text-lg">{section.feedbackTitle || section.title}</h3>
+                  <h3 className="text-lg font-bold">{section.feedbackTitle || section.title}</h3>
                   {section.feedbackDescription && (
                     <p className="text-sm text-muted-foreground mt-1">{section.feedbackDescription}</p>
                   )}
                 </div>
                 <div className="space-y-3 pt-2">
                   {(section.feedbackFields || []).map((field: any, fIdx: number) => (
-                    <div key={field.id || fIdx} className="p-3 bg-muted/40 rounded-lg border border-border/50 text-xs">
+                    <div key={field.id || fIdx} className="rounded-xl border border-border bg-muted/40 p-3 text-sm">
                       <span className="font-semibold text-foreground">{field.label}</span>
                       <span className="text-muted-foreground ml-2">({field.type})</span>
                     </div>
@@ -269,31 +272,23 @@ export default function SpotlightEditorTab({
             ) : section.type === "image" ? (
               <div className="space-y-3">
                 {section.imageUrl || (section.content && (section.content.startsWith("http") || section.content.startsWith("data:") || section.content.startsWith("blob:"))) ? (
-                  <div className="relative rounded-xl overflow-hidden border border-border/50 bg-slate-950/30 flex items-center justify-center group/img min-h-[160px] max-h-[600px] p-1">
+                  <>
                     <img
                       src={section.imageUrl || section.content}
                       alt={section.title}
-                      className="w-full h-auto max-h-[580px] object-contain rounded-lg"
+                      className="max-h-[480px] w-full rounded-2xl border border-border bg-muted object-contain"
                     />
-                    <div className="absolute inset-0 bg-black/50 opacity-0 group-hover/img:opacity-100 transition-opacity flex items-center justify-center">
-                      <label className="cursor-pointer">
-                        <Button variant="secondary" size="sm" className="gap-2 pointer-events-none">
-                          <Upload className="w-4 h-4" /> Replace Image
-                        </Button>
-                        <input
-                          type="file"
-                          accept="image/*"
-                          onChange={(e) => {
-                            const file = e.target.files?.[0];
-                            if (file) onSectionImageUpload(section.id, file);
-                          }}
-                          className="hidden"
-                        />
-                      </label>
-                    </div>
-                  </div>
+                    <FileButton
+                      label="Change picture"
+                      accept="image/*"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) onSectionImageUpload(section.id, file);
+                      }}
+                    />
+                  </>
                 ) : (
-                  <label className="border-2 border-dashed rounded-xl p-6 text-center transition-colors cursor-pointer block border-border bg-muted/30 hover:bg-muted/50 hover:border-primary/50">
+                  <label className="block cursor-pointer rounded-2xl border-2 border-dashed border-link/40 bg-tint/50 p-6 text-center transition-colors focus-within:ring-2 focus-within:ring-link hover:bg-tint">
                     <input
                       type="file"
                       accept="image/*"
@@ -301,17 +296,17 @@ export default function SpotlightEditorTab({
                         const file = e.target.files?.[0];
                         if (file) onSectionImageUpload(section.id, file);
                       }}
-                      className="hidden"
+                      className="sr-only"
                     />
-                    <ImageIcon className="w-8 h-8 text-muted-foreground mx-auto mb-2" />
-                    <p className="font-semibold text-foreground text-sm">Upload Image</p>
+                    <ImageIcon className="mx-auto mb-2 h-8 w-8 text-icon" aria-hidden="true" />
+                    <p className="font-semibold text-foreground text-sm">Add a picture</p>
                   </label>
                 )}
               </div>
             ) : section.type === "video" ? (
               <div className="space-y-3">
                 {section.videoUrl || (section.content && (section.content.startsWith("http") || section.content.startsWith("data:") || section.content.startsWith("blob:"))) ? (
-                  <div className="relative rounded-xl overflow-hidden border border-border/50 bg-black flex items-center justify-center min-h-[200px] max-h-[620px] p-1">
+                  <div className="flex max-h-[620px] min-h-[200px] items-center justify-center overflow-hidden rounded-2xl border border-border bg-black">
                     <video
                       src={section.videoUrl || section.content}
                       controls
@@ -321,7 +316,7 @@ export default function SpotlightEditorTab({
                     />
                   </div>
                 ) : (
-                  <label className="border-2 border-dashed rounded-xl p-6 text-center transition-colors cursor-pointer block border-border bg-muted/30 hover:bg-muted/50 hover:border-primary/50">
+                  <label className="block cursor-pointer rounded-2xl border-2 border-dashed border-link/40 bg-tint/50 p-6 text-center transition-colors focus-within:ring-2 focus-within:ring-link hover:bg-tint">
                     <input
                       type="file"
                       accept="video/*"
@@ -329,10 +324,10 @@ export default function SpotlightEditorTab({
                         const file = e.target.files?.[0];
                         if (file) onSectionVideoUpload(section.id, file);
                       }}
-                      className="hidden"
+                      className="sr-only"
                     />
-                    <Video className="w-8 h-8 text-muted-foreground mx-auto mb-2" />
-                    <p className="font-semibold text-foreground text-sm">Upload Video</p>
+                    <Video className="mx-auto mb-2 h-8 w-8 text-icon" aria-hidden="true" />
+                    <p className="font-semibold text-foreground text-sm">Add a video</p>
                   </label>
                 )}
               </div>
@@ -345,9 +340,9 @@ export default function SpotlightEditorTab({
                     prev.map((s) => (s.id === section.id ? { ...s, content: val } : s))
                   );
                 }}
-                placeholder={`Enter content for ${section.title}...`}
+                aria-label={section.sectionTitle || section.title}
+                placeholder="Write this section"
                 rows={6}
-                className="bg-background text-sm"
               />
             )}
           </div>
@@ -358,19 +353,22 @@ export default function SpotlightEditorTab({
       <div className="flex justify-center">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline" className="rounded-xl gap-2 shadow-sm">
-              <Plus className="w-4 h-4" /> Add Section
+            <Button variant="outline">
+              <Plus aria-hidden="true" /> Add a section
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="center">
             <DropdownMenuItem onClick={() => addSection("text")}>
-              <Type className="w-4 h-4 mr-2" /> Text Section
+              <Type className="w-4 h-4 mr-2" /> Text
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => addSection("image")}>
-              <ImageIcon className="w-4 h-4 mr-2" /> Image Section
+              <ImageIcon className="w-4 h-4 mr-2" /> Picture
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => addSection("video")}>
-              <Video className="w-4 h-4 mr-2" /> Video Section
+            <DropdownMenuItem
+              disabled={hasVideoSection}
+              onClick={() => addSection("video")}
+            >
+              <Video className="w-4 h-4 mr-2" /> {hasVideoSection ? "Video (one only)" : "Video"}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

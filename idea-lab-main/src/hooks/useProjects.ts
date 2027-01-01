@@ -2,7 +2,6 @@ import { useState, useEffect, useRef } from "react";
 import { useAuth } from "./useAuth";
 import { toast } from "sonner";
 import apiClient from "@/lib/api";
-import { supabase } from "@/integrations/supabase/client";
 
 // Backend API response format (camelCase)
 interface BackendProject {
@@ -26,6 +25,7 @@ interface BackendProject {
   elevatorPitchThumbnail: string | null;
   elevatorPitchDuration: number | null;
   earlyAccessPrice: number | null;
+  kbSearchableInSearch?: boolean | null;
   timerDeadline: string | null;
   stage3Deadline?: string | null;
   audienceViewCount?: number | null;
@@ -56,6 +56,7 @@ export interface Project {
   elevator_pitch_thumbnail: string | null;
   elevator_pitch_duration: number | null;
   early_access_price: number | null;
+  kb_searchable_in_search: boolean;
   timer_deadline: string | null;
   stage3_deadline: string | null;
   audience_view_count?: number;
@@ -118,40 +119,20 @@ export interface UpdateProjectInput {
   elevator_pitch_thumbnail?: string | null;
   elevator_pitch_duration?: number | null;
   early_access_price?: number | null;
+  kb_searchable_in_search?: boolean;
 }
 
 export const computeEffectiveProjectStatus = (
   rawStatus?: string | null,
-  timerDeadline?: string | null,
-  stage3Deadline?: string | null
+  _timerDeadline?: string | null,
+  _stage3Deadline?: string | null
 ): string => {
-  const current = (rawStatus || "DRAFT").toUpperCase();
-  const now = Date.now();
-
-  // If already in Stage 3 Pilot MVP
-  if (current === "STAGE3_ACTIVE") {
-    if (stage3Deadline && new Date(stage3Deadline).getTime() <= now) {
-      return "CLOSED";
-    }
-    return "STAGE3_ACTIVE";
+  // H3: Automatic timer-based locking is permanently disabled
+  const current = String(rawStatus || "draft").trim();
+  if (current.toUpperCase() === "LOCKED") {
+    return "draft";
   }
-
-  // If already permanently closed/archived
-  if (current === "CLOSED") {
-    return "CLOSED";
-  }
-
-  // If explicitly locked
-  if (current === "LOCKED") {
-    return "LOCKED";
-  }
-
-  // If Stage 2 timer deadline has expired -> LOCKED!
-  if (timerDeadline && new Date(timerDeadline).getTime() <= now) {
-    return "LOCKED";
-  }
-
-  return current;
+  return current || "draft";
 };
 
 // Transform backend response to frontend format
@@ -161,21 +142,6 @@ const transformProject = (backendProject: BackendProject): Project => {
     backendProject.timerDeadline,
     backendProject.stage3Deadline
   );
-
-  // If status in database is outdated compared to effective status, sync in background
-  if (backendProject.id && effectiveStatus !== (backendProject.status || "DRAFT").toUpperCase()) {
-    supabase
-      .from("projects" as any)
-      .update({ status: effectiveStatus, updated_at: new Date().toISOString() })
-      .eq("id", backendProject.id)
-      .then(({ error }: any) => {
-        if (error) {
-          console.warn(`[useProjects] Background status sync to ${effectiveStatus} failed for ${backendProject.id}:`, error);
-        } else {
-          console.log(`[useProjects] Auto-synced status to ${effectiveStatus} for ${backendProject.id}`);
-        }
-      });
-  }
 
   return {
     id: backendProject.id,
@@ -199,6 +165,7 @@ const transformProject = (backendProject: BackendProject): Project => {
     elevator_pitch_thumbnail: backendProject.elevatorPitchThumbnail,
     elevator_pitch_duration: backendProject.elevatorPitchDuration,
     early_access_price: backendProject.earlyAccessPrice,
+    kb_searchable_in_search: Boolean(backendProject.kbSearchableInSearch),
     timer_deadline: backendProject.timerDeadline || null,
     stage3_deadline: backendProject.stage3Deadline || null,
     audience_view_count: backendProject.audienceViewCount ?? 0,
@@ -248,6 +215,7 @@ const transformUpdateInput = (input: UpdateProjectInput) => {
   // Use !== undefined (not !!) so that duration=0 is correctly preserved
   if (input.elevator_pitch_duration !== undefined) payload.elevatorPitchDuration = input.elevator_pitch_duration;
   if (input.early_access_price !== undefined) payload.earlyAccessPrice = input.early_access_price;
+  if (input.kb_searchable_in_search !== undefined) payload.kbSearchableInSearch = input.kb_searchable_in_search;
 
   return payload;
 };
@@ -284,62 +252,8 @@ export const useProjects = () => {
       setError(null);
 
       console.log("[useProjects] Fetching projects from backend...");
-      let backendProjects: BackendProject[] = [];
-      try {
-        const rawRes = await apiClient.get<BackendProject[] | { content: BackendProject[] }>('/api/projects');
-        backendProjects = Array.isArray(rawRes) ? rawRes : (rawRes?.content || []);
-      } catch (backendErr) {
-        console.warn("[useProjects] Backend fetch failed or blocked by CORS, falling back to direct Supabase query:", backendErr);
-        const { data: supaProjects, error: supaErr } = await supabase
-          .from("projects" as any)
-          .select("*, audience_members(count), question_clusters(count)")
-          .eq("owner_id", user.id)
-          .eq("deleted", false)
-          .order("created_at", { ascending: false });
-
-        if (supaErr) {
-          throw supaErr;
-        }
-
-        backendProjects = (supaProjects || []).map((p: any) => {
-          const pitchViews = Number(p.pitch_view_count) || 0;
-          const membersCount = Array.isArray(p.audience_members) && p.audience_members[0]?.count != null
-            ? Number(p.audience_members[0].count)
-            : 0;
-          const questionsCount = Array.isArray(p.question_clusters) && p.question_clusters[0]?.count != null
-            ? Number(p.question_clusters[0].count)
-            : 0;
-          const totalAudienceViews = Math.max(pitchViews, membersCount, questionsCount);
-
-          return {
-            id: p.id,
-            title: p.title || "Untitled Project",
-            slug: p.slug || p.id,
-            oneLineSummary: p.one_line_summary,
-            introduction: p.introduction,
-            description: p.description,
-            status: p.status || "DRAFT",
-            industry: p.industry,
-            startupStage: p.startup_stage,
-            validationAnswers: p.validation_answers,
-            validationReport: p.validation_report,
-            onboardingCompleted: p.onboarding_completed,
-            chatbotName: p.chatbot_name,
-            welcomeMessage: p.welcome_message,
-            primaryColor: p.primary_color,
-            botAvatarUrl: p.bot_avatar_url,
-            elevatorPitchUrl: p.elevator_pitch_url,
-            elevatorPitchThumbnail: p.elevator_pitch_thumbnail,
-            elevatorPitchDuration: p.elevator_pitch_duration,
-            earlyAccessPrice: p.early_access_price,
-            timerDeadline: p.timer_deadline,
-            stage3Deadline: p.stage3_deadline,
-            audienceViewCount: totalAudienceViews,
-            createdAt: p.created_at,
-            updatedAt: p.updated_at,
-          };
-        });
-      }
+      const rawRes = await apiClient.get<BackendProject[] | { content: BackendProject[] }>('/api/projects');
+      const backendProjects: BackendProject[] = Array.isArray(rawRes) ? rawRes : (rawRes?.content || []);
 
       // Filter out any soft-deleted projects so they are never displayed or queried
       const activeProjects = backendProjects.filter((p: any) => p.deleted !== true);
@@ -364,7 +278,7 @@ export const useProjects = () => {
 
   const createProject = async (input: CreateProjectInput): Promise<Project | null> => {
     if (!user) {
-      toast.error("You must be logged in to create a project");
+      toast.error("Sign in first.");
       return null;
     }
 
@@ -377,7 +291,7 @@ export const useProjects = () => {
 
       const newProject = transformProject(backendProject);
       setProjects(prev => [newProject, ...prev]);
-      toast.success("Project created successfully!");
+      toast.success("Startup added.");
       return newProject;
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to create project";
@@ -408,7 +322,7 @@ export const useProjects = () => {
 
   const deleteProject = async (id: string): Promise<boolean> => {
     if (!user) {
-      toast.error("You must be logged in to delete a project");
+      toast.error("Sign in first.");
       return false;
     }
 
@@ -418,10 +332,10 @@ export const useProjects = () => {
       console.log("[useProjects] Project deleted");
 
       setProjects(prev => prev.filter(p => p.id !== id));
-      toast.success("Project deleted successfully!");
+      toast.success("Startup deleted.");
       return true;
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Failed to delete project";
+      const message = err instanceof Error ? err.message : "We could not delete it. Please try again.";
       toast.error(message);
       console.error("[useProjects] Error deleting project:", err);
       return false;
@@ -435,56 +349,8 @@ export const useProjects = () => {
       console.log("[useProjects] Got project:", backendProject);
       return transformProject(backendProject);
     } catch (err) {
-      console.warn("[useProjects] Error fetching project from backend, trying Supabase:", err);
-      try {
-        const { data: supaP, error: supaErr } = await supabase
-          .from("projects" as any)
-          .select("*, audience_members(count), question_clusters(count)")
-          .eq("id", id)
-          .single();
-
-        if (supaErr || !supaP) return null;
-
-        const pitchViews = Number(supaP.pitch_view_count) || 0;
-        const membersCount = Array.isArray(supaP.audience_members) && supaP.audience_members[0]?.count != null
-          ? Number(supaP.audience_members[0].count)
-          : 0;
-        const questionsCount = Array.isArray(supaP.question_clusters) && supaP.question_clusters[0]?.count != null
-          ? Number(supaP.question_clusters[0].count)
-          : 0;
-        const totalAudienceViews = Math.max(pitchViews, membersCount, questionsCount);
-
-        return transformProject({
-          id: supaP.id,
-          title: supaP.title || "Untitled Project",
-          slug: supaP.slug || supaP.id,
-          oneLineSummary: supaP.one_line_summary,
-          introduction: supaP.introduction,
-          description: supaP.description,
-          status: supaP.status || "DRAFT",
-          industry: supaP.industry,
-          startupStage: supaP.startup_stage,
-          validationAnswers: supaP.validation_answers,
-          validationReport: supaP.validation_report,
-          onboardingCompleted: supaP.onboarding_completed,
-          chatbotName: supaP.chatbot_name,
-          welcomeMessage: supaP.welcome_message,
-          primaryColor: supaP.primary_color,
-          botAvatarUrl: supaP.bot_avatar_url,
-          elevatorPitchUrl: supaP.elevator_pitch_url,
-          elevatorPitchThumbnail: supaP.elevator_pitch_thumbnail,
-          elevatorPitchDuration: supaP.elevator_pitch_duration,
-          earlyAccessPrice: supaP.early_access_price,
-          timerDeadline: supaP.timer_deadline,
-          stage3Deadline: supaP.stage3_deadline,
-          audienceViewCount: totalAudienceViews,
-          createdAt: supaP.created_at,
-          updatedAt: supaP.updated_at,
-        });
-      } catch (fallbackErr) {
-        console.error("[useProjects] Supabase fallback failed for getProject:", fallbackErr);
-        return null;
-      }
+      console.error("[useProjects] Error fetching project from backend:", err);
+      return null;
     }
   };
 
@@ -496,215 +362,33 @@ export const useProjects = () => {
       console.log("[useProjects] Got public project:", backendProject);
       return transformProject(backendProject);
     } catch (err) {
-      console.warn("[useProjects] Error fetching public project, trying Supabase:", err);
-      try {
-        const query = supabase
-          .from("projects" as any)
-          .select("*, audience_members(count), question_clusters(count)");
-
-        // Try slug first, otherwise try id match
-        let { data: supaP } = await query.eq("slug", slug).maybeSingle();
-        if (!supaP) {
-          const res = await supabase
-            .from("projects" as any)
-            .select("*, audience_members(count), question_clusters(count)")
-            .eq("id", slug)
-            .maybeSingle();
-          supaP = res.data;
-        }
-
-        if (!supaP) return null;
-
-        const pitchViews = Number(supaP.pitch_view_count) || 0;
-        const membersCount = Array.isArray(supaP.audience_members) && supaP.audience_members[0]?.count != null
-          ? Number(supaP.audience_members[0].count)
-          : 0;
-        const questionsCount = Array.isArray(supaP.question_clusters) && supaP.question_clusters[0]?.count != null
-          ? Number(supaP.question_clusters[0].count)
-          : 0;
-        const totalAudienceViews = Math.max(pitchViews, membersCount, questionsCount);
-
-        return transformProject({
-          id: supaP.id,
-          title: supaP.title || "Untitled Project",
-          slug: supaP.slug || supaP.id,
-          oneLineSummary: supaP.one_line_summary,
-          introduction: supaP.introduction,
-          description: supaP.description,
-          status: supaP.status || "DRAFT",
-          industry: supaP.industry,
-          startupStage: supaP.startup_stage,
-          validationAnswers: supaP.validation_answers,
-          validationReport: supaP.validation_report,
-          onboardingCompleted: supaP.onboarding_completed,
-          chatbotName: supaP.chatbot_name,
-          welcomeMessage: supaP.welcome_message,
-          primaryColor: supaP.primary_color,
-          botAvatarUrl: supaP.bot_avatar_url,
-          elevatorPitchUrl: supaP.elevator_pitch_url,
-          elevatorPitchThumbnail: supaP.elevator_pitch_thumbnail,
-          elevatorPitchDuration: supaP.elevator_pitch_duration,
-          earlyAccessPrice: supaP.early_access_price,
-          timerDeadline: supaP.timer_deadline,
-          stage3Deadline: supaP.stage3_deadline,
-          audienceViewCount: totalAudienceViews,
-          createdAt: supaP.created_at,
-          updatedAt: supaP.updated_at,
-        });
-      } catch (fallbackErr) {
-        console.error("[useProjects] Supabase fallback failed for getPublicProject:", fallbackErr);
-        return null;
-      }
-    }
-  };
-
-  const unlockProject = async (id: string, days?: number): Promise<Project | null> => {
-    try {
-      console.log("[useProjects] Unlocking project:", id, "with days:", days);
-      const existing = projects.find(p => p.id === id);
-      const isStage3Project =
-        existing?.status?.toUpperCase() === "CLOSED" ||
-        existing?.status?.toUpperCase() === "STAGE3_ACTIVE" ||
-        Boolean(existing?.stage3_deadline);
-
-      const unlockHours = days && days > 0 ? days * 24 : (isStage3Project ? 120 : 48);
-
-      let backendProject: BackendProject | null = null;
-      try {
-        backendProject = await apiClient.post<BackendProject>(`/api/projects/${id}/unlock`, { days });
-      } catch (backendErr) {
-        console.warn("[useProjects] Backend unlock failed, updating directly via Supabase:", backendErr);
-
-        const updatePayload = isStage3Project
-          ? {
-              status: "STAGE3_ACTIVE",
-              stage3_deadline: new Date(Date.now() + unlockHours * 60 * 60 * 1000).toISOString(),
-              updated_at: new Date().toISOString(),
-            }
-          : {
-              status: "DRAFT",
-              timer_deadline: new Date(Date.now() + unlockHours * 60 * 60 * 1000).toISOString(),
-              updated_at: new Date().toISOString(),
-            };
-
-        const { data: supaProject, error: supaErr } = await supabase
-          .from("projects" as any)
-          .update(updatePayload)
-          .eq("id", id)
-          .select("*")
-          .single();
-
-        if (supaErr || !supaProject) {
-          throw backendErr || supaErr;
-        }
-
-        backendProject = {
-          id: supaProject.id,
-          title: supaProject.title,
-          slug: supaProject.slug,
-          oneLineSummary: supaProject.one_line_summary,
-          introduction: supaProject.introduction,
-          description: supaProject.description,
-          status: supaProject.status,
-          industry: supaProject.industry,
-          startupStage: supaProject.startup_stage,
-          validationAnswers: supaProject.validation_answers,
-          validationReport: supaProject.validation_report,
-          onboardingCompleted: supaProject.onboarding_completed,
-          chatbotName: supaProject.chatbot_name,
-          welcomeMessage: supaProject.welcome_message,
-          primaryColor: supaProject.primary_color,
-          botAvatarUrl: supaProject.bot_avatar_url,
-          elevatorPitchUrl: supaProject.elevator_pitch_url,
-          elevatorPitchThumbnail: supaProject.elevator_pitch_thumbnail,
-          elevatorPitchDuration: supaProject.elevator_pitch_duration,
-          earlyAccessPrice: supaProject.early_access_price,
-          timerDeadline: supaProject.timer_deadline,
-          stage3Deadline: supaProject.stage3_deadline,
-          audienceViewCount: supaProject.pitch_view_count,
-          createdAt: supaProject.created_at,
-          updatedAt: supaProject.updated_at,
-        };
-      }
-
-      const updated = transformProject(backendProject!);
-      setProjects(prev => prev.map(p => (p.id === id ? updated : p)));
-      const durationLabel = days ? `${days} day${days > 1 ? "s" : ""}` : (isStage3Project ? "5 days" : "2 days");
-      toast.dismiss();
-      toast.success(
-        isStage3Project
-          ? `🎉 Stage 3 window unlocked for ${durationLabel}!`
-          : `🎉 Project unlocked for ${durationLabel}!`
-      );
-      return updated;
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "Failed to unlock project";
-      toast.error(message);
-      console.error("[useProjects] Error unlocking project:", err);
+      console.error("[useProjects] Error fetching public project:", err);
       return null;
     }
   };
 
-  const lockProject = async (id: string): Promise<Project | null> => {
+  const publishProject = async (id: string): Promise<Project | null> => {
     try {
-      console.log("[useProjects] Locking project:", id);
-      const { data: supaProject, error: supaErr } = await supabase
-        .from("projects" as any)
-        .update({
-          status: "LOCKED",
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", id)
-        .select("*")
-        .single();
-
-      if (supaErr || !supaProject) {
-        console.error("[useProjects] Error locking project in Supabase:", supaErr);
-        return null;
-      }
-
-      const updated = transformProject(supaProject as any);
+      const res = await apiClient.post<BackendProject>(`/api/projects/${id}/publish`, {});
+      const updated = transformProject(res);
       setProjects(prev => prev.map(p => (p.id === id ? updated : p)));
       return updated;
-    } catch (err) {
-      console.error("[useProjects] Error locking project:", err);
+    } catch (err: any) {
+      console.error("[useProjects] Error publishing project:", err);
+      toast.error(err?.message || "We could not publish it. Please try again.");
       return null;
     }
   };
 
-  const closeProject = async (id: string): Promise<Project | null> => {
+  const unpublishProject = async (id: string): Promise<Project | null> => {
     try {
-      console.log("[useProjects] Closing project:", id);
-      const { data: supaProject, error: supaErr } = await supabase
-        .from("projects" as any)
-        .update({
-          status: "CLOSED",
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", id)
-        .select("*")
-        .single();
-
-      if (supaErr || !supaProject) {
-        console.error("[useProjects] Error closing project in Supabase:", supaErr);
-        return null;
-      }
-
-      const updated = transformProject(supaProject as any);
+      const res = await apiClient.post<BackendProject>(`/api/projects/${id}/unpublish`, {});
+      const updated = transformProject(res);
       setProjects(prev => prev.map(p => (p.id === id ? updated : p)));
       return updated;
-    } catch (err) {
-      console.error("[useProjects] Error closing project:", err);
-      return null;
-    }
-  };
-
-  const getTimerStatus = async (id: string): Promise<ProjectTimerStatus | null> => {
-    try {
-      const res = await apiClient.get<ProjectTimerStatus>(`/api/projects/${id}/timer-status`);
-      return res;
-    } catch (err) {
-      console.error("[useProjects] Error fetching timer status:", err);
+    } catch (err: any) {
+      console.error("[useProjects] Error unpublishing project:", err);
+      toast.error(err?.message || "We could not take it down. Please try again.");
       return null;
     }
   };
@@ -719,9 +403,7 @@ export const useProjects = () => {
     deleteProject,
     getProject,
     getPublicProject,
-    unlockProject,
-    lockProject,
-    closeProject,
-    getTimerStatus,
+    publishProject,
+    unpublishProject,
   };
 };

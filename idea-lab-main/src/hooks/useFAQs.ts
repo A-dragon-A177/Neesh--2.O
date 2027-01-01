@@ -75,7 +75,7 @@ export const useFAQs = (projectId: string | undefined) => {
     const createFAQ = async (input: CreateFAQInput): Promise<FAQ | null> => {
         if (!projectId) {
             console.error('[useFAQs] Cannot create FAQ: No project ID');
-            toast.error("Project ID is required");
+            toast.error("Open a startup first.");
             return null;
         }
 
@@ -84,7 +84,7 @@ export const useFAQs = (projectId: string | undefined) => {
             const response = await apiClient.post<FAQ>(`/api/projects/${projectId}/faqs`, input);
             console.log(`[useFAQs] ✅ FAQ created successfully with ID:`, response.id);
             setFaqs(prev => [...prev, response]);
-            toast.success("FAQ created successfully!");
+            toast.success("Answer saved.");
             return response;
         } catch (err) {
             const message = err instanceof Error ? err.message : "Failed to create FAQ";

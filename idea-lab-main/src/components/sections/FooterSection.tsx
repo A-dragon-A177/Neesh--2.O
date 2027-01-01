@@ -1,100 +1,58 @@
-import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
-import { useInView } from "../../hooks/useScrollProgress";
+import { NeeshLogo } from "@/components/NeeshLogo";
+import { FOOTER_LINE } from "@/content/landing";
+import { isStoreApp } from "@/lib/platform";
 
 const NAV_LINKS = {
-  Product: [
-    { label: "For Founders", to: "/for-founders" },
-    { label: "Features", to: "/features" },
+  Neesh: [
+    { label: "For founders", to: "/for-founders" },
     { label: "For Explorers", to: "/for-explorers" },
-    { label: "Pricing", to: "/pricing" },
+    { label: "Features", to: "/features" },
+    ...(isStoreApp() ? [] : [{ label: "Pricing", to: "/pricing" }]),
   ],
-  Resources: [
-    { label: "FAQ", to: "/explorer-faq" },
-    { label: "Blog", to: "/blog-info" },
+  Explore: [
+    { label: "Sparks", to: "/sparks" },
+    { label: "Spotlights", to: "/spotlight" },
+    { label: "Pitches", to: "/pitches" },
+    { label: "Explorers", to: "/explorers" },
+    { label: "Search", to: "/search" },
+    { label: "Questions", to: "/explorer-faq" },
+  ],
+  Help: [
+    { label: "Contact", to: "/contact" },
+    { label: "Privacy", to: "/privacy" },
+    { label: "Terms", to: "/terms" },
+    { label: "Delete account", to: "/delete-account" },
   ],
 };
 
-export default function FooterSection() {
-  const { ref, inView } = useInView(0.1);
-
+/** `onDark` is for the dark home page. */
+export default function FooterSection({ onDark = false }: { onDark?: boolean }) {
   return (
-    <footer className="bg-slate-200/80 backdrop-blur-xs border-t border-slate-300 pt-10 pb-6">
-      <div className="w-full h-px bg-gradient-to-r from-transparent via-[#09daed]/30 to-transparent mb-8" />
-      <div className="max-w-[1440px] mx-auto px-6">
-        <div
-          ref={ref as React.RefObject<HTMLDivElement>}
-          className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-10 mb-12"
-        >
-          {/* Brand */}
-          <div className="lg:col-span-2">
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={inView ? { opacity: 1, y: 0 } : {}}
-              transition={{ duration: 0.5 }}
-            >
-              <div className="flex items-center gap-2 mb-4">
-                <img
-                  src="/neesh-logo.png"
-                  alt="Neesh AI Logo"
-                  className="w-9 h-9 object-contain"
-                  style={{ filter: "drop-shadow(0 1px 2px rgba(0,0,0,0.1))" }}
-                />
-                <span className="text-gray-950 font-bold text-base tracking-wide">Neesh AI</span>
-              </div>
-              <p className="text-gray-500 text-sm leading-relaxed max-w-xs mb-6 font-medium">
-                Turn your raw ideas into validated products using AI-powered feedback loops and intelligent gap detection.
-              </p>
-            </motion.div>
+    <footer className="border-t border-border bg-card px-4 pb-8 pt-10 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-7xl">
+        <div className="grid grid-cols-2 gap-8 sm:grid-cols-3 lg:grid-cols-5">
+          <div className="col-span-2 sm:col-span-3 lg:col-span-2">
+            <NeeshLogo size="md" onDark={onDark} className="justify-start" />
+            <p className="mt-3 max-w-xs text-[15px] leading-relaxed text-muted-foreground">{FOOTER_LINE}</p>
           </div>
-
-          {Object.entries(NAV_LINKS).map(([category, links], i) => (
-            <motion.div
-              key={category}
-              initial={{ opacity: 0, y: 20 }}
-              animate={inView ? { opacity: 1, y: 0 } : {}}
-              transition={{ duration: 0.5, delay: (i + 1) * 0.08 }}
-            >
-              <div className="text-gray-950 text-xs font-bold tracking-widest uppercase mb-4">{category}</div>
-              <ul className="space-y-2.5">
-                {links.map((link) => (
-                  <li key={link.label}>
-                    <Link
-                      to={link.to}
-                      className="text-gray-500 text-sm hover:text-gray-800 transition-colors duration-200 font-medium"
-                    >
-                      {link.label}
+          {Object.entries(NAV_LINKS).map(([name, links]) => (
+            <nav key={name} aria-label={name}>
+              <p className="text-sm font-extrabold">{name}</p>
+              <ul className="mt-1">
+                {links.map((l) => (
+                  <li key={l.to}>
+                    <Link to={l.to} className="flex min-h-11 items-center text-[15px] text-muted-foreground hover:text-link md:min-h-9">
+                      {l.label}
                     </Link>
                   </li>
                 ))}
               </ul>
-            </motion.div>
+            </nav>
           ))}
         </div>
-
-        <div className="border-t border-gray-100 pt-6 flex flex-col md:flex-row items-center justify-between gap-4">
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={inView ? { opacity: 1 } : {}}
-            transition={{ duration: 0.5, delay: 0.4 }}
-            className="flex items-center gap-2"
-          >
-            <div className="w-1 h-1 bg-[#09daed]" />
-            <p className="text-gray-500 text-xs italic font-medium">
-              "Validating the future, one loop at a time."
-            </p>
-          </motion.div>
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={inView ? { opacity: 1 } : {}}
-            transition={{ duration: 0.5, delay: 0.5 }}
-            className="text-gray-500 text-xs font-medium"
-          >
-            © {new Date().getFullYear()} Neesh AI. All rights reserved.
-          </motion.div>
-        </div>
+        <p className="mt-8 border-t border-border pt-6 text-sm text-muted-foreground">© {new Date().getFullYear()} Neesh AI</p>
       </div>
     </footer>
   );
 }
-

@@ -14,8 +14,6 @@ import { supabase } from '../config/supabase';
 import {
   FOUNDING_EXPLORER_MAX_CAP,
   FOUNDING_EXPLORER_COMMISSION_FREE_DAYS,
-  FOUNDING_EXPLORER_BASELINE_PAISE,
-  GRADE_FEE_RANGES,
 } from '../constants/pricing';
 
 export interface LinkedInRole {
@@ -130,14 +128,14 @@ export class ExplorerService {
       now.getTime() + FOUNDING_EXPLORER_COMMISSION_FREE_DAYS * 24 * 60 * 60 * 1000
     ).toISOString();
 
-    // 2. Insert into founding_explorer_registrations
+    // 2. Insert into founding_explorer_registrations (no Rs 2,500 baseline credit)
     const { error: insertError } = await supabase
       .from('founding_explorer_registrations')
       .insert({
         explorer_id: explorerProfileId,
         enrollment_number: enrollmentNumber,
         commission_free_until: commissionFreeUntil,
-        baseline_credit_amount_paise: FOUNDING_EXPLORER_BASELINE_PAISE.toString(),
+        baseline_credit_amount_paise: '0',
       });
 
     if (insertError) {
@@ -145,19 +143,13 @@ export class ExplorerService {
       return { enrolled: false };
     }
 
-    // 3. Update explorer_profiles
-    // V20: Founding Explorer enrollment bypasses SCOUT — starts at SEED (the scarcity urgency warrants it)
-    // Default for new explorers is 'SCOUT' (set at application layer)
-    // Database column default remains 'SEED' for legacy safety
+    // 3. Update explorer_profiles — Founding Explorers also start at NEW and keep their badge
     await supabase
       .from('explorer_profiles')
       .update({
         is_founding_explorer: true,
         founding_explorer_enrolled_at: now.toISOString(),
         commission_free_until: commissionFreeUntil,
-        pioneer_grade: 'SEED',
-        fee_min_paise: '10000',
-        fee_max_paise: '50000',
       })
       .eq('id', explorerProfileId);
 
@@ -200,126 +192,30 @@ export class ExplorerService {
   }
 
   /**
-   * Senior Fast-Track choice handling:
-   * Explorer chooses between "CONTINUE" (test interaction) or "RISING_INSTEAD".
+   * Legacy Senior Fast-Track choice disabled in v3 FINAL (Stage 1).
+   * Preserves existing Explorer grade (never grants RISING or PRO).
    */
   public static async handleFastTrackChoice(
-    explorerProfileId: string,
-    choice: 'CONTINUE' | 'RISING_INSTEAD'
+    _explorerProfileId: string,
+    _choice: 'CONTINUE' | 'RISING_INSTEAD'
   ): Promise<{ newGrade: string; message: string; testInteractionId?: string }> {
-    if (choice === 'RISING_INSTEAD') {
-      const feeRange = GRADE_FEE_RANGES['RISING'];
-      await supabase
-        .from('explorer_profiles')
-        .update({
-          pioneer_grade: 'RISING',
-          fee_min_paise: feeRange.minPaise.toString(),
-          fee_max_paise: feeRange.maxPaise.toString(),
-          senior_fast_track: false,
-        })
-        .eq('id', explorerProfileId);
-
-      await supabase.from('pioneer_grade_history').insert({
-        explorer_id: explorerProfileId,
-        from_grade: 'SEED',
-        to_grade: 'RISING',
-        reason: 'CHOSE_RISING',
-        pioneer_points_at_change: 0,
-      });
-
-      return {
-        newGrade: 'RISING',
-        message: 'Successfully started as Rising Pioneer (fee range ₹200 – ₹800).',
-      };
-    }
-
-    // "CONTINUE" -> initiate test interaction assignment with an alpha founder Spotlight
-    const { data: profile } = await supabase
-      .from('explorer_profiles')
-      .select('domain_id, user_id')
-      .eq('id', explorerProfileId)
-      .single();
-
-    // Find an active alpha founder Spotlight in this domain
-    let spotlightId: string | null = null;
-    let founderId: string | null = null;
-
-    if (profile?.domain_id) {
-      const { data: alphaSpotlight } = await supabase
-        .from('spotlights')
-        .select('id, founder_id')
-        .eq('domain_id', profile.domain_id)
-        .in('state', ['SPRINT_ACTIVE', 'FREE_PERIOD'])
-        .limit(1)
-        .maybeSingle();
-
-      if (alphaSpotlight) {
-        spotlightId = alphaSpotlight.id;
-        founderId = alphaSpotlight.founder_id;
-      }
-    }
-
-    const testInteractionId = `test_int_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
-
-    if (spotlightId && founderId) {
-      await supabase.from('interactions').insert({
-        id: testInteractionId,
-        spotlight_id: spotlightId,
-        explorer_id: explorerProfileId,
-        founder_id: founderId,
-        interaction_type: 'SENIOR_FAST_TRACK_TEST',
-        content: '[Senior Fast-Track Qualification Interaction]',
-        state: 'PENDING',
-      });
-    }
-
-    await supabase
-      .from('explorer_profiles')
-      .update({ senior_fast_track: true })
-      .eq('id', explorerProfileId);
-
     return {
-      newGrade: 'SEED',
-      message: 'Senior Fast-Track initiated. Complete your test interaction for Pro grade qualification.',
-      testInteractionId,
+      newGrade: 'NEW',
+      message: 'Self-service fast-track bypass is disabled. All Explorers start at NEW.',
     };
   }
 
   /**
-   * Resolves the result of a Senior Fast-Track test interaction.
-   * Rating >= 3.0 -> PRO
-   * Rating < 3.0 -> RISING
+   * Legacy fast-track test resolution disabled in v3 FINAL (Stage 1).
    */
   public static async resolveTestInteractionRating(
-    explorerProfileId: string,
-    rating: number
+    _explorerProfileId: string,
+    _rating: number
   ): Promise<{ assignedGrade: string; feeMinPaise: bigint; feeMaxPaise: bigint }> {
-    const assignedGrade = rating >= 3.0 ? 'PRO' : 'RISING';
-    const feeRange = GRADE_FEE_RANGES[assignedGrade];
-
-    await supabase
-      .from('explorer_profiles')
-      .update({
-        pioneer_grade: assignedGrade,
-        fee_min_paise: feeRange.minPaise.toString(),
-        fee_max_paise: feeRange.maxPaise.toString(),
-      })
-      .eq('id', explorerProfileId);
-
-    await supabase.from('pioneer_grade_history').insert({
-      explorer_id: explorerProfileId,
-      from_grade: 'SEED',
-      to_grade: assignedGrade,
-      reason: 'SENIOR_FAST_TRACK',
-      pioneer_points_at_change: 0,
-    });
-
-    console.log(`[ExplorerService] Test interaction rated ${rating} -> assigned ${assignedGrade}`);
-
     return {
-      assignedGrade,
-      feeMinPaise: feeRange.minPaise,
-      feeMaxPaise: feeRange.maxPaise,
+      assignedGrade: 'NEW',
+      feeMinPaise: 0n,
+      feeMaxPaise: 0n,
     };
   }
 
@@ -342,7 +238,7 @@ export class ExplorerService {
       .from('sparks')
       .select('id, one_sentence_pitch, problem_solving, interaction_count, state')
       .eq('domain_id', domain.id)
-      .eq('state', 'ACTIVE')
+      .in('state', ['SPARK', 'SPOTLIGHT_ELIGIBLE'])
       .order('created_at', { ascending: false })
       .limit(3);
 

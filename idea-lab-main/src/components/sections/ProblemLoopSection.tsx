@@ -58,7 +58,7 @@ export default function ProblemLoopSection() {
       <div
         className="absolute inset-0 opacity-[0.03]"
         style={{
-          backgroundImage: `radial-gradient(#09daed 1px, transparent 1px)`,
+          backgroundImage: `radial-gradient(#007AFF 1px, transparent 1px)`,
           backgroundSize: "32px 32px",
         }}
       />
@@ -69,10 +69,10 @@ export default function ProblemLoopSection() {
           <div className="flex items-center justify-center">
             <div className="relative" style={{ width: 350, height: 350 }}>
               <svg width="350" height="350" className="absolute inset-0">
-                <circle cx={cx} cy={cy} r={R} fill="none" stroke="rgba(9,218,237,0.15)" strokeWidth="1" strokeDasharray="4 8" />
-                <circle cx={cx} cy={cy} r={R} fill="none" stroke="rgba(9,218,237,0.2)" strokeWidth="1" />
+                <circle cx={cx} cy={cy} r={R} fill="none" stroke="rgba(0,122,255,0.15)" strokeWidth="1" strokeDasharray="4 8" />
+                <circle cx={cx} cy={cy} r={R} fill="none" stroke="rgba(0,122,255,0.2)" strokeWidth="1" />
                 <circle
-                  cx={cx} cy={cy} r={R} fill="none" stroke="#09daed" strokeWidth="2.5"
+                  cx={cx} cy={cy} r={R} fill="none" stroke="#007AFF" strokeWidth="2.5"
                   strokeDasharray={`${2 * Math.PI * R * ((activeNode + 1) / 5)} ${2 * Math.PI * R}`}
                   className="transition-all duration-300"
                   style={{ transform: `rotate(-90deg)`, transformOrigin: `${cx}px ${cy}px` }}
@@ -85,7 +85,7 @@ export default function ProblemLoopSection() {
                       key={`line-${i}`}
                       x1={cx + from.x} y1={cy + from.y}
                       x2={cx + to.x} y2={cy + to.y}
-                      stroke={i <= activeNode ? "#09daed" : "rgba(148,163,184,0.3)"}
+                      stroke={i <= activeNode ? "#007AFF" : "rgba(148,163,184,0.3)"}
                       strokeWidth="1.5"
                       className="transition-all duration-300"
                     />
@@ -95,10 +95,10 @@ export default function ProblemLoopSection() {
 
               <div className="absolute" style={{ left: cx - 40, top: cy - 40 }}>
                 <div
-                  className="w-20 h-20 border-2 border-[#09daed]/40 bg-white/90 shadow-md flex items-center justify-center rounded-xl backdrop-blur-sm"
+                  className="w-20 h-20 border-2 border-border bg-white/90 shadow-md flex items-center justify-center rounded-xl backdrop-blur-sm"
                 >
                   <img
-                    src="/neesh-logo.png"
+                    src="/neesh-ai-icon.png"
                     alt="Neesh AI"
                     className="w-12 h-12 object-contain"
                   />
@@ -117,7 +117,7 @@ export default function ProblemLoopSection() {
                     <div
                       className={`w-[68px] h-[68px] border-2 rounded-xl flex items-center justify-center text-xs font-bold transition-all duration-300 ${
                         isActive
-                          ? "border-[#09daed] bg-white text-[#008494] shadow-[0_0_20px_rgba(9,218,237,0.35)]"
+                          ? "border-border bg-white text-link shadow-sm"
                           : "border-slate-300 bg-slate-200/90 text-slate-600"
                       }`}
                     >
@@ -139,7 +139,7 @@ export default function ProblemLoopSection() {
               animate={inView ? { opacity: 1, y: 0 } : {}}
               transition={{ duration: 0.7 }}
             >
-              <div className="text-[#008494] text-sm font-extrabold tracking-widest uppercase mb-3">The Problem</div>
+              <div className="text-link text-sm font-extrabold tracking-widest uppercase mb-3">The Problem</div>
               <h2 className="text-4xl md:text-5xl font-black text-slate-950 leading-tight mb-4 drop-shadow-sm">
                 Most ideas die in isolation before anyone even sees them.
               </h2>
@@ -152,7 +152,7 @@ export default function ProblemLoopSection() {
               initial={{ opacity: 0, y: 20 }}
               animate={inView ? { opacity: 1, y: 0 } : {}}
               transition={{ duration: 0.7, delay: 0.2 }}
-              className="border-l-4 border-[#09daed] pl-4 py-1"
+              className="border-l-4 border-border pl-4 py-1"
             >
               <p className="text-slate-950 text-xl font-black">
                 Neesh AI turns confusion into clarity.
@@ -168,13 +168,13 @@ export default function ProblemLoopSection() {
                   transition={{ duration: 0.5, delay: 0.1 * i }}
                   className={`flex items-center gap-3 p-3.5 border-2 rounded-xl transition-all duration-300 ${
                     i <= activeNode
-                      ? "border-[#09daed]/60 bg-white/90 shadow-sm"
+                      ? "border-border bg-white/90 shadow-sm"
                       : "border-slate-300/80 bg-slate-200/60"
                   }`}
                 >
                   <div
                     className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-black transition-all duration-300 ${
-                      i <= activeNode ? "bg-[#09daed] text-black shadow-sm" : "bg-slate-300 text-slate-600"
+                      i <= activeNode ? "bg-brand text-black shadow-sm" : "bg-slate-300 text-slate-600"
                     }`}
                   >
                     {i + 1}

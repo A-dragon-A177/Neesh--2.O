@@ -21,17 +21,17 @@ function EditorSnippet() {
       {/* Toolbar */}
       <div className="flex items-center gap-1 px-4 py-2 border-b border-gray-100 bg-white">
         {["B", "I", "U", "S", "H1", "H2", "Link", "📷", "📹"].map((tool) => (
-          <div key={tool} className="w-7 h-7 flex items-center justify-center text-[10px] text-gray-500 font-bold bg-gray-50 border border-gray-100 hover:bg-[#09daed]/5 hover:border-[#09daed]/20 cursor-pointer transition-colors">{tool}</div>
+          <div key={tool} className="w-7 h-7 flex items-center justify-center text-[10px] text-gray-500 font-bold bg-gray-50 border border-gray-100 hover:bg-muted hover:border-foreground/25 cursor-pointer transition-colors">{tool}</div>
         ))}
         <div className="ml-auto flex gap-1">
           <div className="px-2.5 py-1 bg-gray-50 border border-gray-200 text-[9px] text-gray-500 font-bold">Draft</div>
-          <div className="px-2.5 py-1 bg-[#09daed]/10 border border-[#09daed]/30 text-[9px] text-[#09daed] font-bold">Save</div>
+          <div className="px-2.5 py-1 bg-tint border border-border text-[9px] text-link font-bold">Save</div>
         </div>
       </div>
       {/* Content area */}
       <div className="p-5 space-y-4">
-        <div className="border-l-3 border-[#09daed] pl-4">
-          <div className="text-[10px] text-[#09daed] font-bold tracking-widest uppercase mb-1">Introduction & Hooks</div>
+        <div className="border-l-3 border-border pl-4">
+          <div className="text-[10px] text-link font-bold tracking-widest uppercase mb-1">Introduction & Hooks</div>
           <div className="h-3 bg-gray-100 rounded w-full mb-1.5" />
           <div className="h-3 bg-gray-100 rounded w-4/5" />
         </div>
@@ -44,7 +44,7 @@ function EditorSnippet() {
         </div>
         {/* Section reorder */}
         <div className="flex items-center gap-2 px-3 py-2 border border-dashed border-gray-200 bg-gray-50/50">
-          <svg viewBox="0 0 24 24" fill="#09daed" width="14" height="14"><path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z" /></svg>
+          <svg viewBox="0 0 24 24" fill="#007AFF" width="14" height="14"><path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z" /></svg>
           <span className="text-[10px] text-gray-500 font-medium">Drag to reorder Spotlight sections</span>
         </div>
       </div>
@@ -77,7 +77,7 @@ function FeedbackBuilderSnippet() {
         <div className="border border-gray-100 bg-gray-50/50 p-3">
           <div className="text-[10px] text-gray-500 font-bold mb-1.5">Conversion Propensity (1-10)</div>
           <div className="h-1.5 bg-gray-200 rounded-full overflow-hidden">
-            <div className="h-full w-[70%] bg-gradient-to-r from-[#09daed] to-[#7c3aed] rounded-full" />
+            <div className="h-full w-[70%] bg-gradient-to-r from-brand to-brand rounded-full" />
           </div>
           <div className="flex justify-between mt-1">
             <span className="text-[9px] text-gray-400">Not likely</span>
@@ -118,11 +118,11 @@ function KnowledgeBaseSnippet() {
 function ChatbotFeatureSnippet() {
   return (
     <div className="bg-white border border-gray-200 overflow-hidden" style={{ boxShadow: "0 8px 32px rgba(0,0,0,0.06)" }}>
-      <div className="flex items-center gap-2 px-4 py-2.5 border-b border-gray-100 bg-[#09daed]/5">
+      <div className="flex items-center gap-2 px-4 py-2.5 border-b border-gray-100 bg-tint">
         <img src={defaultChatbotAvatar} alt="AI" className="w-12 h-12 object-contain drop-shadow-sm" />
-        <span className="text-[10px] text-[#09daed] font-bold tracking-widest uppercase">SPOTLIGHT CHATBOT</span>
+        <span className="text-[10px] text-link font-bold tracking-widest uppercase">SPOTLIGHT CHATBOT</span>
         <div className="ml-auto flex items-center gap-1.5">
-          <div className="w-1.5 h-1.5 rounded-full bg-[#09daed] animate-pulse" />
+          <div className="w-1.5 h-1.5 rounded-full bg-brand animate-pulse" />
           <span className="text-[8px] text-gray-400 font-bold uppercase">Online</span>
         </div>
       </div>
@@ -130,7 +130,7 @@ function ChatbotFeatureSnippet() {
         <div className="self-start bg-gray-50 border border-gray-100 rounded-2xl rounded-tl-none px-4 py-2 max-w-[85%]">
           <p className="text-[11px] text-gray-700 leading-relaxed">👋 Hi! I represent this startup's Spotlight space. Ask me any question!</p>
         </div>
-        <div className="self-end bg-[#09daed]/10 border border-[#09daed]/20 rounded-2xl rounded-tr-none px-4 py-2 max-w-[85%]">
+        <div className="self-end bg-tint border border-border rounded-2xl rounded-tr-none px-4 py-2 max-w-[85%]">
           <p className="text-[11px] text-gray-700 leading-relaxed">What is your monetization strategy?</p>
         </div>
         <div className="self-start bg-gray-50 border border-gray-100 rounded-2xl rounded-tl-none px-4 py-2 max-w-[85%]">
@@ -140,7 +140,7 @@ function ChatbotFeatureSnippet() {
           <div className="flex-1 h-8 bg-gray-50 border border-gray-100 rounded px-3 flex items-center">
             <span className="text-[9px] text-gray-400">Ask the Spotlight AI assistant...</span>
           </div>
-          <div className="w-8 h-8 bg-[#09daed] rounded flex items-center justify-center">
+          <div className="w-8 h-8 bg-brand rounded flex items-center justify-center">
             <svg viewBox="0 0 24 24" fill="black" width="14" height="14"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z" /></svg>
           </div>
         </div>
@@ -151,7 +151,7 @@ function ChatbotFeatureSnippet() {
 
 function PublishedBlogSnippet() {
   return (
-    <div className="bg-white border border-[#09daed]/20 overflow-hidden" style={{ boxShadow: "0 8px 32px rgba(9,218,237,0.1)" }}>
+    <div className="bg-white border border-border overflow-hidden" style={{ boxShadow: "0 8px 32px rgba(0,122,255,0.1)" }}>
       <div className="flex items-center gap-2 px-5 py-3 border-b border-gray-100 bg-gray-50/50">
         <div className="flex gap-1.5">
           <div className="w-2.5 h-2.5 rounded-full bg-red-400" />
@@ -161,12 +161,12 @@ function PublishedBlogSnippet() {
         <div className="flex-1 flex justify-center">
           <div className="text-[10px] text-gray-400 bg-gray-100 px-4 py-0.5 font-mono">neesh.ai/p/my-startup-spotlight</div>
         </div>
-        <div className="w-2 h-2 bg-[#09daed] animate-pulse" />
+        <div className="w-2 h-2 bg-brand animate-pulse" />
       </div>
       <div className="p-5 space-y-4">
         <div className="flex items-center gap-2 mb-1">
-          <img src="/neesh-logo.png" alt="Neesh AI" className="w-12 h-12 object-contain" />
-          <span className="text-[9px] text-[#09daed] font-bold tracking-widest uppercase border border-[#09daed]/20 px-2 py-0.5 bg-[#09daed]/5">LIVE PITCH</span>
+          <img src="/neesh-ai-icon.png" alt="Neesh AI" className="w-12 h-12 object-contain" />
+          <span className="text-[9px] text-link font-bold tracking-widest uppercase border border-border px-2 py-0.5 bg-tint">LIVE PITCH</span>
         </div>
         <h3 className="text-base font-extrabold text-gray-950">My Startup Spotlight</h3>
         <div className="border border-dashed border-[#7c3aed]/30 bg-[#7c3aed]/5 p-3 rounded text-center">
@@ -178,7 +178,7 @@ function PublishedBlogSnippet() {
         </div>
         <div className="grid grid-cols-3 gap-2">
           {[
-            { label: "Views", val: "2.5k", color: "#09daed" },
+            { label: "Views", val: "2.5k", color: "#007AFF" },
             { label: "Feedbacks", val: "482", color: "#7c3aed" },
             { label: "Chatbot Q's", val: "127", color: "#f59e0b" },
           ].map((m) => (
@@ -201,21 +201,21 @@ export default function SpotlightInfoPage() {
   return (
     <PageLayout>
       <SeoHead
-        title="Auto-Generated Startup Spotlights | Neesh AI"
-        description="Learn how Neesh AI transforms raw startup ideas into publishable Spotlight pages with trained AI chatbots and real-time audience feedback."
-        canonicalUrl="https://neeshglobal.com/spotlight-info"
+        title="Make a Page for Your Startup | Neesh AI"
+        description="A Spotlight is a page for your startup with its story, a pitch video and a chatbot that answers visitors."
+        path="/spotlight-info"
       />
       {/* Section 1: Hero */}
       <section className="relative bg-white/50 pt-24 pb-12 overflow-hidden">
-        <div className="absolute inset-0 opacity-[0.025]" style={{ backgroundImage: `linear-gradient(#09daed 1px, transparent 1px), linear-gradient(90deg, #09daed 1px, transparent 1px)`, backgroundSize: "60px 60px" }} />
+        <div className="absolute inset-0 opacity-[0.025]" style={{ backgroundImage: `linear-gradient(#007AFF 1px, transparent 1px), linear-gradient(90deg, #007AFF 1px, transparent 1px)`, backgroundSize: "60px 60px" }} />
         <div className="absolute top-1/3 right-1/4 w-[500px] h-[500px] bg-[#7c3aed]/5 blur-[150px] pointer-events-none" />
 
         <div className="relative z-10 max-w-[1440px] mx-auto px-4 sm:px-6 text-center">
-          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }} className="text-[#09daed] text-sm font-bold tracking-widest uppercase mb-4">
+          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }} className="text-link text-sm font-bold tracking-widest uppercase mb-4">
             Spotlight & Elevator Pitch Pipeline
           </motion.div>
           <motion.h1 initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3, duration: 0.7 }} className="text-3xl sm:text-5xl lg:text-6xl font-black text-gray-950 tracking-tight leading-none mb-6">
-            Create. Pitch. <span className="text-[#09daed]">Connect.</span>
+            Create. Pitch. <span className="text-link">Connect.</span>
           </motion.h1>
           <motion.p initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.5 }} className="text-gray-600 text-base sm:text-lg max-w-3xl mx-auto font-medium leading-relaxed">
             Generate interactive, high-converting Spotlight pages, upload a 30-to-60 second elevator pitch reel, and collect direct audience POV before writing a single line of code.
@@ -320,8 +320,8 @@ export default function SpotlightInfoPage() {
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-12 items-center">
             <div>
               <div className="flex items-center gap-3 mb-4">
-                <span className="text-[10px] font-bold tracking-widest text-[#09daed]">03</span>
-                <span className="text-[9px] font-bold tracking-widest text-[#09daed] border border-[#09daed]/20 px-2 py-0.5 bg-[#09daed]/5">PUBLISH & SHARE</span>
+                <span className="text-[10px] font-bold tracking-widest text-link">03</span>
+                <span className="text-[9px] font-bold tracking-widest text-link border border-border px-2 py-0.5 bg-tint">PUBLISH & SHARE</span>
               </div>
               <h2 className="text-2xl md:text-3xl font-extrabold text-gray-950 mb-4">Publish instantly</h2>
               <p className="text-gray-600 text-sm sm:text-base leading-relaxed font-medium mb-6">
@@ -330,7 +330,7 @@ export default function SpotlightInfoPage() {
               <ul className="space-y-3">
                 {["One-click deployment", "Shareable custom slug links", "Automated AI assistant response", "Visitor engagement analytics", "Global feed indexing"].map((item) => (
                   <li key={item} className="flex items-center gap-2 text-sm text-gray-700 font-medium">
-                    <div className="w-1.5 h-1.5 bg-[#09daed]" />
+                    <div className="w-1.5 h-1.5 bg-brand" />
                     {item}
                   </li>
                 ))}
@@ -349,8 +349,8 @@ export default function SpotlightInfoPage() {
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-12 items-center">
             <div className="lg:order-2">
               <div className="flex items-center gap-3 mb-4">
-                <span className="text-[10px] font-bold tracking-widest text-[#09daed]">04</span>
-                <span className="text-[9px] font-bold tracking-widest text-[#09daed] border border-[#09daed]/20 px-2 py-0.5 bg-[#09daed]/5">AI CHATBOT</span>
+                <span className="text-[10px] font-bold tracking-widest text-link">04</span>
+                <span className="text-[9px] font-bold tracking-widest text-link border border-border px-2 py-0.5 bg-tint">AI CHATBOT</span>
               </div>
               <h2 className="text-2xl md:text-3xl font-extrabold text-gray-950 mb-4">Evaluate your chatbot in real-time</h2>
               <p className="text-gray-600 text-sm sm:text-base leading-relaxed font-medium mb-6">
@@ -360,7 +360,7 @@ export default function SpotlightInfoPage() {
               <div className="bg-gray-50/50 border border-gray-200 p-6 rounded-xl space-y-4">
                 <div>
                   <h4 className="text-sm font-bold text-gray-950 mb-2 flex items-center gap-2">
-                    <svg viewBox="0 0 24 24" fill="#09daed" width="16" height="16"><path d="M12.65 10C11.83 7.67 9.61 6 7 6c-3.31 0-6 2.69-6 6s2.69 6 6 6c2.61 0 4.83-1.67 5.65-4H17v4h4v-4h2v-4H12.65zM7 14c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z" /></svg>
+                    <svg viewBox="0 0 24 24" fill="#007AFF" width="16" height="16"><path d="M12.65 10C11.83 7.67 9.61 6 7 6c-3.31 0-6 2.69-6 6s2.69 6 6 6c2.61 0 4.83-1.67 5.65-4H17v4h4v-4h2v-4H12.65zM7 14c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z" /></svg>
                     Custom LLM Configurations
                   </h4>
                   <p className="text-xs text-gray-600 mb-4 leading-relaxed">
@@ -369,17 +369,17 @@ export default function SpotlightInfoPage() {
                   
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div>
-                      <h5 className="text-[10px] font-bold text-[#09daed] uppercase tracking-wider mb-2">How it works:</h5>
+                      <h5 className="text-[10px] font-bold text-link uppercase tracking-wider mb-2">How it works:</h5>
                       <ul className="space-y-1.5">
                         {["Select preferred LLM (Gemini, OpenAI, etc.) in settings", "Paste your credential key", "Save to use your own quota"].map((step, i) => (
                           <li key={i} className="text-[11px] text-gray-700 font-medium flex gap-2">
-                            <span className="text-[#09daed]">{i+1}.</span> {step}
+                            <span className="text-link">{i+1}.</span> {step}
                           </li>
                         ))}
                       </ul>
                     </div>
                     <div>
-                      <h5 className="text-[10px] font-bold text-[#09daed] uppercase tracking-wider mb-2">Benefits:</h5>
+                      <h5 className="text-[10px] font-bold text-link uppercase tracking-wider mb-2">Benefits:</h5>
                       <ul className="space-y-1.5">
                         {[
                           { icon: "⚡", text: "Zero network lag/limits" },
@@ -408,7 +408,7 @@ export default function SpotlightInfoPage() {
         <motion.div initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} className="max-w-2xl mx-auto px-6">
           <h2 className="text-3xl md:text-4xl font-extrabold text-gray-950 mb-4">Start creating your Spotlight page</h2>
           <p className="text-gray-600 mb-8 font-medium">Turn startup parameters into an interactive Spotlight in minutes.</p>
-          <Link to="/signup" className="bg-[#09daed] text-black font-bold px-8 py-4 text-sm hover:bg-[#07c4d4] transition-all duration-200 animate-pulse-glow inline-block">
+          <Link to="/onboarding/founder" className="bg-brand text-slate-950 font-extrabold px-8 py-4 text-sm hover:bg-brand-hover transition-all duration-200 inline-block rounded-full">
             Start creating your first Pitch
           </Link>
         </motion.div>

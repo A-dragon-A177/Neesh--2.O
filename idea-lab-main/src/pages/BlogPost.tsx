@@ -3,6 +3,7 @@ import { useParams, Link } from 'react-router-dom';
 import { Star, ArrowLeft, MessageSquare, ShieldCheck, Sparkles } from 'lucide-react';
 import Navbar from '@/components/Navbar';
 import FooterSection from '@/components/sections/FooterSection';
+import apiClient from '@/lib/api';
 import { PublicBlogExcerpt } from '@/types/blog';
 
 export const BlogPost: React.FC = () => {
@@ -16,11 +17,7 @@ export const BlogPost: React.FC = () => {
     let isMounted = true;
     const fetchPost = async () => {
       try {
-        const res = await fetch(`/api/blog/${slug}`);
-        if (!res.ok) {
-          throw new Error('Case study not found');
-        }
-        const data = await res.json();
+        const data = await apiClient.get<PublicBlogExcerpt>(`/api/blog/${encodeURIComponent(slug || '')}`, { skipAuth: true });
         if (isMounted) {
           setPost(data);
           document.title = `${data.domain} Startup Question | Neesh`;
@@ -40,18 +37,18 @@ export const BlogPost: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-400 flex items-center justify-center">
-        Loading Case Study...
+      <div className="min-h-screen bg-background text-muted-foreground flex items-center justify-center font-medium">
+        Loading...
       </div>
     );
   }
 
   if (error || !post) {
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-center items-center p-4">
-        <h1 className="text-2xl font-bold mb-2">Q&A Case Study Not Found</h1>
-        <p className="text-slate-400 text-sm mb-6">This interaction may not be eligible for public display.</p>
-        <Link to="/" className="text-indigo-400 hover:text-indigo-300 flex items-center gap-1.5 text-sm">
+      <div className="min-h-screen bg-background text-foreground flex flex-col justify-center items-center p-4">
+        <h1 className="text-2xl font-extrabold mb-2">This Answer Is Not Public</h1>
+        <p className="text-muted-foreground text-sm mb-6">It may be private or removed.</p>
+        <Link to="/" className="text-link hover:underline flex items-center gap-1.5 text-sm font-bold">
           <ArrowLeft className="w-4 h-4" /> Back to Home
         </Link>
       </div>
@@ -59,63 +56,59 @@ export const BlogPost: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
+    <div className="min-h-screen bg-background text-foreground flex flex-col relative overflow-hidden">
+
       <Navbar />
 
-      <main className="flex-1 pt-28 pb-20 px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto w-full">
+      <main className="relative z-10 flex-1 pt-28 pb-20 px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto w-full">
         <div className="mb-6">
-          <Link to="/" className="text-slate-400 hover:text-white flex items-center gap-1.5 text-xs">
+          <Link to="/" className="text-muted-foreground hover:text-link flex items-center gap-1.5 text-sm font-bold">
             <ArrowLeft className="w-3.5 h-3.5" /> Back
           </Link>
         </div>
 
-        <div className="bg-slate-900/60 border border-slate-800 rounded-3xl p-6 sm:p-10 shadow-2xl space-y-8">
+        <div className="bg-card border border-border rounded-2xl p-6 sm:p-10 shadow-md space-y-8">
           <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 text-xs font-semibold uppercase tracking-wider mb-3">
-              <Sparkles className="w-3.5 h-3.5" /> {post.domain} Q&A Case Study
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-2xl bg-tint border border-border text-link text-sm font-bold uppercase tracking-wider mb-3">
+              <Sparkles className="w-3.5 h-3.5" /> {post.domain} question
             </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-white">
-              {post.domain} Hypothesis Validation
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-foreground">
+              {post.domain} Question
             </h1>
-            <div className="flex items-center gap-4 text-xs text-slate-400 mt-3 pt-3 border-t border-slate-800/60">
-              <span>Reviewed by <strong className="text-slate-200">{post.explorerDisplayName}</strong></span>
-              <span>·</span>
-              <span className="flex items-center gap-1 text-amber-400 font-semibold">
-                <Star className="w-3.5 h-3.5 fill-current" /> {post.founderRating} / 5 Rating
+            <div className="flex items-center gap-4 text-sm text-muted-foreground mt-3 pt-3 border-t border-border">
+              <span>Reviewed by <strong className="text-foreground">{post.explorerDisplayName}</strong></span>
+                            <span className="flex items-center gap-1 text-icon font-bold">
+                <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" /> {post.founderRating} / 5 Rating
               </span>
-              <span>·</span>
-              <span>{new Date(post.createdAt).toLocaleDateString()}</span>
+                            <span>{new Date(post.createdAt).toLocaleDateString()}</span>
             </div>
           </div>
 
-          {/* Question / Prompt */}
-          <div className="bg-slate-950/70 border border-slate-800/80 rounded-2xl p-6 space-y-2">
-            <div className="text-xs uppercase font-bold text-indigo-400 tracking-wider flex items-center gap-2">
-              <MessageSquare className="w-4 h-4" /> Founder Question
+          <div className="bg-muted/50 border border-border rounded-2xl p-6 space-y-2">
+            <div className="text-sm uppercase font-bold text-link tracking-wider flex items-center gap-2">
+              <MessageSquare className="w-4 h-4" /> Founder asked
             </div>
-            <p className="text-slate-200 text-base leading-relaxed whitespace-pre-line">
+            <p className="text-foreground text-base leading-relaxed whitespace-pre-line">
               {post.question}
             </p>
           </div>
 
-          {/* Pioneer Response */}
-          <div className="bg-slate-950/70 border border-emerald-900/40 rounded-2xl p-6 space-y-2">
-            <div className="text-xs uppercase font-bold text-emerald-400 tracking-wider flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4" /> Pioneer Assessment
+          <div className="bg-tint border border-border rounded-2xl p-6 space-y-2">
+            <div className="text-sm uppercase font-bold text-link tracking-wider flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4" /> Explorer's answer
             </div>
-            <p className="text-slate-200 text-base leading-relaxed whitespace-pre-line">
+            <p className="text-foreground text-base leading-relaxed whitespace-pre-line">
               {post.response}
             </p>
           </div>
 
-          {/* CTA Footer */}
-          <div className="pt-6 border-t border-slate-800/80 flex flex-col sm:flex-row items-center justify-between gap-4">
-            <p className="text-xs text-slate-400">
-              Need feedback on your startup in {post.domain}? Get 3+ Pioneer interactions guaranteed.
+          <div className="pt-6 border-t border-border flex flex-col sm:flex-row items-center justify-between gap-4">
+            <p className="text-sm text-muted-foreground font-medium">
+              Need feedback on your startup in {post.domain}? Post a Spark for free.
             </p>
             <Link
-              to="/signup"
-              className="px-6 py-2.5 rounded-xl text-sm font-bold bg-indigo-600 hover:bg-indigo-500 text-white transition-all whitespace-nowrap"
+              to="/onboarding/founder"
+              className="px-6 py-2.5 rounded-full text-sm font-extrabold bg-brand hover:bg-brand-hover text-foreground transition-all whitespace-nowrap"
             >
               Post your Spark
             </Link>
@@ -129,4 +122,3 @@ export const BlogPost: React.FC = () => {
 };
 
 export default BlogPost;
-

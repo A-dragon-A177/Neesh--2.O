@@ -1,42 +1,11 @@
 import { useState, useEffect } from "react";
+import { ChevronRight, Loader2, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuTrigger,
-    DropdownMenuSeparator,
-} from "@/components/ui/dropdown-menu";
-import {
-    Search,
-    Eye,
-    MessageSquare,
-    ChevronDown,
-    Loader2,
-    Users,
-    User,
-} from "lucide-react";
-import { useResponsePage, type AudienceMemberSummary } from "@/hooks/useResponsePage";
+import { Avatar, CardSkeletons, Notice } from "@/components/feed/FeedParts";
+import { useResponsePage } from "@/hooks/useResponsePage";
 import AudienceProfileModal from "@/components/project/AudienceProfileModal";
-
-// Occupation tag colors matching the spec
-const occupationColors: Record<string, { bg: string; text: string; dot: string }> = {
-    Developer: { bg: "bg-blue-500/15", text: "text-blue-600", dot: "bg-blue-500" },
-    Marketer: { bg: "bg-emerald-500/15", text: "text-emerald-600", dot: "bg-emerald-500" },
-    Investor: { bg: "bg-amber-500/15", text: "text-amber-600", dot: "bg-amber-500" },
-    Designer: { bg: "bg-purple-500/15", text: "text-purple-600", dot: "bg-purple-500" },
-    Entrepreneur: { bg: "bg-orange-500/15", text: "text-orange-600", dot: "bg-orange-500" },
-    Researcher: { bg: "bg-teal-500/15", text: "text-teal-600", dot: "bg-teal-500" },
-    "Marketing Manager": { bg: "bg-emerald-500/15", text: "text-emerald-600", dot: "bg-emerald-500" },
-    "Content Writer": { bg: "bg-cyan-500/15", text: "text-cyan-600", dot: "bg-cyan-500" },
-    "Business Man": { bg: "bg-blue-500/15", text: "text-blue-600", dot: "bg-blue-500" },
-};
-
-const getOccColor = (occupation: string | null) => {
-    if (!occupation) return { bg: "bg-gray-500/15", text: "text-gray-500", dot: "bg-gray-400" };
-    return occupationColors[occupation] || { bg: "bg-gray-500/15", text: "text-gray-500", dot: "bg-gray-400" };
-};
+import { timeAgo } from "@/lib/timeAgo";
 
 const getFeedbackSummary = (raw: string | null) => {
     if (!raw) return "No feedback yet";
@@ -73,6 +42,7 @@ const ResponseTab = ({ projectId }: ResponseTabProps) => {
         members,
         selectedMember,
         loading,
+        failed,
         detailLoading,
         detailLoadingId,
         answeringId,
@@ -127,272 +97,104 @@ const ResponseTab = ({ projectId }: ResponseTabProps) => {
         await fetchMemberDetail(memberId);
     };
 
+    const selectClass =
+        "h-12 w-full rounded-full border border-transparent bg-card px-4 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-auto sm:max-w-56";
+
     return (
         <>
-            <div className="max-w-6xl mx-auto">
-                <div className="bg-card rounded-2xl border border-border/30 shadow-card overflow-hidden">
-                    {/* Header */}
-                    <div className="p-6 border-b border-border/50">
-                        <div className="flex items-center gap-3 mb-6">
-                            <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-primary/15 to-accent/15 flex items-center justify-center">
-                                <Users className="w-6 h-6 text-primary" />
-                            </div>
-                            <div>
-                                <h2 className="font-display font-bold text-xl">Audience Management</h2>
-                                <p className="text-sm text-muted-foreground">
-                                    {members.length} audience member{members.length !== 1 ? "s" : ""} • View and manage user feedback & interactions
-                                </p>
-                            </div>
-                        </div>
-
-                        {/* Filters */}
-                        <div className="flex items-center gap-3 flex-wrap">
-                            <div className="relative flex-1 max-w-md">
-                                <Search className="w-5 h-5 absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                                <Input
-                                    placeholder="Search by name, email, or feedback..."
-                                    className="pl-11"
-                                    value={searchQuery}
-                                    onChange={(e) => setSearchQuery(e.target.value)}
-                                />
-                            </div>
-                            <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                    <Button variant="outline" className="rounded-xl gap-2">
-                                        {occupationFilter === "all" ? "All Occupations" : occupationFilter}
-                                        <ChevronDown className="w-4 h-4" />
-                                    </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end" className="rounded-xl">
-                                    <DropdownMenuItem onClick={() => setOccupationFilter("all")} className="cursor-pointer">
-                                        All Occupations
-                                    </DropdownMenuItem>
-                                    <DropdownMenuSeparator />
-                                    {uniqueOccupations.map((occ) => {
-                                        const color = getOccColor(occ);
-                                        return (
-                                            <DropdownMenuItem
-                                                key={occ}
-                                                onClick={() => setOccupationFilter(occ)}
-                                                className="cursor-pointer"
-                                            >
-                                                <span className={`w-2.5 h-2.5 rounded-full mr-2 ${color.dot}`} />
-                                                {occ}
-                                            </DropdownMenuItem>
-                                        );
-                                    })}
-                                </DropdownMenuContent>
-                            </DropdownMenu>
-                            <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                    <Button variant="outline" className="rounded-xl gap-2">
-                                        {statusFilter === "all" ? "All Status" : statusFilter}
-                                        <ChevronDown className="w-4 h-4" />
-                                    </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end" className="rounded-xl">
-                                    <DropdownMenuItem onClick={() => setStatusFilter("all")} className="cursor-pointer">
-                                        All Status
-                                    </DropdownMenuItem>
-                                    <DropdownMenuSeparator />
-                                    <DropdownMenuItem onClick={() => setStatusFilter("Active")} className="cursor-pointer">
-                                        Active
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem onClick={() => setStatusFilter("Inactive")} className="cursor-pointer">
-                                        Inactive
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem onClick={() => setStatusFilter("High Engagement")} className="cursor-pointer">
-                                        High Engagement
-                                    </DropdownMenuItem>
-                                </DropdownMenuContent>
-                            </DropdownMenu>
-                        </div>
-                    </div>
-
-                    {/* Table */}
-                    {loading ? (
-                        <div className="flex items-center justify-center p-12">
-                            <Loader2 className="w-8 h-8 animate-spin text-primary" />
-                        </div>
-                    ) : (
-                        <div>
-                            {/* Desktop Table View */}
-                            <div className="hidden md:block overflow-x-auto">
-                                <table className="w-full">
-                                    <thead>
-                                        <tr className="border-b border-border/50 bg-muted/30">
-                                            <th className="text-left p-4 font-semibold text-muted-foreground text-xs uppercase tracking-wider">Name</th>
-                                            <th className="text-left p-4 font-semibold text-muted-foreground text-xs uppercase tracking-wider">Email</th>
-                                            <th className="text-left p-4 font-semibold text-muted-foreground text-xs uppercase tracking-wider">Occupation</th>
-                                            <th className="text-left p-4 font-semibold text-muted-foreground text-xs uppercase tracking-wider">Feedback</th>
-                                            <th className="text-left p-4 font-semibold text-muted-foreground text-xs uppercase tracking-wider">Action</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {filteredMembers.length > 0 ? (
-                                            filteredMembers.map((member) => {
-                                                const occColor = getOccColor(member.occupation);
-                                                return (
-                                                    <tr
-                                                        key={member.id}
-                                                        className="border-b border-border/30 hover:bg-muted/30 transition-colors group"
-                                                    >
-                                                        <td className="p-4">
-                                                            <div className="flex items-center gap-3">
-                                                                <div className="w-10 h-10 rounded-full bg-gradient-to-br from-primary/20 to-accent/20 flex items-center justify-center ring-2 ring-border/50">
-                                                                    <User className="w-5 h-5 text-primary" />
-                                                                </div>
-                                                                <span className="font-semibold text-slate-900 dark:text-white text-base">{member.name}</span>
-                                                            </div>
-                                                        </td>
-                                                        <td className="p-4 text-muted-foreground text-sm">{member.email}</td>
-                                                        <td className="p-4">
-                                                            <span
-                                                                className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold ${occColor.bg} ${occColor.text}`}
-                                                            >
-                                                                <span className={`w-1.5 h-1.5 rounded-full mr-1.5 ${occColor.dot}`} />
-                                                                {member.occupation || "Other"}
-                                                            </span>
-                                                        </td>
-                                                        <td className="p-4 text-muted-foreground text-sm max-w-[220px] truncate">
-                                                            {getFeedbackSummary(member.feedbackSummary)}
-                                                        </td>
-                                                        <td className="p-4">
-                                                            <Button
-                                                                variant="outline"
-                                                                size="sm"
-                                                                className="rounded-lg gap-1.5 opacity-70 group-hover:opacity-100 transition-opacity"
-                                                                onClick={() => handleViewMember(member.id)}
-                                                                disabled={detailLoading}
-                                                            >
-                                                                {detailLoadingId === member.id ? (
-                                                                    <Loader2 className="w-4 h-4 animate-spin" />
-                                                                ) : (
-                                                                    <Eye className="w-4 h-4" />
-                                                                )}
-                                                                View
-                                                            </Button>
-                                                        </td>
-                                                    </tr>
-                                                );
-                                            })
-                                        ) : (
-                                            <tr>
-                                                <td colSpan={5} className="p-12 text-center">
-                                                    <div className="flex flex-col items-center gap-3">
-                                                        <div className="w-16 h-16 rounded-2xl bg-muted/50 flex items-center justify-center">
-                                                            <Users className="w-8 h-8 text-muted-foreground/50" />
-                                                        </div>
-                                                        <div>
-                                                            <p className="font-medium text-foreground mb-1">
-                                                                No results match your filters
-                                                            </p>
-                                                        </div>
-                                                    </div>
-                                                </td>
-                                            </tr>
-                                        )}
-                                    </tbody>
-                                </table>
-                            </div>
-
-                            {/* Mobile Card List View */}
-                            <div className="block md:hidden divide-y divide-border/40">
-                                {filteredMembers.length > 0 ? (
-                                    filteredMembers.map((member) => {
-                                        const occColor = getOccColor(member.occupation);
-                                        const feedbackText = getFeedbackSummary(member.feedbackSummary);
-                                        
-                                        return (
-                                            <div key={member.id} className="p-4 space-y-3">
-                                                <div className="flex items-center justify-between gap-2">
-                                                    <div className="flex items-center gap-3 min-w-0">
-                                                        <div className="w-10 h-10 rounded-full bg-gradient-to-br from-primary/20 to-accent/20 flex items-center justify-center ring-2 ring-border/50 shrink-0">
-                                                            <User className="w-5 h-5 text-primary" />
-                                                        </div>
-                                                        <div className="min-w-0">
-                                                            <h4 className="font-semibold text-sm text-foreground truncate">{member.name}</h4>
-                                                            <p className="text-xs text-muted-foreground truncate">{member.email}</p>
-                                                        </div>
-                                                    </div>
-                                                    <span
-                                                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${occColor.bg} ${occColor.text}`}
-                                                    >
-                                                        <span className={`w-1.5 h-1.5 rounded-full mr-1.5 ${occColor.dot}`} />
-                                                        {member.occupation || "Other"}
-                                                    </span>
-                                                </div>
-
-                                                <div className="bg-muted/30 p-3 rounded-xl border border-border/20">
-                                                    <p className="text-xs text-muted-foreground line-clamp-3 leading-relaxed">
-                                                        {feedbackText}
-                                                    </p>
-                                                </div>
-
-                                                <div className="flex justify-end pt-1">
-                                                    <Button
-                                                        variant="outline"
-                                                        size="sm"
-                                                        className="w-full rounded-xl gap-1.5 h-9"
-                                                        onClick={() => handleViewMember(member.id)}
-                                                        disabled={detailLoading}
-                                                    >
-                                                        {detailLoadingId === member.id ? (
-                                                            <Loader2 className="w-4 h-4 animate-spin" />
-                                                        ) : (
-                                                            <Eye className="w-4 h-4" />
-                                                        )}
-                                                        View Profile Details
-                                                    </Button>
-                                                </div>
-                                            </div>
-                                        );
-                                    })
-                                ) : (
-                                    <div className="p-8 text-center">
-                                        <div className="flex flex-col items-center gap-3">
-                                            <div className="w-14 h-14 rounded-2xl bg-muted/50 flex items-center justify-center">
-                                                <Users className="w-7 h-7 text-muted-foreground/50" />
-                                            </div>
-                                            <p className="text-sm font-medium text-foreground">No matches found</p>
-                                        </div>
-                                    </div>
-                                )}
-                            </div>
-                        </div>
-                    )}
-
-                    {/* Pagination */}
-                    {filteredMembers.length > 0 && (
-                        <div className="p-4 flex items-center justify-between text-sm text-muted-foreground bg-muted/20 border-t border-border/30">
-                            <span>
-                                1-{filteredMembers.length} of {members.length}
-                            </span>
-                            <div className="flex items-center gap-2">
-                                <Button variant="outline" size="sm" disabled className="rounded-lg">
-                                    Previous
-                                </Button>
-                                <span className="px-4 py-2 bg-primary text-primary-foreground rounded-lg font-medium text-xs">
-                                    1
-                                </span>
-                                <Button variant="outline" size="sm" className="rounded-lg">
-                                    Next
-                                </Button>
-                            </div>
-                            <span>Page 1 of 1</span>
-                        </div>
-                    )}
+            <div className="flex flex-col gap-2 sm:flex-row">
+                <div className="relative min-w-0 flex-1">
+                    <Search className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-icon" aria-hidden="true" />
+                    <Input
+                        type="search"
+                        aria-label="Search responses"
+                        placeholder="Name, email or words"
+                        className="h-12 rounded-full border-transparent pl-12"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                    />
+                </div>
+                <div className="grid grid-cols-2 gap-2 sm:flex">
+                    <select aria-label="Job" value={occupationFilter} onChange={(e) => setOccupationFilter(e.target.value)} className={selectClass}>
+                        <option value="all">All jobs</option>
+                        {uniqueOccupations.map((occ) => (
+                            <option key={occ} value={occ}>
+                                {occ}
+                            </option>
+                        ))}
+                    </select>
+                    <select aria-label="Activity" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className={selectClass}>
+                        <option value="all">Any activity</option>
+                        <option value="Active">Active this month</option>
+                        <option value="Inactive">Quiet for a month</option>
+                        <option value="High Engagement">Most active</option>
+                    </select>
                 </div>
             </div>
 
-            {/* Audience Profile Modal */}
+            <div className="mt-4">
+                {loading && members.length === 0 ? (
+                    <CardSkeletons label="Loading responses" />
+                ) : failed && members.length === 0 ? (
+                    <Notice role="alert" title="Could not load feedback" text="Check your connection and try again.">
+                        <Button onClick={() => fetchMembers()}>Try again</Button>
+                    </Notice>
+                ) : members.length === 0 ? (
+                    <Notice title="No feedback yet" text="Feedback from your Spotlight form shows up here." />
+                ) : filteredMembers.length === 0 ? (
+                    <Notice title="No matches" text="Nobody matches this search.">
+                        <Button
+                            variant="secondary"
+                            onClick={() => {
+                                setSearchQuery("");
+                                setOccupationFilter("all");
+                                setStatusFilter("all");
+                            }}
+                        >
+                            Clear search
+                        </Button>
+                    </Notice>
+                ) : (
+                    <>
+                        <p className="mb-3 text-sm text-muted-foreground" role="status">
+                            {filteredMembers.length} {filteredMembers.length === 1 ? "person" : "people"}
+                        </p>
+                        <ul className="grid gap-3 lg:grid-cols-2">
+                            {filteredMembers.map((member) => (
+                                <li key={member.id} className="relative rounded-3xl border border-border bg-card p-5 transition-shadow hover:shadow-md">
+                                    <div className="flex items-center gap-3">
+                                        <Avatar name={member.name} className="h-12 w-12 text-lg" />
+                                        <div className="min-w-0 flex-1">
+                                            <button
+                                                type="button"
+                                                disabled={detailLoading}
+                                                onClick={() => handleViewMember(member.id)}
+                                                className="max-w-full break-words text-left text-base font-bold leading-snug after:absolute after:inset-0 after:rounded-3xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
+                                            >
+                                                {member.name}
+                                            </button>
+                                            <p className="truncate text-[13px] text-muted-foreground">
+                                                {[member.occupation, member.lastInteractionAt && timeAgo(member.lastInteractionAt)].filter(Boolean).join(", ")}
+                                            </p>
+                                        </div>
+                                        {detailLoadingId === member.id ? (
+                                            <Loader2 className="h-5 w-5 shrink-0 animate-spin text-link" aria-label="Opening" />
+                                        ) : (
+                                            <ChevronRight className="h-5 w-5 shrink-0 text-icon" aria-hidden="true" />
+                                        )}
+                                    </div>
+                                    <p className="mt-3 line-clamp-3 break-words text-base leading-relaxed text-muted-foreground">
+                                        {getFeedbackSummary(member.feedbackSummary)}
+                                    </p>
+                                </li>
+                            ))}
+                        </ul>
+                    </>
+                )}
+            </div>
+
             {selectedMember && (
-                <AudienceProfileModal
-                    member={selectedMember}
-                    onClose={closeDetail}
-                    onAnswerQuestion={answerQuestion}
-                    answeringId={answeringId}
-                />
+                <AudienceProfileModal member={selectedMember} onClose={closeDetail} onAnswerQuestion={answerQuestion} answeringId={answeringId} />
             )}
         </>
     );

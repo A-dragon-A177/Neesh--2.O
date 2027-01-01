@@ -7,11 +7,11 @@ import 'dotenv/config';
 import fs from 'fs';
 import path from 'path';
 import {
-  GRADE_FEE_RANGES,
   SCOUT_INTERACTION_FEE_PAISE,
   FOUNDING_EXPLORER_MAX_CAP,
 } from '../constants/pricing';
 import { PioneerGradeService, PioneerGrade } from '../services/PioneerGradeService';
+import { canCharge, gradeMaxPricePaise } from '../constants/gradeRules';
 import { ExplorerService, LinkedInRole } from '../services/ExplorerService';
 import { LedgerService } from '../services/LedgerService';
 
@@ -34,21 +34,20 @@ async function runV20ScoutTests() {
   console.log('NEESH V20 PHASE 1 — SCOUT PIONEER SMOKE & VERIFICATION SUITE');
   console.log('================================================================\n');
 
-  // Test 1: New explorer starts at SCOUT grade (pioneer_grade === 'SCOUT', fee 0)
+  // Test 1: New explorer starts free (NEW/SCOUT grade maxPricePaise === 0n)
   console.log('--- Test 1: Scout Grade Definitions & Constants ---');
-  const scoutFee = GRADE_FEE_RANGES['SCOUT'];
   assert(
-    scoutFee !== undefined &&
-      scoutFee.minPaise === 0n &&
-      scoutFee.maxPaise === 0n &&
-      SCOUT_INTERACTION_FEE_PAISE === 0n &&
-      PioneerGradeService.isPaidGrade('SCOUT') === false &&
-      PioneerGradeService.isPaidGrade('SEED') === true,
-    'Test 1: New explorer starts at SCOUT grade (pioneer_grade === "SCOUT", fee 0)'
+    gradeMaxPricePaise('NEW') === 0n &&
+    gradeMaxPricePaise('SCOUT') === 0n &&
+    SCOUT_INTERACTION_FEE_PAISE === 0n &&
+    canCharge('NEW') === false &&
+    canCharge('SCOUT') === false &&
+    canCharge('SEED') === true,
+    'Test 1: NEW and SCOUT cannot charge paid prices (maxPricePaise === 0n)'
   );
 
-  // Test 2: Senior fast track (>=60 months) starts at PRO (bypasses SCOUT and SEED)
-  console.log('--- Test 2: Senior Fast-Track Grade Assignment ---');
+  // Test 2: Grade ladder ceilings
+  console.log('--- Test 2: Grade Ladder Max Prices ---');
   const seniorRoles: LinkedInRole[] = [
     {
       title: 'Principal Architect',
@@ -58,26 +57,20 @@ async function runV20ScoutTests() {
     },
   ];
   const seniorTenure = ExplorerService.calculateTenureMonths(seniorRoles);
-  const fastTrackGrade: PioneerGrade = seniorTenure.isSeniorFastTrackEligible ? 'PRO' : 'SCOUT';
   assert(
     seniorTenure.totalQualifyingMonths >= 60 &&
-      seniorTenure.isSeniorFastTrackEligible === true &&
-      fastTrackGrade === 'PRO' &&
-      GRADE_FEE_RANGES[fastTrackGrade].minPaise === 80000n,
-    'Test 2: Senior fast track (>=60 months) starts at PRO (bypasses SCOUT and SEED)'
+    gradeMaxPricePaise('SEED') === 39900n &&
+    gradeMaxPricePaise('RISING') === 79900n &&
+    gradeMaxPricePaise('PRO') === 199900n,
+    'Test 2: Grade ceilings match GRADE_LADDER (39900n / 79900n / 199900n)'
   );
 
-  // Test 3: Founding Explorer enrollment bypasses SCOUT (starts at SEED)
-  console.log('--- Test 3: Founding Explorer Enrollment Overrides SCOUT ---');
+  // Test 3: Founding Explorer enrollment cap helper
+  console.log('--- Test 3: Founding Explorer Enrollment Cap ---');
   const canEnroll = ExplorerService.canEnrollFoundingExplorer(60); // 60 < 65
-  const standardExplorerGrade: PioneerGrade = 'SCOUT';
-  const foundingGradeOverride: PioneerGrade = canEnroll ? 'SEED' : standardExplorerGrade;
   assert(
-    canEnroll === true &&
-      foundingGradeOverride === 'SEED' &&
-      GRADE_FEE_RANGES[foundingGradeOverride].minPaise === 10000n &&
-      GRADE_FEE_RANGES[foundingGradeOverride].maxPaise === 50000n,
-    'Test 3: Founding Explorer enrollment bypasses SCOUT (starts at SEED)'
+    canEnroll === true && FOUNDING_EXPLORER_MAX_CAP === 65,
+    'Test 3: Founding Explorer cap check works (60 < 65)'
   );
 
   // Test 4: SCOUT interaction fee is forced to 0n (effectiveFeePaise === 0n)
@@ -106,9 +99,9 @@ async function runV20ScoutTests() {
   });
   assert(
     (escrowHoldResult as any).success === true &&
-      (escrowHoldResult as any).skipped === true &&
-      (rawCreateEntryResult as any).success === true &&
-      (rawCreateEntryResult as any).skipped === true,
+    (escrowHoldResult as any).skipped === true &&
+    (rawCreateEntryResult as any).success === true &&
+    (rawCreateEntryResult as any).skipped === true,
     'Test 5: SCOUT interaction skips escrow hold (amountPaise === 0n returns { success: true, skipped: true })'
   );
 
@@ -160,11 +153,12 @@ async function runV20ScoutTests() {
     },
   ];
   const warResult = PioneerGradeService.computeWARAndPoints(scoutCompletedInteractions as any);
+  // Stage 2 Item 13: (17.5 + 4 + 5 + 4) / (5 + 3) = 30.5 / 8 = 3.8125 -> 3.81
   assert(
     warResult.qualifyingCount === 3 &&
-      warResult.war >= 4.0 &&
-      warResult.pioneerPoints > 0,
-    'Test 7: SCOUT interactions are rated (1–5) and count towards WAR computation'
+    warResult.war === 3.81 &&
+    warResult.pioneerPoints > 0,
+    'Test 7: SCOUT interactions are rated (1–5) and count towards Bayesian WAR computation (3.81)'
   );
 
   // Test 8: Graduation: N >= 3 AND WAR >= 3.50 + linkedinVerified -> auto-promotes to SEED
@@ -178,9 +172,9 @@ async function runV20ScoutTests() {
   });
   assert(
     graduationAdvancement.qualifies === true &&
-      graduationAdvancement.targetGrade === 'SEED' &&
-      PioneerGradeService.SCOUT_GRADUATION_MIN_INTERACTIONS === 3 &&
-      PioneerGradeService.SCOUT_GRADUATION_MIN_WAR === 3.50,
+    graduationAdvancement.targetGrade === 'SEED' &&
+    PioneerGradeService.SCOUT_GRADUATION_MIN_INTERACTIONS === 3 &&
+    PioneerGradeService.SCOUT_GRADUATION_MIN_WAR === 3.50,
     'Test 8: Graduation: N >= 3 AND WAR >= 3.50 + linkedinVerified -> auto-promotes to SEED'
   );
 
@@ -209,8 +203,8 @@ async function runV20ScoutTests() {
   });
   assert(
     lowCountEval.qualifies === false &&
-      lowWarEval.qualifies === false &&
-      unverifiedEval.qualifies === false,
+    lowWarEval.qualifies === false &&
+    unverifiedEval.qualifies === false,
     'Test 9: Non-qualifying SCOUT (N < 3 or WAR < 3.50) does not advance'
   );
 
@@ -228,8 +222,8 @@ async function runV20ScoutTests() {
 
   assert(
     shouldIncrementSprintCounter(scoutExplorerGrade) === false &&
-      shouldIncrementSprintCounter(seedExplorerGrade) === false &&
-      shouldIncrementSprintCounter(risingExplorerGrade) === true,
+    shouldIncrementSprintCounter(seedExplorerGrade) === false &&
+    shouldIncrementSprintCounter(risingExplorerGrade) === true,
     'Test 10: Sprint Guarantee exclusion: SCOUT interactions do NOT count as Pioneer-grade interactions for Sprint Guarantee evaluation'
   );
 

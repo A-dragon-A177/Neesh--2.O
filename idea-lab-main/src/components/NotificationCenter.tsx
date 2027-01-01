@@ -12,7 +12,7 @@ import {
   CheckCheck,
   ChevronDown,
 } from "lucide-react";
-import newLogo from "@/assets/new-logo.png";
+import newLogo from "@/assets/neesh-ai-mark.webp";
 
 // ─── Time formatting ───
 const timeAgo = (date: Date): string => {
@@ -50,8 +50,8 @@ const typeConfig: Record<NotificationType, {
   },
   info: {
     icon: Info,
-    color: "text-cyan-400",
-    bgRing: "bg-cyan-500/10 ring-cyan-500/20",
+    color: "text-link",
+    bgRing: "bg-tint ring-link",
     label: "Info",
   },
   warning: {
@@ -136,8 +136,8 @@ const NotificationCenter = () => {
         id="neesh-notification-bell"
       >
         <div className="relative flex items-center justify-center w-14 h-14 rounded-full 
-          bg-gradient-to-br from-[#09daed] to-[#0bb8c7] shadow-lg shadow-cyan-500/30
-          hover:shadow-xl hover:shadow-cyan-500/40 hover:scale-105
+          bg-brand shadow-lg shadow-black/5
+          hover:shadow-xl hover:shadow-black/5 hover:scale-105
           active:scale-95 transition-all duration-200 ease-out">
           <Bell className="w-6 h-6 text-white" strokeWidth={2} />
           
@@ -153,7 +153,7 @@ const NotificationCenter = () => {
         
         {/* Pulse ring when there are unread notifications */}
         {unreadCount > 0 && (
-          <span className="absolute inset-0 rounded-full bg-cyan-400/20 animate-ping pointer-events-none" 
+          <span className="absolute inset-0 rounded-full bg-tint animate-ping pointer-events-none" 
             style={{ animationDuration: "2s" }} />
         )}
       </button>
@@ -164,9 +164,9 @@ const NotificationCenter = () => {
         className={`fixed bottom-24 left-3 right-3 sm:left-auto sm:right-6 z-[9999] w-auto sm:w-[400px] max-h-[80vh] sm:max-h-[600px] 
           flex flex-col overflow-hidden
           bg-white dark:bg-[#0d1b2a] 
-          border border-gray-200/60 dark:border-cyan-900/30
+          border border-gray-200/60 dark:border-border
           rounded-2xl
-          shadow-2xl shadow-black/15 dark:shadow-cyan-950/40
+          shadow-2xl shadow-black/15 dark:shadow-black/5
           transition-all duration-300 ease-out origin-bottom-right
           ${isOpen
             ? "opacity-100 scale-100 translate-y-0 pointer-events-auto"
@@ -176,14 +176,14 @@ const NotificationCenter = () => {
       >
         {/* ─── Header ─── */}
         <div className="relative flex items-center gap-3 px-5 py-4 
-          bg-gradient-to-r from-[#09daed]/5 to-transparent dark:from-[#09daed]/10
-          border-b border-gray-100 dark:border-cyan-900/20">
+          bg-gradient-to-r from-tint to-transparent dark:from-tint
+          border-b border-gray-100 dark:border-border">
           
           {/* Neesh Logo Watermark */}
           <div className="flex items-center justify-center w-9 h-9 rounded-xl 
-            bg-gradient-to-br from-[#09daed]/10 to-[#09daed]/5 
-            dark:from-[#09daed]/15 dark:to-[#09daed]/5
-            ring-1 ring-[#09daed]/20">
+            bg-gradient-to-br from-tint to-tint 
+            dark:from-tint dark:to-tint
+            ring-1 ring-link/30">
             <img src={newLogo} alt="Neesh AI" className="w-6 h-6 object-contain" />
           </div>
           
@@ -203,7 +203,7 @@ const NotificationCenter = () => {
                 <button
                   onClick={markAllAsRead}
                   title="Mark all as read"
-                  className="p-1.5 rounded-lg text-gray-400 hover:text-cyan-600 dark:hover:text-cyan-400
+                  className="p-1.5 rounded-lg text-gray-400 hover:text-link dark:hover:text-link
                     hover:bg-gray-100 dark:hover:bg-white/5 transition-colors"
                 >
                   <CheckCheck className="w-4 h-4" />
@@ -229,7 +229,7 @@ const NotificationCenter = () => {
         </div>
 
         {/* ─── Filter Tabs ─── */}
-        <div className="flex items-center gap-1 px-4 py-2.5 border-b border-gray-100 dark:border-cyan-900/20
+        <div className="flex items-center gap-1 px-4 py-2.5 border-b border-gray-100 dark:border-border
           bg-gray-50/50 dark:bg-white/[0.02] overflow-x-auto scrollbar-none">
           {filterTabs.map((tab) => (
             <button
@@ -238,7 +238,7 @@ const NotificationCenter = () => {
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium 
                 transition-all duration-150 whitespace-nowrap
                 ${activeFilter === tab.key
-                  ? "bg-[#09daed]/10 text-[#09daed] dark:bg-[#09daed]/15 ring-1 ring-[#09daed]/25"
+                  ? "bg-tint text-link dark:bg-tint ring-1 ring-link/30"
                   : "text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-white/5 hover:text-gray-700 dark:hover:text-gray-300"
                 }`}
             >
@@ -246,7 +246,7 @@ const NotificationCenter = () => {
               {tab.count > 0 && (
                 <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-semibold
                   ${activeFilter === tab.key
-                    ? "bg-[#09daed]/20 text-[#0bb8c7] dark:text-[#09daed]"
+                    ? "bg-tint text-link dark:text-link"
                     : "bg-gray-200/70 dark:bg-white/10 text-gray-500 dark:text-gray-400"
                   }`}>
                   {tab.count}
@@ -292,7 +292,7 @@ const NotificationCenter = () => {
         {/* ─── Footer ─── */}
         {filteredNotifications.length > 0 && (
           <div className="flex items-center justify-center px-4 py-2.5 
-            border-t border-gray-100 dark:border-cyan-900/20
+            border-t border-gray-100 dark:border-border
             bg-gray-50/50 dark:bg-white/[0.02]">
             <p className="text-[11px] text-gray-400 dark:text-gray-500">
               Showing {filteredNotifications.length} notification{filteredNotifications.length !== 1 ? "s" : ""}
@@ -335,7 +335,7 @@ const NotificationItem = ({
       className={`group relative flex items-start gap-3 px-5 py-3.5 cursor-pointer
         transition-all duration-200 ease-out
         hover:bg-gray-50 dark:hover:bg-white/[0.03]
-        ${!notification.read ? "bg-[#09daed]/[0.03] dark:bg-[#09daed]/[0.05]" : ""}
+        ${!notification.read ? "bg-brand/[0.03] dark:bg-brand/[0.05]" : ""}
         `}
       style={{
         animationDelay: isOpen ? `${index * 30}ms` : "0ms",
@@ -347,7 +347,7 @@ const NotificationItem = ({
       {/* Unread indicator dot */}
       {!notification.read && (
         <span className="absolute left-1.5 top-1/2 -translate-y-1/2 w-[5px] h-[5px] rounded-full 
-          bg-[#09daed]" />
+          bg-brand" />
       )}
 
       {/* Type icon */}
@@ -375,7 +375,7 @@ const NotificationItem = ({
             notification.type === "success" ? "bg-emerald-400" :
             notification.type === "error" ? "bg-rose-400" :
             notification.type === "warning" ? "bg-amber-400" :
-            "bg-cyan-400"
+            "bg-link"
           }`} />
           {config.label} · {timeAgo(notification.timestamp)}
         </p>

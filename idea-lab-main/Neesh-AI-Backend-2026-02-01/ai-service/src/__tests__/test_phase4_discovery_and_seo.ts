@@ -236,12 +236,17 @@ async function runPhase4Tests() {
   // ForFounders offer stack
   const forFoundersPath = path.join(frontendSrcDir, 'pages/ForFounders.tsx');
   const forFoundersContent = fs.readFileSync(forFoundersPath, 'utf8');
-  assert(forFoundersContent.includes('founderOfferStack') && forFoundersContent.includes('Sprint ₹84/day'), 'Test 51: ForFounders.tsx contains founder offer stack featuring 7-day Sprint at ₹84/day (₹588)');
+  assert(forFoundersContent.includes('founderOfferStack') && forFoundersContent.includes('Sprint $1/day'), 'Test 51: ForFounders.tsx contains founder offer stack featuring 7-day Sprint at $1/day ($7)');
 
-  // ForExplorers offer stack
+  // ForExplorers offer stack (Rs 2,500 baseline promise removed in v3 Stage 1)
   const forExplorersPath = path.join(frontendSrcDir, 'pages/ForExplorers.tsx');
   const forExplorersContent = fs.readFileSync(forExplorersPath, 'utf8');
-  assert(forExplorersContent.includes('explorerOfferStack') && forExplorersContent.includes('2,500'), 'Test 52: ForExplorers.tsx contains explorer offer stack featuring ₹2,500 baseline guarantee');
+  assert(
+    forExplorersContent.includes('Founding Explorer') &&
+      forExplorersContent.includes('FOUNDING_EXPLORER_COMMISSION_FREE_DAYS') &&
+      !/2,500|2500/.test(forExplorersContent),
+    'Test 52: ForExplorers.tsx takes the Founding commission-free days from the shared number, without Rs 2,500 baseline promise'
+  );
 
   // Senior Fast-Track fee ceiling acknowledgment
   const seniorFastTrackPath = path.join(frontendSrcDir, 'pages/onboarding/SeniorFastTrackScreen.tsx');
@@ -251,11 +256,17 @@ async function runPhase4Tests() {
   assert(seniorFastTrackContent.includes('3,000') && seniorFastTrackContent.includes('10,000'), 'Test 55: SeniorFastTrackScreen acknowledges Pro fee ceiling (₹3,000) and Elite ceiling (₹10,000)');
 
   // Elite Tier Roadmap & FAQ
-  assert(forExplorersContent.includes('50 completed paid interactions') && forExplorersContent.includes('4.5+') && forExplorersContent.includes('10,000'), 'Test 56: ForExplorers.tsx explains Elite roadmap: 50 completed paid interactions, >=4.5 rating, up to ₹10,000');
+  assert(
+    forExplorersContent.includes('VISIBLE_GRADE_ROWS') && !forExplorersContent.includes('Elite Pioneer Tier'),
+    'Test 56: ForExplorers.tsx uses VISIBLE_GRADE_ROWS from gradeLadder.ts and hides Elite tier'
+  );
   const explorerFaqPath = path.join(frontendSrcDir, 'pages/ExplorerFAQ.tsx');
   assert(fs.existsSync(explorerFaqPath), 'Test 57: ExplorerFAQ page exists');
   const faqContent = fs.readFileSync(explorerFaqPath, 'utf8');
-  assert(faqContent.includes('Elite is the highest Pioneer grade') && faqContent.includes('50 completed paid interactions'), 'Test 58: ExplorerFAQ includes canonical Elite grade progression answers');
+  assert(
+    faqContent.includes('VISIBLE_GRADE_ROWS') && faqContent.includes('isPaidHuddlesEnabled') && !faqContent.includes('200–₹800'),
+    'Test 58: ExplorerFAQ reflects canonical v3 GRADE_LADDER rows and gates prices behind isPaidHuddlesEnabled'
+  );
 
   // robots.txt audit
   const robotsPath = path.join(publicDir, 'robots.txt');

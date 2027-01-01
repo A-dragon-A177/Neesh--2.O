@@ -17,7 +17,7 @@ const SelectTrigger = React.forwardRef<
   <SelectPrimitive.Trigger
     ref={ref}
     className={cn(
-      "flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1 [&>span]:text-left data-[placeholder]:text-muted-foreground [&[data-placeholder]]:text-muted-foreground",
+      "flex h-11 w-full items-center justify-between rounded-xl border border-input bg-card px-4 py-2 text-sm text-foreground ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1 [&>span]:text-left data-[placeholder]:text-muted-foreground [&[data-placeholder]]:text-muted-foreground",
       className,
     )}
     {...props}
@@ -105,12 +105,12 @@ const SelectItem = React.forwardRef<
   <SelectPrimitive.Item
     ref={ref}
     className={cn(
-      "relative flex w-full cursor-pointer select-none items-center rounded-lg py-2 pl-8 pr-3 text-sm text-gray-800 dark:text-gray-200 outline-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 transition-colors focus:bg-cyan-50 focus:text-cyan-950 dark:focus:bg-cyan-950/40 dark:focus:text-cyan-100 data-[highlighted]:bg-cyan-50 data-[highlighted]:text-cyan-950 dark:data-[highlighted]:bg-cyan-950/40 dark:data-[highlighted]:text-cyan-100 font-medium",
+      "relative flex w-full cursor-pointer select-none items-center rounded-lg py-2 pl-8 pr-3 text-sm text-gray-800 dark:text-gray-200 outline-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 transition-colors focus:bg-muted focus:text-link dark:focus:bg-link/40 dark:focus:text-link data-[highlighted]:bg-tint data-[highlighted]:text-link dark:data-[highlighted]:bg-link/40 dark:data-[highlighted]:text-link font-medium",
       className,
     )}
     {...props}
   >
-    <span className="absolute left-2.5 flex h-3.5 w-3.5 items-center justify-center text-cyan-600">
+    <span className="absolute left-2.5 flex h-3.5 w-3.5 items-center justify-center text-link">
       <SelectPrimitive.ItemIndicator>
         <Check className="h-4 w-4 stroke-[2.5]" />
       </SelectPrimitive.ItemIndicator>

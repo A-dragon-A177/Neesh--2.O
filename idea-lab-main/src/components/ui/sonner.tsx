@@ -1,7 +1,8 @@
 import { useTheme } from "next-themes";
 import { Toaster as Sonner, toast } from "sonner";
 import "sonner/dist/styles.css";
-import { X } from "lucide-react";
+import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 type ToasterProps = React.ComponentProps<typeof Sonner>;
 
@@ -13,7 +14,8 @@ const Toaster = ({ ...props }: ToasterProps) => {
       theme={theme as ToasterProps["theme"]}
       className="toaster group"
       position="top-center"
-      offset="24px"
+      offset="calc(16px + env(safe-area-inset-top))"
+      mobileOffset="calc(12px + env(safe-area-inset-top))"
       visibleToasts={1}
       style={{
         width: "calc(100% - 32px)",
@@ -28,57 +30,36 @@ const Toaster = ({ ...props }: ToasterProps) => {
   );
 };
 
-const createNeeshToast = (
-  message: string,
-  type: "success" | "error" | "info" | "warning",
-  opts?: any
-) => {
-  let title = typeof message === "string" ? message : "Notification";
-  let description = opts?.description;
+type NeeshToastType = "success" | "error" | "info" | "warning";
 
-  // Clean title & generate default description if missing
-  if (!description && typeof message === "string") {
-    const lower = message.toLowerCase();
-    if (lower.includes("deleted")) {
-      title = "Project Deleted";
-      description = "Your project has been deleted successfully.";
-    } else if (lower.includes("created")) {
-      title = "Project Created";
-      description = "Your project has been created successfully.";
-    } else if (lower.includes("updated") || lower.includes("saved")) {
-      title = "Changes Saved";
-      description = "Your changes have been saved successfully.";
-    }
-  }
+const TOAST_ICON = { success: CheckCircle2, error: AlertCircle, info: Info, warning: AlertTriangle };
 
-  return toast.custom((t) => (
-    <div className="relative bg-white dark:bg-slate-900 border-2 border-[#09daed] shadow-[0_12px_36px_rgba(9,218,237,0.25)] rounded-2xl px-5 py-3.5 flex items-center justify-between gap-3 w-full max-w-[420px] overflow-hidden font-sans my-1 pointer-events-auto text-left mx-auto">
-      {/* Bottom Accent Bar matching content width */}
-      <div className="absolute bottom-0 inset-x-3 h-[2.5px] bg-[#09daed] rounded-full" />
-
-      {/* Content: Title & Description */}
-      <div className="flex-1 min-w-0 pr-2">
-        <h4 className="font-bold text-sm text-slate-900 dark:text-white leading-snug tracking-tight">
-          {title}
-        </h4>
-        {description && (
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
-            {description}
-          </p>
-        )}
-      </div>
-
-      {/* Close Button */}
-      <button
-        type="button"
-        onClick={() => toast.dismiss(t)}
-        aria-label="Dismiss notification"
-        className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0 self-center -mr-1 cursor-pointer"
+/** Shows the message exactly as written. It never guesses what happened. */
+const createNeeshToast = (message: any, type: NeeshToastType, opts?: any) => {
+  const Icon = TOAST_ICON[type];
+  return toast.custom(
+    (t) => (
+      <div
+        role={type === "error" ? "alert" : "status"}
+        className="pointer-events-auto mx-auto my-1 flex w-full max-w-[420px] items-center gap-3 rounded-2xl border border-border bg-card py-2 pl-4 pr-1 text-left text-foreground shadow-lg"
       >
-        <X className="w-4 h-4" />
-      </button>
-    </div>
-  ), opts);
+        <span
+          aria-hidden="true"
+          className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg", type === "success" && "bg-brand text-brand-foreground", type === "info" && "bg-tint text-icon", type === "error" && "bg-destructive/10 text-destructive", type === "warning" && "bg-warning/20")}
+        >
+          <Icon className="h-5 w-5" />
+        </span>
+        <div className="min-w-0 flex-1 py-1">
+          <p className="break-words text-[15px] font-bold leading-snug">{message || "Something changed."}</p>
+          {opts?.description && <p className="mt-0.5 break-words text-sm text-muted-foreground">{opts.description}</p>}
+        </div>
+        <button type="button" onClick={() => toast.dismiss(t)} aria-label="Close message" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground">
+          <X className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </div>
+    ),
+    opts,
+  );
 };
 
 // Monkey-patch sonner's exported toast methods directly so EVERY import of `toast` from "sonner" uses our custom template!
@@ -89,8 +70,3 @@ const createNeeshToast = (
 (toast as any).message = (msg: any, opts?: any) => createNeeshToast(msg, "info", opts);
 
 export { Toaster, toast };
-
-
-
-
-

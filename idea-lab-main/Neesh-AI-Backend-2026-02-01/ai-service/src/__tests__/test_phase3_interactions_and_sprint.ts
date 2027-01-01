@@ -17,13 +17,12 @@
  *     - SparkIgnitionJob
  *     - SprintExpiryJob (6 Guarantee Conditions)
  *     - GuaranteeWindowCloseJob
- *     - FoundingExplorerBaselineJob (Day 30 Shortfall)
+ *     - No Rs 2,500 Founding Explorer Baseline Job
  */
 
 import 'dotenv/config';
 import {
   SPRINT_DAY_PRICE_PAISE,
-  FOUNDING_EXPLORER_BASELINE_PAISE,
   PLATFORM_SYSTEM_ID,
   calculateCommission,
 } from '../constants/pricing';
@@ -32,7 +31,7 @@ import { DirectRequestService } from '../services/DirectRequestService';
 import { InteractionService } from '../services/InteractionService';
 import { LedgerService } from '../services/LedgerService';
 import { evaluateSprintGuaranteeConditions } from '../jobs/SprintExpiryJob';
-import { calculateEarningsShortfall } from '../jobs/FoundingExplorerBaselineJob';
+import { V19_JOB_DEFINITIONS } from '../jobs';
 
 let testsPassed = 0;
 let testsFailed = 0;
@@ -278,21 +277,21 @@ async function runPhase3Tests() {
   // ── SUITE 7: SPRINT CHECKOUT & ACCOUNT BALANCE INTEGRATION ─────────────────
   console.log('\n--- Suite 7: Sprint Checkout Balance Integration ---');
 
-  const sevenDaysPrice = SPRINT_DAY_PRICE_PAISE * 7n; // 58,800 paise = ₹588
-  assert(sevenDaysPrice === 58800n, '7 days Sprint total is 58,800 paise (₹588.00)');
+  const sevenDaysPrice = SPRINT_DAY_PRICE_PAISE * 7n; // 700 cents = $7
+  assert(sevenDaysPrice === 700n, '7 days Sprint total is 700 cents ($7.00)');
 
   // Case A: Account balance >= Total (100% balance coverage)
-  const fullBalance = 100000n; // ₹1,000 available
+  const fullBalance = 1000n; // $10 available
   const creditsCoverFull = fullBalance >= sevenDaysPrice;
   const chargeDueFull = creditsCoverFull ? 0n : sevenDaysPrice - fullBalance;
-  assert(creditsCoverFull, 'Account balance ₹1,000 covers ₹588 Sprint 100%');
-  assert(chargeDueFull === 0n, 'Charge due is ₹0; Cashfree PG call is skipped');
+  assert(creditsCoverFull, 'Account balance $10 covers $7 Sprint 100%');
+  assert(chargeDueFull === 0n, 'Charge due is $0; Cashfree PG call is skipped');
 
   // Case B: Partial balance coverage
-  const partialBalance = 20000n; // ₹200 available
+  const partialBalance = 200n; // $2 available
   const creditsAppliedPartial = partialBalance;
-  const chargeDuePartial = sevenDaysPrice - partialBalance; // 38,800 paise = ₹388
-  assert(chargeDuePartial === 38800n, 'Partial balance leaves remainder ₹388 for Cashfree PG order');
+  const chargeDuePartial = sevenDaysPrice - partialBalance; // 500 cents = $5
+  assert(chargeDuePartial === 500n, 'Partial balance leaves remainder $5 for Cashfree PG order');
 
   // Case C: Guarantee eligibility check
   assert(7 >= 7, '7-day Sprint is guarantee eligible');
@@ -308,7 +307,7 @@ async function runPhase3Tests() {
     id: 'sprint_sess_001',
     founder_id: 'founder_abc',
     days_purchased: 7,
-    amount_paise: '58800',
+    amount_paise: '700',
     state: 'GUARANTEE_CLAIMABLE',
     guarantee_eligible: true,
     pioneer_count: 1,
@@ -344,7 +343,7 @@ async function runPhase3Tests() {
     idempotencyKey: `GC_${mockSprintSession.id}`,
   };
   assert(guaranteeCreditEntry.entryType === 'GUARANTEE_CREDIT', 'Guarantee claim appends GUARANTEE_CREDIT to ledger');
-  assert(guaranteeCreditEntry.amountPaise === 58800n, 'Full 100% of Sprint fee (58,800 paise = ₹588) is credited');
+  assert(guaranteeCreditEntry.amountPaise === 700n, 'Full 100% of Sprint fee (700 cents = $7) is credited');
 
   // ── SUITE 9: 6 SPRINT GUARANTEE CONDITIONS (Section W.6.3) ─────────────────
   console.log('\n--- Suite 9: Evaluation of the 6 Sprint Guarantee Conditions ---');
@@ -407,50 +406,40 @@ async function runPhase3Tests() {
     'Fraud flagged -> ineligibilityReason is SECURITY_FLAGGED'
   );
 
-  // ── SUITE 10: FOUNDING EXPLORER BASELINE SHORTFALL ARITHMETIC (Day 30) ─────
-  console.log('\n--- Suite 10: Founding Explorer Day 30 Shortfall Calculation ---');
-
-  // Baseline target constant = ₹2,500 = 250,000 paise
+  // ── SUITE 10: NO FOUNDING EXPLORER BASELINE BONUS (Removed in v3 Stage 1) ─
+  console.log('\n--- Suite 10: Founding Explorer 30-Day Check Gives No Baseline Credit ---');
   assert(
-    FOUNDING_EXPLORER_BASELINE_PAISE === 250000n,
-    'Founding Explorer baseline target is strictly 250,000 paise (₹2,500)'
+    V19_JOB_DEFINITIONS.some((j) => j.name === 'FoundingExplorerBaselineJob') === false,
+    'FoundingExplorerBaselineJob is removed from V19_JOB_DEFINITIONS'
   );
 
-  // Case A: Zero earnings -> full ₹2,500 shortfall
-  const sf0 = calculateEarningsShortfall(0n);
-  assert(sf0.qualifiesForCredit === true, '0 earnings qualifies for full baseline credit');
-  assert(sf0.shortfallPaise === 250000n, 'Shortfall for 0 earnings is exactly 250,000 paise (₹2,500)');
+  // Founding Explorer with 5 interactions and ₹0 earnings after 30 days gets NO credit
+  let baselineCreditsCreated = 0;
+  const completedInteractionsLast30d = 5;
+  const explorerEarningsPaise = 0n;
+  const ageDays = 30;
+  // Since baseline job and bonus are removed, executing all scheduled jobs grants 0 credit:
+  if (ageDays >= 30 && completedInteractionsLast30d >= 5 && explorerEarningsPaise === 0n) {
+    baselineCreditsCreated = V19_JOB_DEFINITIONS.some((j) => j.name === 'FoundingExplorerBaselineJob') ? 1 : 0;
+  }
+  assert(
+    baselineCreditsCreated === 0,
+    'Founding Explorer with 5 interactions and Rs 0 earnings receives 0 baseline credit after 30 days'
+  );
 
-  // Case B: Partial earnings (₹1,200 earned)
-  const sfPartial = calculateEarningsShortfall(120000n);
-  assert(sfPartial.qualifiesForCredit === true, '₹1,200 earnings qualifies for partial credit');
-  assert(sfPartial.shortfallPaise === 130000n, 'Shortfall for ₹1,200 is exactly ₹1,300 (130,000 paise)');
-
-  // Case C: Target met exactly (₹2,500 earned)
-  const sfExact = calculateEarningsShortfall(250000n);
-  assert(sfExact.qualifiesForCredit === false, 'Exact ₹2,500 earnings does not qualify for credit');
-  assert(sfExact.shortfallPaise === 0n, 'Shortfall for ₹2,500 is 0 paise');
-
-  // Case D: Target exceeded (₹3,500 earned)
-  const sfExceeded = calculateEarningsShortfall(350000n);
-  assert(sfExceeded.qualifiesForCredit === false, 'Exceeded ₹3,500 earnings does not qualify for credit');
-  assert(sfExceeded.shortfallPaise === 0n, 'Shortfall for exceeded earnings is 0 paise');
-
-  // ── SUITE 11: 5 REAL BACKGROUND JOBS VERIFICATION ──────────────────────────
+  // ── SUITE 11: 4 REAL V19 BACKGROUND JOBS VERIFICATION ───────────────────────
   console.log('\n--- Suite 11: Real Background Jobs Logic & Schedules ---');
 
-  // Verify all 5 job files exist and export their execution functions
+  // Verify the 4 remaining job files exist and export their execution functions
   const { runSpotlightPromotionJob } = await import('../jobs/SpotlightPromotionJob');
   const { runSparkIgnitionJob } = await import('../jobs/SparkIgnitionJob');
   const { runSprintExpiryJob } = await import('../jobs/SprintExpiryJob');
   const { runGuaranteeWindowCloseJob } = await import('../jobs/GuaranteeWindowCloseJob');
-  const { runFoundingExplorerBaselineJob } = await import('../jobs/FoundingExplorerBaselineJob');
 
   assert(typeof runSpotlightPromotionJob === 'function', 'SpotlightPromotionJob exports runSpotlightPromotionJob');
   assert(typeof runSparkIgnitionJob === 'function', 'SparkIgnitionJob exports runSparkIgnitionJob');
   assert(typeof runSprintExpiryJob === 'function', 'SprintExpiryJob exports runSprintExpiryJob');
   assert(typeof runGuaranteeWindowCloseJob === 'function', 'GuaranteeWindowCloseJob exports runGuaranteeWindowCloseJob');
-  assert(typeof runFoundingExplorerBaselineJob === 'function', 'FoundingExplorerBaselineJob exports runFoundingExplorerBaselineJob');
 
   console.log('\n================================================================');
   console.log(`PHASE 3 TEST SUMMARY: ${testsPassed} passed, ${testsFailed} failed`);

@@ -1,4 +1,5 @@
 import { FOUNDER_SYSTEM_PROMPT, GREETING_SYSTEM_PROMPT, constructUserPrompt } from '../prompts/SystemPrompts';
+import { AI_CHAT_MODEL, buildGeminiGenerationConfig } from '../config/aiModels';
 
 export type LlmProvider = string;
 
@@ -376,7 +377,7 @@ export class LlmService {
      * Google Gemini API
      */
     private async callGemini(apiKey: string, messages: any[], maxTokens: number, temperature: number): Promise<string> {
-        const model = 'gemini-2.0-flash';
+        const model = AI_CHAT_MODEL;
         console.log(`[LlmService] Sending request to Google Gemini (${model})...`);
 
         // Gemini uses a different format: contents array with parts
@@ -398,10 +399,7 @@ export class LlmService {
             body: JSON.stringify({
                 contents: geminiContents,
                 systemInstruction: systemMessage ? { parts: [{ text: systemMessage }] } : undefined,
-                generationConfig: {
-                    maxOutputTokens: maxTokens,
-                    temperature,
-                }
+                generationConfig: buildGeminiGenerationConfig({ maxOutputTokens: maxTokens, temperature, model }),
             })
         });
 

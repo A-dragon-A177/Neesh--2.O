@@ -1,0 +1,12 @@
+{
+  "@context": "https://schema.org",
+  "@type": "ProfilePage",
+  "mainEntity": {
+    "@type": "Person",
+    "name": "{Name shown on the page}",
+    "alternateName": "{username}",
+    "description": "{Short bio shown on the page}",
+    "image": "{Address of the profile picture}",
+    "url": "https://neeshglobal.com/explorer/{username}"
+  }
+}

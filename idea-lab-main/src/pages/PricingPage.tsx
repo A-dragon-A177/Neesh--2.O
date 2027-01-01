@@ -1,176 +1,169 @@
-import { motion } from "framer-motion";
+import { ArrowRight, Tag as TagIcon, Users } from "lucide-react";
+import { PageHero, SectionTitle } from "@/components/feed/FeedParts";
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import PageLayout from "../components/PageLayout";
-import { useInView } from "../hooks/useScrollProgress";
+import Navbar from "../components/Navbar";
 import { SeoHead } from "../components/SeoHead";
+import FooterSection from "../components/sections/FooterSection";
+import { Button } from "../components/ui/button";
+import { Tag } from "../components/feed/FeedParts";
+import { GuaranteeNote, PriceLine, PriceOptions, usd } from "../components/money/MoneyParts";
+import { PioneerGradeBadge } from "../components/pioneer/PioneerGradeBadge";
+import { VISIBLE_GRADE_ROWS } from "../constants/gradeLadder";
+import {
+  ALLOWED_SPRINT_DAYS,
+  CHATBOT_PACKS,
+  PASS_HOURS_PER_DOLLAR,
+  PASS_INVITES_PER_DOLLAR,
+  PASS_MAX_DOLLARS,
+  PASS_PRESET_DOLLARS,
+  SPRINT_DAY_PRICE_CENTS,
+} from "../constants/pricing";
+import { isPaidHuddlesEnabled } from "../lib/featureFlags";
+import { cn } from "../lib/utils";
 
-const SPRINT_DAY_PRICE = 84; // ₹84/day
-const SPRINT_DURATIONS = [1, 3, 7, 14, 30] as const;
+const DAY_PRICE = Number(SPRINT_DAY_PRICE_CENTS) / 100;
 
-function sprintTotal(days: number) {
-  return SPRINT_DAY_PRICE * days;
+function Plan({ name, headline, text, featured, children, action }: {
+  name: string;
+  headline: string;
+  text: string;
+  featured?: boolean;
+  children: ReactNode;
+  action: ReactNode;
+}) {
+  return (
+    <section className={cn("flex flex-col rounded-3xl border p-5 sm:p-6", featured ? "hero-card border-link/40" : "border-border bg-card shadow-sm")}>
+      <div>
+        <Tag tone={featured ? "solid" : "blue"}>{name}</Tag>
+      </div>
+      <h2 className="mt-4 text-2xl font-extrabold tracking-tight">{headline}</h2>
+      <p className="mt-2 text-base leading-relaxed text-muted-foreground">{text}</p>
+      <div className="mt-6 flex flex-1 flex-col gap-3 border-t border-border pt-6">{children}</div>
+      <div className="mt-6">{action}</div>
+    </section>
+  );
 }
 
-const gradeRows = [
-  { grade: "SCOUT", badge: "bg-slate-100 text-slate-600", range: "Free", interactions: "0", war: "—", note: "Every new Pioneer starts here. All interactions are free." },
-  { grade: "SEED",  badge: "bg-green-100 text-green-700", range: "₹100–₹500", interactions: "3+", war: "3.50+", note: "" },
-  { grade: "RISING", badge: "bg-blue-100 text-blue-700", range: "₹300–₹1,500", interactions: "3+", war: "3.80+", note: "" },
-  { grade: "PRO",   badge: "bg-purple-100 text-purple-700", range: "₹800–₹3,000", interactions: "10+", war: "4.00+", note: "" },
-  { grade: "MASTER", badge: "bg-amber-100 text-amber-700", range: "₹1,500–₹6,000", interactions: "25+", war: "4.30+", note: "" },
-  { grade: "ELITE", badge: "bg-rose-100 text-rose-700", range: "₹3,000–₹10,000", interactions: "50+", war: "4.50+", note: "Admin-approved. LinkedIn re-verified within 365 days." },
-] as const;
-
 export default function PricingPage() {
-  const { ref, inView } = useInView(0.1);
+  const [pass, setPass] = useState(1);
+  const [days, setDays] = useState(7);
+  const [pack, setPack] = useState(CHATBOT_PACKS[1].dollars);
+  const credits = CHATBOT_PACKS.find((p) => p.dollars === pack)?.credits ?? 0;
 
   return (
-    <PageLayout>
+    <div className="min-h-screen bg-background text-foreground">
       <SeoHead
-        title="Pricing – Sprint Marketplace | Neesh AI"
-        description="₹84 per Sprint day. No subscriptions. Buy a Sprint window and get matched with Pioneers who validate your idea. Sprint Guarantee: 3+ interactions or full refund."
-        canonicalUrl="https://neeshglobal.com/pricing"
+        title="Pricing: Free to Post, Pay for Extras | Neesh AI"
+        description="Posting a Spark is free. See the prices for the Invite Pass, Sprints and chatbot credits. Nothing renews by itself."
+        path="/pricing"
       />
+      <Navbar />
+      <main className="mx-auto max-w-6xl px-4 pb-16 pt-24 sm:px-6 sm:pt-28">
+        <PageHero icon={TagIcon} label="Pricing" title="Start Free, Then" accent="Pay As You Go" text="Pay only when you want more. Nothing renews by itself." />
 
-      {/* Hero */}
-      <section className="relative bg-white/50 pt-32 pb-16 overflow-hidden">
-        <div className="absolute inset-0 opacity-[0.025]" style={{ backgroundImage: `linear-gradient(#09daed 1px, transparent 1px), linear-gradient(90deg, #09daed 1px, transparent 1px)`, backgroundSize: "60px 60px" }} />
-        <div className="absolute top-1/3 left-1/4 w-[500px] h-[500px] bg-[#09daed]/5 blur-[150px] pointer-events-none" />
-
-        <div className="relative z-10 max-w-[1440px] mx-auto px-6 w-full">
-          <div ref={ref as React.RefObject<HTMLDivElement>} className="text-center mb-14">
-            <motion.div initial={{ opacity: 0, y: 20 }} animate={inView ? { opacity: 1, y: 0 } : {}} className="text-[#09daed] text-sm font-bold tracking-widest uppercase mb-4">
-              Neesh AI Pricing
-            </motion.div>
-            <motion.h1 initial={{ opacity: 0, y: 30 }} animate={inView ? { opacity: 1, y: 0 } : {}} transition={{ delay: 0.1, duration: 0.7 }} className="text-4xl md:text-5xl lg:text-6xl font-extrabold text-gray-950 leading-[1.1] tracking-tight mb-6">
-              <span className="text-[#09daed]">₹84/day.</span> No subscriptions.
-            </motion.h1>
-            <motion.p initial={{ opacity: 0, y: 20 }} animate={inView ? { opacity: 1, y: 0 } : {}} transition={{ delay: 0.2 }} className="text-gray-600 text-lg md:text-xl max-w-2xl mx-auto font-medium leading-relaxed">
-              Buy a Sprint window — 1, 3, 7, 14, or 30 days — and get matched with verified Pioneers
-              who give you real feedback on your idea. Pay only for the days you Sprint.
-            </motion.p>
-          </div>
-
-          {/* Sprint duration cards */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 max-w-4xl mx-auto mb-10">
-            {SPRINT_DURATIONS.map((days, i) => (
-              <motion.div
-                key={days}
-                initial={{ opacity: 0, y: 20 }}
-                animate={inView ? { opacity: 1, y: 0 } : {}}
-                transition={{ delay: 0.1 * i }}
-                className={`border p-5 text-center ${days === 7 ? "border-[#09daed] shadow-[0_0_24px_rgba(9,218,237,0.18)] bg-[#09daed]/5" : "border-slate-200 bg-white"}`}
-              >
-                <div className="text-2xl font-extrabold text-gray-950">{days}d</div>
-                <div className="text-xs text-gray-500 font-semibold mt-0.5 mb-2">Sprint</div>
-                <div className="text-lg font-bold text-[#09daed]">₹{sprintTotal(days).toLocaleString('en-IN')}</div>
-                {days === 7 && <div className="mt-2 text-[10px] font-bold tracking-widest uppercase text-[#09daed]">Popular</div>}
-              </motion.div>
-            ))}
-          </div>
-
-          {/* Sprint Guarantee callout */}
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            animate={inView ? { opacity: 1, y: 0 } : {}}
-            transition={{ delay: 0.5 }}
-            className="max-w-2xl mx-auto border border-emerald-200 bg-emerald-50 px-6 py-4 flex items-start gap-3 mb-6"
+        <div className="grid gap-4 lg:grid-cols-3">
+          <Plan
+            featured
+            name="Spark"
+            headline="Free for 48 hours"
+            text="Post your idea and any Explorer can respond. If you still have fewer than 5 responses after 48 hours, you can invite Explorers yourself."
+            action={
+              <Button asChild size="lg" className="w-full">
+                <Link to="/onboarding/founder">
+                  Post a Free Spark <ArrowRight aria-hidden="true" />
+                </Link>
+              </Button>
+            }
           >
-            <span className="text-emerald-600 text-xl mt-0.5">✓</span>
-            <div>
-              <span className="font-bold text-emerald-800">Sprint Guarantee</span>
-              <span className="text-emerald-700 text-sm ml-2">
-                Buy 7+ days and don't get at least 3 qualifying interactions? We refund 100% of your Sprint — no questions asked. (SEED grade and above only.)
-              </span>
-            </div>
-          </motion.div>
-
-          <div className="text-center">
-            <Link
-              to="/signup"
-              className="inline-block bg-[#09daed] text-black font-bold py-3.5 px-10 text-sm hover:bg-[#07c4d4] transition-colors rounded-sm"
-            >
-              Start your first Sprint →
-            </Link>
-          </div>
-        </div>
-      </section>
-
-      {/* Pioneer grade fee table */}
-      <section className="bg-slate-50 py-20">
-        <div className="max-w-4xl mx-auto px-6">
-          <div className="text-center mb-10">
-            <div className="text-[#09daed] text-sm font-bold tracking-widest uppercase mb-3">Pioneer Grades</div>
-            <h2 className="text-3xl md:text-4xl font-extrabold text-gray-950 mb-3">What Pioneers earn per interaction</h2>
-            <p className="text-gray-500 text-base max-w-xl mx-auto">
-              Pioneers are paid per interaction from your Sprint budget. Grade is based on WAR (Weighted Average Rating) earned over real sessions.
+            <PriceOptions label="Invite Pass" value={pass} onChange={setPass} options={PASS_PRESET_DOLLARS.map((d) => ({ value: d, title: `$${d}` }))} />
+            <PriceLine price={usd(pass)}>
+              {pass * PASS_HOURS_PER_DOLLAR} hours
+              <br />
+              {pass * PASS_INVITES_PER_DOLLAR} invites
+            </PriceLine>
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              Every $1 adds {PASS_HOURS_PER_DOLLAR} hours and {PASS_INVITES_PER_DOLLAR} invites, up to ${PASS_MAX_DOLLARS}. The pass ends when the time or the
+              invites run out.
             </p>
-          </div>
+          </Plan>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm border-collapse">
-              <thead>
-                <tr className="border-b-2 border-slate-200">
-                  <th className="text-left py-3 px-4 font-bold text-gray-700">Grade</th>
-                  <th className="text-left py-3 px-4 font-bold text-gray-700">Fee per interaction</th>
-                  <th className="text-left py-3 px-4 font-bold text-gray-700">Min. interactions</th>
-                  <th className="text-left py-3 px-4 font-bold text-gray-700">Min. WAR</th>
-                </tr>
-              </thead>
-              <tbody>
-                {gradeRows.map((row) => (
-                  <tr key={row.grade} className="border-b border-slate-100 hover:bg-white transition-colors">
-                    <td className="py-3 px-4">
-                      <span className={`inline-block text-xs font-bold px-2 py-0.5 rounded ${row.badge}`}>{row.grade}</span>
-                      {row.note && <span className="ml-2 text-xs text-gray-400">{row.note}</span>}
-                    </td>
-                    <td className="py-3 px-4 font-semibold text-gray-800">{row.range}</td>
-                    <td className="py-3 px-4 text-gray-600">{row.interactions}</td>
-                    <td className="py-3 px-4 text-gray-600">{row.war}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <Plan
+            name="Spotlight"
+            headline="Free"
+            text="A public page with your pitch video. Open one after 5 Explorers respond, or start here if you already have a prototype."
+            action={
+              <Button asChild variant="secondary" size="lg" className="w-full">
+                <Link to="/spotlight">See Spotlights</Link>
+              </Button>
+            }
+          >
+            <PriceOptions
+              label="Sprint days (optional)"
+              value={days}
+              onChange={setDays}
+              options={ALLOWED_SPRINT_DAYS.map((d) => ({ value: d, title: String(d) }))}
+            />
+            <PriceLine price={usd(days * DAY_PRICE)}>
+              {days === 1 ? "1 day" : `${days} days`}
+              <br />
+              {usd(DAY_PRICE)} a day
+            </PriceLine>
+            <GuaranteeNote active={days >= 7} />
+          </Plan>
 
-          <p className="text-xs text-gray-400 mt-4 text-center">
-            SCOUT interactions are always free — no Sprint budget is consumed. SCOUT Pioneers graduate to SEED automatically once they reach N≥3 qualifying interactions with WAR≥3.50 and LinkedIn verified.
+          <Plan
+            name="Chatbot"
+            headline="Pay for answers"
+            text="Your chatbot answers Explorers from your own documents. 1 credit answers 1 question."
+            action={
+              <Button asChild variant="secondary" size="lg" className="w-full">
+                <Link to="/dashboard/founder">Go to My space</Link>
+              </Button>
+            }
+          >
+            <PriceOptions
+              label="Credit pack"
+              className="grid-cols-4"
+              value={pack}
+              onChange={setPack}
+              options={CHATBOT_PACKS.map((p) => ({ value: p.dollars, title: `$${p.dollars}` }))}
+            />
+            <PriceLine price={usd(pack)}>
+              {credits.toLocaleString("en-US")} credits
+              <br />
+              {credits.toLocaleString("en-US")} answers
+            </PriceLine>
+            <p className="text-sm leading-relaxed text-muted-foreground">You buy a pack inside your startup's space. Uploading documents opens with your first pack.</p>
+          </Plan>
+        </div>
+
+        <section aria-labelledby="grades" className="mt-12">
+          <SectionTitle id="grades" icon={Users}>What Explorers can charge</SectionTitle>
+          <p className="mt-2 max-w-2xl text-base leading-relaxed text-muted-foreground">
+            A Huddle is a private chat with an Explorer. The highest price depends on the Explorer's grade.
+            {!isPaidHuddlesEnabled() && " Paid Huddles are not open yet, so every Huddle is free now."}
           </p>
-        </div>
-      </section>
-
-      {/* FAQ */}
-      <section className="bg-white py-20">
-        <div className="max-w-3xl mx-auto px-6">
-          <div className="text-center mb-10">
-            <h2 className="text-3xl font-extrabold text-gray-950">Common questions</h2>
-          </div>
-          <div className="space-y-6">
-            {[
-              {
-                q: "Is there a subscription?",
-                a: "No. You pay only for the Sprint days you buy. When your Sprint window ends, you stop being charged — nothing auto-renews.",
-              },
-              {
-                q: "What counts as a qualifying interaction?",
-                a: "A session that runs to completion and receives a founder rating. Auto-completed sessions (timed out after 7 days) also count but at a reduced weight.",
-              },
-              {
-                q: "How does the Sprint Guarantee work?",
-                a: "If you purchase a Sprint of 7 days or more and receive fewer than 3 qualifying interactions, we refund the full Sprint amount in paise. Available for SEED grade and above.",
-              },
-              {
-                q: "Can I buy multiple Sprints?",
-                a: "Yes — Sprints stack. You can purchase a new Sprint while one is active, and the days are added to your active window.",
-              },
-            ].map(({ q, a }) => (
-              <div key={q} className="border-b border-slate-100 pb-6">
-                <div className="font-bold text-gray-900 mb-1">{q}</div>
-                <div className="text-gray-600 text-sm leading-relaxed">{a}</div>
-              </div>
+          <ul className="mt-4 divide-y divide-border overflow-hidden rounded-3xl border border-border bg-card shadow-sm">
+            {VISIBLE_GRADE_ROWS.map((g) => (
+              <li key={g.grade} className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2 px-5 py-4 sm:grid-cols-[180px_140px_1fr] sm:px-6">
+                <span>
+                  <PioneerGradeBadge grade={g.grade} size="sm" />
+                </span>
+                <span className="text-right text-base font-bold sm:text-left">{g.priceLabel}</span>
+                <span className="col-span-2 text-sm leading-relaxed text-muted-foreground sm:col-span-1">
+                  {g.founders === 0
+                    ? "Every Explorer starts here"
+                    : `${g.founders} Signatures, ${g.huddles} Huddles${g.paidHuddles > 0 ? ` (${g.paidHuddles} paid)` : ""}${
+                        g.minRating !== null ? `, rated ${g.minRating.toFixed(2)} or more` : ""
+                      }`}
+                </span>
+              </li>
             ))}
-          </div>
-        </div>
-      </section>
-    </PageLayout>
+          </ul>
+        </section>
+      </main>
+      <FooterSection />
+    </div>
   );
 }

@@ -40,7 +40,7 @@ export default function CustomLoadingState({
   return (
     <div className={`flex flex-col items-center justify-center min-h-[300px] p-6 text-center space-y-5 ${className}`}>
       {/* GIF / Video Loop Container */}
-      <div className="relative w-28 h-28 md:w-36 md:h-36 rounded-3xl overflow-hidden shadow-xl border-2 border-cyan-500/30 bg-gradient-to-tr from-slate-900 to-slate-800 flex items-center justify-center">
+      <div className="relative w-28 h-28 md:w-36 md:h-36 rounded-3xl overflow-hidden shadow-xl border-2 border-border bg-gradient-to-tr from-slate-900 to-slate-800 flex items-center justify-center">
         {gifUrl ? (
           <img
             src={gifUrl}
@@ -50,8 +50,8 @@ export default function CustomLoadingState({
         ) : (
           <div className="relative flex items-center justify-center w-full h-full">
             {/* Animated Pulsing Ring Fallback until custom GIF is passed */}
-            <span className="animate-ping absolute inline-flex h-20 w-20 rounded-full bg-cyan-400 opacity-40"></span>
-            <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-[hsl(190,85%,38%)] to-[hsl(186,93%,48%)] flex items-center justify-center text-white shadow-lg shadow-cyan-500/40">
+            <span className="animate-ping absolute inline-flex h-20 w-20 rounded-full bg-link opacity-40"></span>
+            <div className="w-14 h-14 rounded-2xl bg-link flex items-center justify-center text-white shadow-lg shadow-black/5">
               <Lightbulb className="w-7 h-7 animate-pulse" />
             </div>
           </div>
@@ -64,8 +64,8 @@ export default function CustomLoadingState({
       </div>
 
       {/* Rotating Founder Tip Card */}
-      <div className="max-w-md w-full bg-cyan-50/70 border border-cyan-200/60 rounded-2xl p-4 shadow-sm">
-        <div className="flex items-center justify-center gap-1.5 text-[11px] font-extrabold text-[hsl(190,85%,38%)] mb-1 uppercase tracking-wider">
+      <div className="max-w-md w-full bg-brand-soft border border-border rounded-2xl p-4 shadow-sm">
+        <div className="flex items-center justify-center gap-1.5 text-[11px] font-extrabold text-[hsl(212, 100%, 44%)] mb-1 uppercase tracking-wider">
           <Lightbulb className="w-3.5 h-3.5" />
           Founder Tip
         </div>

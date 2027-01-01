@@ -1,28 +1,6 @@
-import React from "react";
-import { Link } from "react-router-dom";
-import { NeeshLogo } from "@/components/NeeshLogo";
-import {
-  PanelLeft,
-  PanelLeftClose,
-  Database,
-  ChevronLeft,
-  Sparkles,
-  FileEdit,
-  Clapperboard,
-  Inbox,
-  Bot,
-  BarChart3,
-} from "lucide-react";
-
-const sidebarItems = [
-  { id: "overview", label: "Overview", icon: Sparkles },
-  { id: "blog", label: "Spotlight Editor", icon: FileEdit },
-  { id: "elevator-pitch", label: "Elevator Pitch", icon: Clapperboard },
-  { id: "inbox", label: "Audience Inbox", icon: Inbox },
-  { id: "chatbot", label: "Chatbot", icon: Bot },
-  { id: "knowledge", label: "Train your ChatBot", icon: Database },
-  { id: "audience", label: "Audience Insights", icon: BarChart3 },
-];
+import { PanelLeft, PanelLeftClose } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { PROJECT_TABS } from "./projectTabs";
 
 interface ProjectSidebarProps {
   sidebarCollapsed: boolean;
@@ -33,6 +11,7 @@ interface ProjectSidebarProps {
   badgeCount: number;
 }
 
+/** Project menu on tablet and desktop. Icons only on tablets, or when closed. */
 export default function ProjectSidebar({
   sidebarCollapsed,
   setSidebarCollapsed,
@@ -41,91 +20,61 @@ export default function ProjectSidebar({
   projectTitle,
   badgeCount,
 }: ProjectSidebarProps) {
+  const wide = (cls: string) => (sidebarCollapsed ? "" : cls);
   return (
     <aside
-      className={`hidden md:flex ${
-        sidebarCollapsed ? "w-16" : "w-72"
-      } bg-card border-r border-border/50 flex-col shadow-sm transition-all duration-300 h-screen sticky top-0`}
+      className={cn(
+        "sticky top-0 hidden h-dvh w-[76px] shrink-0 flex-col border-x border-border bg-background px-3 py-4 md:flex",
+        wide("lg:w-60"),
+      )}
     >
-      {/* Header */}
-      <div className="p-5 border-b border-border/50 flex items-center justify-between flex-shrink-0">
-        {!sidebarCollapsed && (
-          <Link to="/dashboard">
-            <NeeshLogo size="sm" />
-          </Link>
-        )}
+      <div className={cn("mb-3 flex min-h-12 items-center justify-center gap-2", wide("lg:justify-between lg:pl-4"))}>
+        {!sidebarCollapsed && <p className="line-clamp-2 hidden min-w-0 break-words text-sm font-bold leading-snug lg:block">{projectTitle}</p>}
         <button
+          type="button"
           onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-          className="w-9 h-9 bg-muted flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted/80 transition-colors"
+          aria-label={sidebarCollapsed ? "Open project menu" : "Close project menu"}
+          className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-secondary lg:flex"
         >
-          {sidebarCollapsed ? (
-            <PanelLeft className="w-6 h-6" />
-          ) : (
-            <PanelLeftClose className="w-6 h-6" />
-          )}
+          {sidebarCollapsed ? <PanelLeft className="h-5 w-5" /> : <PanelLeftClose className="h-5 w-5" />}
         </button>
       </div>
 
-      {/* Project Info */}
-      {!sidebarCollapsed && (
-        <div className="p-5 border-b border-border/50 flex-shrink-0">
-          <h2 className="font-display font-semibold text-lg mb-2">Project Workspace</h2>
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <div className="w-8 h-8 bg-primary/10 flex items-center justify-center">
-              <Database className="w-5 h-5 text-primary" />
-            </div>
-            <span className="truncate">{projectTitle}</span>
-          </div>
-        </div>
-      )}
-
-      {/* Navigation */}
-      <nav className="flex-1 p-4 space-y-2 overflow-y-auto">
-        {sidebarItems.map((item) => (
-          <button
-            key={item.id}
-            onClick={() => setActiveTab(item.id)}
-            className={`w-full flex items-center gap-3 px-4 py-3 transition-all duration-200 ${
-              activeTab === item.id
-                ? "bg-primary text-primary-foreground shadow-md"
-                : "text-muted-foreground hover:bg-muted hover:text-foreground"
-            } ${sidebarCollapsed ? "justify-center px-2" : ""}`}
-            title={sidebarCollapsed ? item.label : undefined}
-          >
-            <item.icon className="w-6 h-6 flex-shrink-0" />
-            {!sidebarCollapsed && (
-              <>
-                <span className="text-sm font-medium">{item.label}</span>
-                {item.id === "inbox" && badgeCount > 0 && (
-                  <span
-                    className={`ml-auto text-xs font-semibold px-2.5 py-1 ${
-                      activeTab === item.id
-                        ? "bg-primary-foreground/20 text-primary-foreground"
-                        : "bg-accent text-accent-foreground"
-                    }`}
-                  >
-                    {badgeCount}
-                  </span>
-                )}
-              </>
-            )}
-          </button>
-        ))}
+      <nav aria-label="Project" className="flex flex-col gap-1 overflow-y-auto">
+        {PROJECT_TABS.map(({ id, label, longLabel, icon: Icon }) => {
+          const current = activeTab === id;
+          const name = longLabel || label;
+          const showCount = id === "audience" && badgeCount > 0;
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setActiveTab(id)}
+              title={name}
+              aria-label={showCount ? `${name}, ${badgeCount} new` : name}
+              aria-current={current ? "page" : undefined}
+              className={cn(
+                "relative flex h-12 shrink-0 items-center justify-center gap-3 rounded-full text-[15px] font-semibold transition-colors",
+                wide("lg:justify-start lg:px-4"),
+                current ? "bg-tint text-link" : "text-foreground hover:bg-secondary/70",
+              )}
+            >
+              <Icon className="h-6 w-6 shrink-0" aria-hidden="true" />
+              {!sidebarCollapsed && <span className="hidden truncate lg:inline">{name}</span>}
+              {showCount && (
+                <span
+                  className={cn(
+                    "absolute right-0 top-0 flex h-5 min-w-5 items-center justify-center rounded-full bg-link px-1.5 text-xs font-bold text-white",
+                    wide("lg:static lg:ml-auto"),
+                  )}
+                >
+                  {badgeCount > 9 ? "9+" : badgeCount}
+                </span>
+              )}
+            </button>
+          );
+        })}
       </nav>
-
-      {/* Back to Dashboard */}
-      <div className="p-4 border-t border-border/50 flex-shrink-0 mt-auto">
-        <Link
-          to="/dashboard"
-          className={`flex items-center gap-3 px-4 py-3 text-muted-foreground hover:bg-muted hover:text-foreground transition-all duration-200 ${
-            sidebarCollapsed ? "justify-center px-2" : ""
-          }`}
-          title={sidebarCollapsed ? "Back to Dashboard" : undefined}
-        >
-          <ChevronLeft className="w-6 h-6 flex-shrink-0" />
-          {!sidebarCollapsed && <span className="text-sm font-medium">Back to Dashboard</span>}
-        </Link>
-      </div>
     </aside>
   );
 }

@@ -61,6 +61,7 @@ export const useResponsePage = (projectId: string | undefined) => {
     const [members, setMembers] = useState<AudienceMemberSummary[]>([]);
     const [selectedMember, setSelectedMember] = useState<AudienceMemberDetail | null>(null);
     const [loading, setLoading] = useState(false);
+    const [failed, setFailed] = useState(false);
     const [detailLoading, setDetailLoading] = useState(false);
     const [detailLoadingId, setDetailLoadingId] = useState<string | null>(null);
     const [answeringId, setAnsweringId] = useState<string | null>(null);
@@ -71,12 +72,14 @@ export const useResponsePage = (projectId: string | undefined) => {
     const fetchMembers = useCallback(async () => {
         if (!projectId) return;
         setLoading(true);
+        setFailed(false);
         try {
             const data = await apiClient.get<AudienceMemberListResponse>(
                 `/api/projects/${projectId}/audience`
             );
             setMembers(data.members);
         } catch (err) {
+            setFailed(true);
             console.error("[ResponsePage] Error fetching audience members:", err);
             // Don't show error toast — may not have audience data yet
             setMembers([]);
@@ -98,7 +101,7 @@ export const useResponsePage = (projectId: string | undefined) => {
             setSelectedMember(data);
         } catch (err) {
             console.error("[ResponsePage] Error fetching member detail:", err);
-            toast.error("Failed to load audience profile");
+            toast.error("We could not load this person.");
         } finally {
             setDetailLoading(false);
             setDetailLoadingId(null);
@@ -124,7 +127,7 @@ export const useResponsePage = (projectId: string | undefined) => {
                         ? {
                             ...q,
                             customAdminAnswer: answer,
-                            status: "answered",
+                            status: "answered" as const,
                             respondedAt: res.respondedAt,
                             answeredAt: q.answeredAt || res.respondedAt,
                         }
@@ -139,7 +142,7 @@ export const useResponsePage = (projectId: string | undefined) => {
             return true;
         } catch (err) {
             console.error("[ResponsePage] Error answering question:", err);
-            toast.error("Failed to send answer");
+            toast.error("We could not send your answer.");
             return false;
         } finally {
             setAnsweringId(null);
@@ -157,6 +160,7 @@ export const useResponsePage = (projectId: string | undefined) => {
         members,
         selectedMember,
         loading,
+        failed,
         detailLoading,
         detailLoadingId,
         answeringId,

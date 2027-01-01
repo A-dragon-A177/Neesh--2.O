@@ -7,7 +7,7 @@ const TESTIMONIALS = [
     author: "Marcus T.",
     role: "Co-founder, Buildify",
     avatar: "MT",
-    color: "#09daed",
+    color: "#007AFF",
   },
   {
     quote: "The fastest way to turn a doc into a validated product. Our investors loved the signal data.",
@@ -28,7 +28,7 @@ export default function TestimonialsSection() {
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={inView ? { opacity: 1, y: 0 } : {}}
-            className="text-[#09daed] text-sm font-bold tracking-widest uppercase mb-4"
+            className="text-link text-sm font-bold tracking-widest uppercase mb-4"
           >
             Testimonials
           </motion.div>
@@ -54,7 +54,7 @@ export default function TestimonialsSection() {
             >
               <div className="flex items-center justify-between mb-4">
                 <div className="text-6xl font-bold leading-none" style={{ color: `${t.color}20` }}>"</div>
-                <div className="text-[#09daed] tracking-widest text-lg">★★★★★</div>
+                <div className="text-link tracking-widest text-lg">★★★★★</div>
               </div>
 
               <blockquote className="text-gray-950 text-lg font-semibold leading-relaxed mb-6">

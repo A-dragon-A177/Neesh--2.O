@@ -1,6 +1,7 @@
 import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
 import "./index.css";
+import { isStoreApp } from "./lib/platform";
 
 // ── Mobile viewport height fix (iOS 100vh bug) ──
 // Sets --vh CSS custom property to the actual viewport height
@@ -51,3 +52,14 @@ window.addEventListener("unhandledrejection", (event) => {
 });
 
 createRoot(document.getElementById("root")!).render(<App />);
+
+if (isStoreApp()) {
+  import("./lib/native/app").then((m) => m.startNativeApp()).catch((e) => console.error("[App] start failed:", e));
+}
+
+// Offline page and faster repeat visits on the website. The phone app already carries its own files.
+if (import.meta.env.PROD && "serviceWorker" in navigator && !isStoreApp()) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  });
+}

@@ -1,0 +1,10 @@
+{
+  "@context": "https://schema.org",
+  "@type": "VideoObject",
+  "name": "{Pitch title}",
+  "description": "{Short description of the pitch}",
+  "thumbnailUrl": "{Address of the video cover picture}",
+  "uploadDate": "{date and time with time zone}",
+  "duration": "{length, such as PT45S for 45 seconds}",
+  "contentUrl": "{Address of the video file, only if it is public}"
+}

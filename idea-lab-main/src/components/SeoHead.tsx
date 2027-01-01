@@ -1,64 +1,71 @@
 import { useEffect } from "react";
 
+const SITE = "https://neeshglobal.com";
+
 interface SeoHeadProps {
   title: string;
   description: string;
-  canonicalUrl: string;
+  /** The page's own address without the domain, such as "/pricing". */
+  path: string;
   ogType?: string;
   ogImage?: string;
+  /** Keeps the page out of search results. */
+  noindex?: boolean;
 }
 
-export const SeoHead = ({
-  title,
-  description,
-  canonicalUrl,
-  ogType = "website",
-  ogImage = "https://neeshglobal.com/og-default.png",
-}: SeoHeadProps) => {
+/** Cuts long text at the end of a word. */
+export function shortText(text: string | null | undefined, max = 150): string {
+  const clean = (text || "").replace(/\s+/g, " ").trim();
+  if (clean.length <= max) return clean;
+  return `${clean.slice(0, max - 2).replace(/\s+\S*$/, "")}...`;
+}
+
+function setMeta(attr: "name" | "property", key: string, content: string) {
+  let element = document.querySelector(`meta[${attr}="${key}"]`);
+  if (!element) {
+    element = document.createElement("meta");
+    element.setAttribute(attr, key);
+    document.head.appendChild(element);
+  }
+  element.setAttribute("content", content);
+}
+
+/** Sets the title, description, sharing text and address of a page. Pass null while its data is still loading. */
+export function useSeo(props: SeoHeadProps | null) {
+  const { title, description, path, ogType = "website", ogImage = `${SITE}/neesh-ai-share.png`, noindex = false } = props || ({} as SeoHeadProps);
+
   useEffect(() => {
-    // 1. Update Title
+    if (!title) return;
+    const url = SITE + path;
+
     document.title = title;
+    setMeta("name", "title", title);
+    setMeta("name", "description", description);
 
-    // Helper to update or create meta tag
-    const setMetaTag = (selector: string, attrName: string, attrValue: string, content: string) => {
-      let element = document.querySelector(selector);
-      if (element) {
-        element.setAttribute("content", content);
-      } else {
-        element = document.createElement("meta");
-        element.setAttribute(attrName, attrValue);
-        element.setAttribute("content", content);
-        document.head.appendChild(element);
-      }
-    };
+    setMeta("property", "og:title", title);
+    setMeta("property", "og:description", description);
+    setMeta("property", "og:url", url);
+    setMeta("property", "og:type", ogType);
+    setMeta("property", "og:image", ogImage);
 
-    // 2. Meta description
-    setMetaTag('meta[name="description"]', "name", "description", description);
-    setMetaTag('meta[name="title"]', "name", "title", title);
+    setMeta("name", "twitter:title", title);
+    setMeta("name", "twitter:description", description);
+    setMeta("name", "twitter:image", ogImage);
 
-    // 3. OpenGraph tags
-    setMetaTag('meta[property="og:title"]', "property", "og:title", title);
-    setMetaTag('meta[property="og:description"]', "property", "og:description", description);
-    setMetaTag('meta[property="og:url"]', "property", "og:url", canonicalUrl);
-    setMetaTag('meta[property="og:type"]', "property", "og:type", ogType);
-    setMetaTag('meta[property="og:image"]', "property", "og:image", ogImage);
-
-    // 4. Twitter tags
-    setMetaTag('meta[name="twitter:title"]', "name", "twitter:title", title);
-    setMetaTag('meta[name="twitter:description"]', "name", "twitter:description", description);
-    setMetaTag('meta[name="twitter:image"]', "name", "twitter:image", ogImage);
-
-    // 5. Canonical link
-    let canonicalLink = document.querySelector('link[rel="canonical"]');
-    if (canonicalLink) {
-      canonicalLink.setAttribute("href", canonicalUrl);
-    } else {
-      canonicalLink = document.createElement("link");
-      canonicalLink.setAttribute("rel", "canonical");
-      canonicalLink.setAttribute("href", canonicalUrl);
-      document.head.appendChild(canonicalLink);
+    let canonical = document.querySelector('link[rel="canonical"]');
+    if (!canonical) {
+      canonical = document.createElement("link");
+      canonical.setAttribute("rel", "canonical");
+      document.head.appendChild(canonical);
     }
-  }, [title, description, canonicalUrl, ogType, ogImage]);
+    canonical.setAttribute("href", url);
 
+    if (noindex) setMeta("name", "robots", "noindex, follow");
+    else document.querySelector('meta[name="robots"]')?.remove();
+  }, [title, description, path, ogType, ogImage, noindex]);
+}
+
+export const SeoHead = (props: SeoHeadProps) => {
+  useSeo(props);
   return null;
 };

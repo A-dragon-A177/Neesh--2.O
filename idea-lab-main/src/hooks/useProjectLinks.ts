@@ -54,7 +54,7 @@ export const useProjectLinks = (projectId: string | undefined) => {
                 { linkedProjectId, linkType }
             );
             setLinkedProjects((prev) => [...prev, result]);
-            toast.success("Project linked successfully!");
+            toast.success("Added.");
             return true;
         } catch (err: any) {
             const message =
@@ -70,7 +70,7 @@ export const useProjectLinks = (projectId: string | undefined) => {
         try {
             await apiClient.delete(`/api/projects/${projectId}/links/${linkId}`);
             setLinkedProjects((prev) => prev.filter((l) => l.linkId !== linkId));
-            toast.success("Project unlinked successfully!");
+            toast.success("Removed.");
             return true;
         } catch (err) {
             const message =

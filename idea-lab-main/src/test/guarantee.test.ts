@@ -6,7 +6,7 @@
  */
 import { describe, it, expect } from 'vitest';
 
-const SPRINT_DAY_PRICE_PAISE = 8400n; // ₹84 / day
+const SPRINT_DAY_PRICE_PAISE = 100n; // $1 / day
 const GUARANTEE_MIN_INTERACTIONS = 3;
 
 /**
@@ -64,32 +64,32 @@ describe('Sprint Guarantee eligibility', () => {
   it('0 interactions in 7-day sprint → eligible for full refund', () => {
     const r = evaluateGuarantee({ daysPurchased: 7, qualifyingInteractions: 0, isPaidGrade: true });
     expect(r.eligible).toBe(true);
-    expect(r.refundPaise).toBe(SPRINT_DAY_PRICE_PAISE * 7n); // 58,800 paise
+    expect(r.refundPaise).toBe(SPRINT_DAY_PRICE_PAISE * 7n); // 700 cents ($7)
   });
 
   it('1 interaction in 14-day sprint → eligible for full refund', () => {
     const r = evaluateGuarantee({ daysPurchased: 14, qualifyingInteractions: 1, isPaidGrade: true });
     expect(r.eligible).toBe(true);
-    expect(r.refundPaise).toBe(SPRINT_DAY_PRICE_PAISE * 14n); // 117,600 paise
+    expect(r.refundPaise).toBe(SPRINT_DAY_PRICE_PAISE * 14n); // 1,400 cents ($14)
   });
 
   it('2 interactions in 30-day sprint → eligible for full refund', () => {
     const r = evaluateGuarantee({ daysPurchased: 30, qualifyingInteractions: 2, isPaidGrade: true });
     expect(r.eligible).toBe(true);
-    expect(r.refundPaise).toBe(SPRINT_DAY_PRICE_PAISE * 30n); // 252,000 paise
+    expect(r.refundPaise).toBe(SPRINT_DAY_PRICE_PAISE * 30n); // 3,000 cents ($30)
   });
 
   it('refund amount uses exact BigInt arithmetic (no floating point)', () => {
     const r = evaluateGuarantee({ daysPurchased: 7, qualifyingInteractions: 0, isPaidGrade: true });
-    // 8400 * 7 = 58800 — verifiable without floating point
-    expect(r.refundPaise).toBe(58800n);
+    // 100 * 7 = 700 — verifiable without floating point
+    expect(r.refundPaise).toBe(700n);
   });
 
-  it('7-day sprint price exactly ₹588 (58,800 paise)', () => {
-    expect(SPRINT_DAY_PRICE_PAISE * 7n).toBe(58800n);
+  it('7-day sprint price exactly $7 (700 cents)', () => {
+    expect(SPRINT_DAY_PRICE_PAISE * 7n).toBe(700n);
   });
 
-  it('30-day sprint price exactly ₹2,520 (252,000 paise)', () => {
-    expect(SPRINT_DAY_PRICE_PAISE * 30n).toBe(252000n);
+  it('30-day sprint price exactly $30 (3,000 cents)', () => {
+    expect(SPRINT_DAY_PRICE_PAISE * 30n).toBe(3000n);
   });
 });

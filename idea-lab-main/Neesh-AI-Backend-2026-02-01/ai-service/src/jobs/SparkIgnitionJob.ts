@@ -11,6 +11,7 @@
  */
 
 import { supabase } from '../config/supabase';
+import { SPARK_STATES } from '../constants/sparkStates';
 
 export async function runSparkIgnitionJob(): Promise<{ evaluated: number; ignited: number }> {
   console.log('[SparkIgnitionJob] Scanning active sparks for ignition assistance...');
@@ -18,8 +19,8 @@ export async function runSparkIgnitionJob(): Promise<{ evaluated: number; ignite
   try {
     const { data: activeSparks, error } = await supabase
       .from('sparks')
-      .select('id, domain, created_at, state')
-      .eq('state', 'ACTIVE');
+      .select('id, domain_id, founder_id, created_at, state')
+      .eq('state', SPARK_STATES.SPARK);
 
     if (error) {
       console.error('[SparkIgnitionJob] Failed to query active sparks:', error);
@@ -70,10 +71,11 @@ export async function runSparkIgnitionJob(): Promise<{ evaluated: number; ignite
 
       const { data: eligiblePioneers } = await supabase
         .from('explorer_profiles')
-        .select('id, user_id, pioneer_grade, domain')
-        .eq('domain', spark.domain)
-        .eq('state', 'ACTIVE')
-        .in('pioneer_grade', ['RISING', 'PRO', 'MASTER', 'ELITE'])
+        .select('id, user_id, pioneer_grade, domain_id')
+        .eq('domain_id', spark.domain_id)
+        .eq('is_banned', false)
+        .neq('user_id', spark.founder_id)
+        .in('pioneer_grade', ['RISING', 'PRO'])
         .limit(10);
 
       const toInvite = (eligiblePioneers || [])

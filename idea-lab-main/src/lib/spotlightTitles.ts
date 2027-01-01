@@ -12,27 +12,38 @@
 // (e.g. "E-Commerce", "AI / ML"), while the matrix keys are
 // simplified. This map normalises any variant to the canonical key.
 const INDUSTRY_ALIASES: Record<string, string> = {
-  // Exact matches from the INDUSTRIES constant
-  "saas":                  "SaaS",
-  "fintech":               "Fintech",
-  "healthtech":            "Healthtech",
-  "edtech":                "Edtech",
-  "e-commerce":            "Ecommerce",
-  "ecommerce":             "Ecommerce",
-  "ai / ml":               "AI/ML",
-  "ai/ml":                 "AI/ML",
-  "ai":                    "AI/ML",
-  "ml":                    "AI/ML",
-  "cleantech":             "Cleantech",
-  "foodtech":              "Foodtech",
-  "logistics":             "Logistics",
-  "social media":          "Social Media",
-  "gaming":                "Gaming",
-  "real estate":           "Real Estate",
-  "travel":                "Travel",
-  "media & entertainment": "Media & Entertainment",
-  "media":                 "Media & Entertainment",
-  "entertainment":         "Media & Entertainment",
+  // Exact matches & aliases across Basic + Advanced domains
+  "saas":                   "SaaS",
+  "b2b saas":               "SaaS",
+  "b2b-saas":               "SaaS",
+  "fintech":                "Fintech",
+  "healthtech":             "Healthtech",
+  "health-tech":            "Healthtech",
+  "edtech":                 "Edtech",
+  "e-commerce":             "Ecommerce",
+  "ecommerce":              "Ecommerce",
+  "ai / ml":                "AI/ML",
+  "ai/ml":                  "AI/ML",
+  "ai":                     "AI/ML",
+  "ml":                     "AI/ML",
+  "cleantech":              "Cleantech",
+  "foodtech":               "Foodtech",
+  "logistics":              "Logistics",
+  "social media":           "Social Media",
+  "gaming":                 "Gaming",
+  "real estate":            "Real Estate",
+  "travel":                 "Travel",
+  "media & entertainment":  "Media & Entertainment",
+  "media":                  "Media & Entertainment",
+  "entertainment":          "Media & Entertainment",
+  "ai & agentic":           "AI & Agentic",
+  "ai & agentic systems":   "AI & Agentic",
+  "fintech & defi":         "FinTech & DeFi",
+  "biotech & health":       "BioTech & Health",
+  "quantum & hardware":     "Quantum & Hardware",
+  "saas & dev tools":       "SaaS & Dev Tools",
+  "ai & developer tools":   "SaaS & Dev Tools",
+  "ai / devtools":          "SaaS & Dev Tools",
 };
 
 function normaliseIndustry(raw: string | null | undefined): string | null {
@@ -66,7 +77,12 @@ type IndustryKey =
   | "Gaming"
   | "Real Estate"
   | "Travel"
-  | "Media & Entertainment";
+  | "Media & Entertainment"
+  | "AI & Agentic"
+  | "FinTech & DeFi"
+  | "BioTech & Health"
+  | "Quantum & Hardware"
+  | "SaaS & Dev Tools";
 
 // ── The 7 × 14 Title Matrix ────────────────────────────────────
 const SPOTLIGHT_TITLES: Record<SectionKey, Record<IndustryKey, string>> = {
@@ -87,6 +103,11 @@ const SPOTLIGHT_TITLES: Record<SectionKey, Record<IndustryKey, string>> = {
     "Real Estate":           "Where Deals Get Stuck",
     "Travel":                "The Trip-Planning Problem Nobody's Fixed",
     "Media & Entertainment": "The Content Problem Creators Face Every Day",
+    "AI & Agentic":          "Where Autonomous Workflows Still Break Down",
+    "FinTech & DeFi":        "Where Traditional Rails and Liquidity Stall",
+    "BioTech & Health":      "The Bottleneck Between Lab Discovery and Care",
+    "Quantum & Hardware":    "The Physical Constraint Holding Scale Back",
+    "SaaS & Dev Tools":      "The Engineering Friction Slowing Teams Down",
   },
 
   // Q2 — The Solution
@@ -105,6 +126,11 @@ const SPOTLIGHT_TITLES: Record<SectionKey, Record<IndustryKey, string>> = {
     "Real Estate":           "Making Deals Move Faster",
     "Travel":                "Planning Trips the Smarter Way",
     "Media & Entertainment": "Built for Creators, Not Just Consumption",
+    "AI & Agentic":          "Reliable Multi-Agent Execution Built for Production",
+    "FinTech & DeFi":        "Programmable Financial Infrastructure Without Friction",
+    "BioTech & Health":      "Translating Scientific Breakthroughs Into Outcomes",
+    "Quantum & Hardware":    "Next-Generation Compute and Precision Engineering",
+    "SaaS & Dev Tools":      "Developer-First Infrastructure Teams Actually Love",
   },
 
   // Q3 — The Customer
@@ -123,6 +149,11 @@ const SPOTLIGHT_TITLES: Record<SectionKey, Record<IndustryKey, string>> = {
     "Real Estate":           "Who We're Helping Close Deals",
     "Travel":                "Who We're Helping Explore the World",
     "Media & Entertainment": "Who We're Creating This For",
+    "AI & Agentic":          "Who Deploys These Autonomous Systems",
+    "FinTech & DeFi":        "Who Needs Faster Settlement and Transparency",
+    "BioTech & Health":      "The Researchers, Clinicians, and Patients We Serve",
+    "Quantum & Hardware":    "The Engineering Teams Building Frontier Systems",
+    "SaaS & Dev Tools":      "Who Ships With Us Every Day",
   },
 
   // Q4 — The Insight
@@ -141,6 +172,11 @@ const SPOTLIGHT_TITLES: Record<SectionKey, Record<IndustryKey, string>> = {
     "Real Estate":           "What Really Closes a Deal",
     "Travel":                "What Most Travelers Don't Realize",
     "Media & Entertainment": "What Actually Makes Content Work",
+    "AI & Agentic":          "Why Prompting Alone Fails in Production",
+    "FinTech & DeFi":        "The Settlement Gap Nobody Prices In",
+    "BioTech & Health":      "Why Clinical Translation Takes Too Long",
+    "Quantum & Hardware":    "The Hardware Bottleneck Everyone Underestimates",
+    "SaaS & Dev Tools":      "What Really Wastes Developer Time",
   },
 
   // Q5 — The Origin Story
@@ -159,6 +195,11 @@ const SPOTLIGHT_TITLES: Record<SectionKey, Record<IndustryKey, string>> = {
     "Real Estate":           "Why We Decided to Change How Deals Work",
     "Travel":                "Why We Set Out to Fix Travel",
     "Media & Entertainment": "Why We Started Building for Creators",
+    "AI & Agentic":          "Why We Decided Agents Needed Guardrails",
+    "FinTech & DeFi":        "Why We Bridged Traditional Finance and On-Chain Rails",
+    "BioTech & Health":      "Why We Took This From Research to Clinic",
+    "Quantum & Hardware":    "Why We Tackled Hard Engineering First",
+    "SaaS & Dev Tools":      "Why We Built the Tool We Wished Existed",
   },
 
   // Q6 — The Vision
@@ -177,6 +218,11 @@ const SPOTLIGHT_TITLES: Record<SectionKey, Record<IndustryKey, string>> = {
     "Real Estate":           "The Future of Real Estate We're Building",
     "Travel":                "The Future of Travel We're Building",
     "Media & Entertainment": "The Future of Content We're Building",
+    "AI & Agentic":          "The Autonomous Future We're Building",
+    "FinTech & DeFi":        "The Open Financial Future We're Building",
+    "BioTech & Health":      "The Future of Precision Health We're Building",
+    "Quantum & Hardware":    "The Deep-Tech Future We're Building",
+    "SaaS & Dev Tools":      "The Future of Software Delivery We're Building",
   },
 
   // Q7 — The Ask
@@ -195,6 +241,11 @@ const SPOTLIGHT_TITLES: Record<SectionKey, Record<IndustryKey, string>> = {
     "Real Estate":           "Join Us in Changing Real Estate",
     "Travel":                "Join Us in Reimagining Travel",
     "Media & Entertainment": "Join Our Creator Community",
+    "AI & Agentic":          "Stress-Test Our Agentic Architecture",
+    "FinTech & DeFi":        "Help Us Validate the Next Financial Layer",
+    "BioTech & Health":      "Partner With Us on Translational Health",
+    "Quantum & Hardware":    "Collaborate With Us on Frontier Hardware",
+    "SaaS & Dev Tools":      "Build and Ship With Us Early",
   },
 };
 

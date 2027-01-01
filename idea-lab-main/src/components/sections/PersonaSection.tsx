@@ -1,8 +1,8 @@
 import { motion } from "framer-motion";
 import { useInView } from "../../hooks/useScrollProgress";
-import neeshLogo from "@/assets/neesh-logo.png";
+import neeshLogo from "@/assets/neesh-ai-mark.webp";
 
-const DNA_COLOR = "#09daed";
+const DNA_COLOR = "#007AFF";
 
 const PERSONAS = [
   {
@@ -79,7 +79,7 @@ function PersonaCard({ persona, index }: { persona: typeof PERSONAS[0]; index: n
       className="relative group h-full"
     >
       <div
-        className="h-full border p-6 bg-white transition-all duration-500 group-hover:shadow-[0_20px_50px_rgba(9,218,237,0.12)] relative overflow-hidden flex flex-col"
+        className="h-full border p-6 bg-white transition-all duration-500 group-hover:shadow-md relative overflow-hidden flex flex-col"
         style={{
           borderColor: `${DNA_COLOR}15`,
           boxShadow: "0 2px 15px rgba(0,0,0,0.03)",
@@ -92,10 +92,10 @@ function PersonaCard({ persona, index }: { persona: typeof PERSONAS[0]; index: n
         }}
       >
         {/* Holographic background depth */}
-        <div className="absolute inset-0 bg-gradient-to-br from-[#09daed]03 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-700" />
+        <div className="absolute inset-0 bg-gradient-to-br from-tint to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-700" />
         
         {/* Static scanline texture */}
-        <div className="absolute inset-0 opacity-[0.03] pointer-events-none" style={{ backgroundImage: `linear-gradient(rgba(0,0,0,0) 50%, rgba(9,218,237,1) 50%)`, backgroundSize: '100% 4px' }} />
+        <div className="absolute inset-0 opacity-[0.03] pointer-events-none" style={{ backgroundImage: `linear-gradient(rgba(0,0,0,0) 50%, rgba(0,122,255,1) 50%)`, backgroundSize: '100% 4px' }} />
 
         {/* Animated scanning line */}
         <div className="absolute inset-0 overflow-hidden pointer-events-none">
@@ -111,11 +111,11 @@ function PersonaCard({ persona, index }: { persona: typeof PERSONAS[0]; index: n
           {/* Updated Holographic Neesh AI Icon Wrapper */}
           <div className="relative w-12 h-12 flex-shrink-0">
             {/* Glow effect */}
-            <div className="absolute inset-0 bg-[#09daed]/20 rounded-full blur-md animate-pulse" />
+            <div className="absolute inset-0 bg-tint rounded-full blur-md animate-pulse" />
             
             {/* Icon container */}
             <div
-              className="relative w-full h-full flex items-center justify-center bg-white border border-[#09daed]/20 overflow-hidden transition-transform duration-500 group-hover:scale-110 group-hover:rotate-3 shadow-sm"
+              className="relative w-full h-full flex items-center justify-center bg-white border border-border overflow-hidden transition-transform duration-500 group-hover:scale-110 group-hover:rotate-3 shadow-sm"
               style={{
                 background: `linear-gradient(135deg, white, ${DNA_COLOR}08)`,
               }}
@@ -123,11 +123,11 @@ function PersonaCard({ persona, index }: { persona: typeof PERSONAS[0]; index: n
               <img 
                 src={neeshLogo} 
                 alt="Neesh AI" 
-                className="w-7 h-7 object-contain opacity-80 group-hover:opacity-100 transition-all duration-300 filter group-hover:drop-shadow-[0_0_5px_#09daed]" 
+                className="w-7 h-7 object-contain opacity-80 group-hover:opacity-100 transition-all duration-300 filter group-hover:drop-shadow-[0_0_5px_#007AFF]" 
               />
               
               {/* Holographic overlay on icon */}
-              <div className="absolute inset-0 bg-gradient-to-tr from-[#09daed]/10 via-transparent to-[#09daed]/5 pointer-events-none" />
+              <div className="absolute inset-0 bg-gradient-to-tr from-tint via-transparent to-tint pointer-events-none" />
             </div>
           </div>
           
@@ -138,7 +138,7 @@ function PersonaCard({ persona, index }: { persona: typeof PERSONAS[0]; index: n
         </div>
 
         <div
-          className="flex-grow px-4 py-3 text-xs text-gray-700 font-medium border-l-2 bg-gradient-to-r from-[#09daed]05 to-transparent leading-relaxed"
+          className="flex-grow px-4 py-3 text-xs text-gray-700 font-medium border-l-2 bg-gradient-to-r from-tint to-transparent leading-relaxed"
           style={{ borderColor: DNA_COLOR }}
         >
           "{persona.question}"
@@ -146,8 +146,8 @@ function PersonaCard({ persona, index }: { persona: typeof PERSONAS[0]; index: n
 
         <div className="mt-5 flex items-center gap-2">
           <div className="relative w-2 h-2">
-            <div className="absolute inset-0 bg-[#09daed] rounded-full animate-ping opacity-40" />
-            <div className="relative w-2 h-2 bg-[#09daed] rounded-full" style={{ boxShadow: `0 0 10px ${DNA_COLOR}` }} />
+            <div className="absolute inset-0 bg-brand rounded-full animate-ping opacity-40" />
+            <div className="relative w-2 h-2 bg-brand rounded-full" style={{ boxShadow: `0 0 10px ${DNA_COLOR}` }} />
           </div>
           <span className="text-[10px] text-gray-500 font-bold uppercase tracking-wider">Active Validation</span>
         </div>
@@ -162,15 +162,15 @@ export default function PersonaSection() {
   return (
     <section className="relative bg-white/50 py-24 overflow-hidden" id="users-section">
       {/* Background decoration */}
-      <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-[#09daed]08 rounded-full blur-[120px] -translate-y-1/2 translate-x-1/2 pointer-events-none" />
-      <div className="absolute bottom-0 left-0 w-[500px] h-[500px] bg-[#09daed]05 rounded-full blur-[100px] translate-y-1/2 -translate-x-1/2 pointer-events-none" />
+      <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-brand08 rounded-full blur-[120px] -translate-y-1/2 translate-x-1/2 pointer-events-none" />
+      <div className="absolute bottom-0 left-0 w-[500px] h-[500px] bg-brand05 rounded-full blur-[100px] translate-y-1/2 -translate-x-1/2 pointer-events-none" />
 
       <div className="max-w-[1440px] mx-auto px-6 relative z-10">
         <div ref={ref as React.RefObject<HTMLDivElement>} className="text-center mb-20">
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={inView ? { opacity: 1, y: 0 } : {}}
-            className="text-[#09daed] text-sm font-bold tracking-[0.25em] uppercase mb-4"
+            className="text-link text-sm font-bold tracking-[0.25em] uppercase mb-4"
           >
             Audience Discovery
           </motion.div>
@@ -180,7 +180,7 @@ export default function PersonaSection() {
             transition={{ delay: 0.1 }}
             className="text-4xl md:text-5xl font-black text-gray-950 mb-6 tracking-tight"
           >
-            See exactly who needs <br/><span className="text-[#09daed]">validation loops.</span>
+            See exactly who needs <br/><span className="text-link">validation loops.</span>
           </motion.h2>
           <motion.p
             initial={{ opacity: 0, y: 20 }}
@@ -199,7 +199,7 @@ export default function PersonaSection() {
         </div>
       </div>
 
-      <div className="absolute bottom-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-[#09daed]/20 to-transparent" />
+      <div className="absolute bottom-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-tint to-transparent" />
     </section>
   );
 }

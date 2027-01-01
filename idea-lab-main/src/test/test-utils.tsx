@@ -10,12 +10,14 @@ import { vi } from 'vitest'
 const MockAuthProvider = ({ children }: { children: React.ReactNode }) => {
   const mockAuthValue = {
     user: null,
-    login: vi.fn(),
-    logout: vi.fn(),
+    session: null,
     loading: false,
-    error: null,
-    isAuthenticated: false,
-    token: null,
+    signOut: vi.fn().mockResolvedValue({ error: null }),
+    signUp: vi.fn().mockResolvedValue({ data: null, error: null }),
+    signIn: vi.fn().mockResolvedValue({ data: null, error: null }),
+    signInWithGoogle: vi.fn().mockResolvedValue({ data: null, error: null }),
+    signInWithGithub: vi.fn().mockResolvedValue({ data: null, error: null }),
+    syncWithBackend: vi.fn().mockResolvedValue(undefined),
   }
 
   return (
@@ -49,8 +51,8 @@ const AllTheProviders = ({ children }: { children: React.ReactNode }) => {
 
 const customRender = (
   ui: ReactElement,
-  options?: Omit<RenderOptions, 'wrapper'>,
-) => render(ui, { wrapper: AllTheProviders, ...options })
+  options?: RenderOptions,
+) => render(ui, options && 'wrapper' in options ? options : { wrapper: AllTheProviders, ...options })
 
 export * from '@testing-library/react'
 export { customRender as render }

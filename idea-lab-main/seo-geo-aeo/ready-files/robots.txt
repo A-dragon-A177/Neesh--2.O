@@ -1,0 +1,13 @@
+# One rule for everyone, including AI search tools.
+# Copy to public/robots.txt
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /dashboard
+Disallow: /onboarding
+Disallow: /project/
+Disallow: /sprint/
+Disallow: /huddles/
+Disallow: /cases
+
+Sitemap: https://neeshglobal.com/sitemap.xml

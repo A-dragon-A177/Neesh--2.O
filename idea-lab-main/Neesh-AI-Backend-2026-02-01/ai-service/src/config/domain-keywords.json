@@ -1,4 +1,22 @@
 {
+  "saas": [
+    "churn",
+    "MRR",
+    "ARR",
+    "retention",
+    "CAC",
+    "LTV",
+    "pipeline",
+    "integration",
+    "API",
+    "enterprise",
+    "SMB",
+    "onboarding",
+    "activation",
+    "expansion",
+    "NRR",
+    "ACV"
+  ],
   "b2b-saas": [
     "churn",
     "MRR",
@@ -32,6 +50,30 @@
     "escrow",
     "settlement"
   ],
+  "healthtech": [
+    "EMR",
+    "EHR",
+    "telemedicine",
+    "HIPAA",
+    "patient",
+    "diagnosis",
+    "clinical",
+    "therapy",
+    "pharma",
+    "insurance"
+  ],
+  "health-tech": [
+    "EMR",
+    "EHR",
+    "telemedicine",
+    "HIPAA",
+    "patient",
+    "diagnosis",
+    "clinical",
+    "therapy",
+    "pharma",
+    "insurance"
+  ],
   "edtech": [
     "cohort",
     "retention",
@@ -45,17 +87,173 @@
     "upskilling",
     "certification"
   ],
-  "health-tech": [
-    "EMR",
-    "EHR",
-    "telemedicine",
-    "HIPAA",
-    "patient",
-    "diagnosis",
-    "clinical",
-    "therapy",
-    "pharma",
-    "insurance"
+  "e-commerce": [
+    "AOV",
+    "cart abandonment",
+    "conversion rate",
+    "fulfillment",
+    "D2C",
+    "GMV",
+    "retention",
+    "CAC",
+    "ROAS",
+    "repeat purchase"
+  ],
+  "ai-ml": [
+    "inference",
+    "latency",
+    "fine-tuning",
+    "RAG",
+    "hallucination",
+    "benchmark",
+    "token cost",
+    "evaluation",
+    "model",
+    "dataset"
+  ],
+  "cleantech": [
+    "carbon",
+    "kWh",
+    "grid",
+    "ESG",
+    "emissions",
+    "battery",
+    "solar",
+    "recycling",
+    "sustainability",
+    "capex"
+  ],
+  "foodtech": [
+    "cold chain",
+    "shelf life",
+    "FSSAI",
+    "unit economics",
+    "delivery",
+    "cloud kitchen",
+    "waste",
+    "sourcing",
+    "margins"
+  ],
+  "logistics": [
+    "SLA",
+    "last mile",
+    "fleet",
+    "routing",
+    "utilization",
+    "warehouse",
+    "freight",
+    "tracking",
+    "dispatch"
+  ],
+  "social-media": [
+    "DAU",
+    "MAU",
+    "creator",
+    "moderation",
+    "viral",
+    "engagement",
+    "feed",
+    "retention",
+    "community"
+  ],
+  "gaming": [
+    "DAU",
+    "ARPPU",
+    "D7 retention",
+    "monetization",
+    "matchmaking",
+    "frame rate",
+    "multiplayer",
+    "live ops",
+    "IAP"
+  ],
+  "real-estate": [
+    "yield",
+    "escrow",
+    "brokerage",
+    "occupancy",
+    "RERA",
+    "lease",
+    "valuation",
+    "underwriting",
+    "inventory"
+  ],
+  "travel": [
+    "booking",
+    "GDS",
+    "OTA",
+    "cancellation",
+    "occupancy",
+    "itinerary",
+    "commission",
+    "loyalty",
+    "cross-sell"
+  ],
+  "media-entertainment": [
+    "CPM",
+    "licensing",
+    "OTT",
+    "subscription",
+    "royalties",
+    "distribution",
+    "creator",
+    "streaming",
+    "churn"
+  ],
+  "ai-agentic": [
+    "multi-agent",
+    "tool calling",
+    "guardrails",
+    "orchestration",
+    "evals",
+    "latency",
+    "sandbox",
+    "memory",
+    "autonomy"
+  ],
+  "fintech-defi": [
+    "liquidity",
+    "custody",
+    "settlement",
+    "smart contract",
+    "audit",
+    "yield",
+    "stablecoin",
+    "compliance",
+    "KYC"
+  ],
+  "biotech-health": [
+    "FDA",
+    "clinical trial",
+    "assay",
+    "biomarker",
+    "genomics",
+    "therapeutic",
+    "efficacy",
+    "wet lab",
+    "IRB"
+  ],
+  "quantum-hardware": [
+    "qubit",
+    "cryogenics",
+    "FPGA",
+    "ASIC",
+    "yield",
+    "BOM",
+    "fabrication",
+    "error correction",
+    "latency"
+  ],
+  "saas-dev-tools": [
+    "SDK",
+    "CLI",
+    "API",
+    "CI/CD",
+    "latency",
+    "developer experience",
+    "open source",
+    "usage-based",
+    "enterprise"
   ],
   "consumer": [
     "DAU",
@@ -71,4 +269,3 @@
     "engagement"
   ]
 }
-

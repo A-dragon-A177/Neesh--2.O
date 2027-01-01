@@ -1,25 +1,24 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Link, useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { getSpotlightTitle } from "@/lib/spotlightTitles";
 import { mergeSectionsWithValidationAnswers } from "@/lib/spotlightSections";
 import defaultChatbotAvatar from "@/assets/chatbot-avatar.png";
 import { Button } from "@/components/ui/button";
+import { ChevronLeft, Loader2, MoreHorizontal } from "lucide-react";
 import {
-  ChevronLeft,
-  Eye,
-  Sparkles,
-  ExternalLink,
-  Loader2,
-  Bot,
-  Clapperboard,
-  Inbox,
-  Compass,
-  Share2,
-} from "lucide-react";
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { CardSkeletons, Notice, Stat, Tag } from "@/components/feed/FeedParts";
+import { isAnswered } from "@/components/project/questionStatus";
 import { toast } from "sonner";
+import apiClient from "@/lib/api";
 
-import AudienceInboxTab from "@/components/project/AudienceInboxTab";
-import AudienceInsights from "@/components/project/AudienceInsights";
+import AudienceHub from "@/components/project/AudienceHub";
+import { PublicSpotlightRedirect } from "@/components/project/PublicSpotlightRedirect";
+import type { ChatbotCreditsStatus } from "@/components/project/ChatbotCreditsGate";
 import ElevatorPitchTab from "@/components/project/ElevatorPitchTab";
 import { useNotifications } from "@/hooks/useNotifications";
 import ProjectOverview from "@/components/project/ProjectOverview";
@@ -37,9 +36,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useProfile } from "@/hooks/useProfile";
 import { uploadFileToStorage, migrateBase64ToStorage, isBase64 } from "@/lib/storage";
 import GuidedProductTour from "@/components/project/GuidedProductTour";
-import { ProjectTimer } from "@/components/project/ProjectTimer";
-import { ProjectLockedOverlay } from "@/components/project/ProjectLockedOverlay";
-import { useValidatedBuyers } from "@/hooks/useValidatedBuyers";
+import { isStoreApp, shareOrigin } from '@/lib/platform';
 
 const Project = () => {
   const { id } = useParams();
@@ -47,55 +44,68 @@ const Project = () => {
   const [searchParams] = useSearchParams();
   const { user, loading: authLoading } = useAuth();
   const { profile } = useProfile();
-  const { getProject, updateProject, deleteProject, unlockProject, lockProject, closeProject } = useProjects();
+  const { getProject, updateProject, deleteProject, publishProject, unpublishProject } = useProjects();
   const { getBlog, upsertBlog } = useBlogs();
-  const { data: buyersData, refetch: refetchBuyers } = useValidatedBuyers(id);
+  const [chatbotCredits, setChatbotCredits] = useState<ChatbotCreditsStatus | null>(null);
+  const [chatbotCreditsLoading, setChatbotCreditsLoading] = useState(false);
 
   const [project, setProject] = useState<ProjectType | null>(null);
   const [projectLoading, setProjectLoading] = useState(true);
+  const [isTogglingPublish, setIsTogglingPublish] = useState(false);
 
-  // Compute effective locked/closed states based on timer deadlines
-  const isStage3 = project?.status?.toUpperCase() === "STAGE3_ACTIVE";
-  const meetsRequirements = (buyersData?.goldCount || 0) >= 5 && (buyersData?.silverCount || 0) >= 10 && (buyersData?.bronzeCount || 0) >= 15;
-  const isTimerExpired = Boolean(project?.timer_deadline && new Date(project.timer_deadline).getTime() <= Date.now());
-  const isStage3Expired = Boolean(project?.stage3_deadline && new Date(project.stage3_deadline).getTime() <= Date.now());
+  const isPublished = String(project?.status || "").toLowerCase() === "published";
 
-  const isEffectivelyClosed = project?.status?.toUpperCase() === "CLOSED" || (isStage3 && isStage3Expired);
-  const isEffectivelyLocked = project?.status?.toUpperCase() === "LOCKED" || (!isStage3 && !isEffectivelyClosed && isTimerExpired && !meetsRequirements);
-  const isAccessBlocked = isEffectivelyLocked || isEffectivelyClosed;
-
-  const handleTimerExpired = useCallback(async () => {
-    if (!project || !id) return;
-    const isStage3Proj = project.status?.toUpperCase() === "STAGE3_ACTIVE";
-    const passed = (buyersData?.goldCount || 0) >= 5 && (buyersData?.silverCount || 0) >= 10 && (buyersData?.bronzeCount || 0) >= 15;
-
-    if (isStage3Proj) {
-      setProject(prev => prev ? { ...prev, status: "CLOSED" } : null);
-      await closeProject(id);
-    } else if (!passed) {
-      setProject(prev => prev ? { ...prev, status: "LOCKED" } : null);
-      await lockProject(id);
+  const handleTogglePublish = async () => {
+    if (!project || !id || isTogglingPublish) return;
+    setIsTogglingPublish(true);
+    try {
+      let botStatus: ChatbotCreditsStatus | null = null;
+      if (!isPublished) {
+        botStatus = await apiClient
+          .get<ChatbotCreditsStatus>(`/api/projects/${id}/chatbot-credits`)
+          .catch(() => null);
+      }
+      const updated = isPublished ? await unpublishProject(id) : await publishProject(id);
+      if (updated) {
+        setProject(updated);
+        if (isPublished) {
+          toast.success("Your Spotlight is hidden. Only you can see it.");
+        } else if (botStatus?.chatbotEnabled) {
+          toast.success("Your Spotlight is live, and its chatbot is on.");
+        } else {
+          toast.success(
+            isStoreApp()
+              ? "Your Spotlight is live. The chatbot is not on yet."
+              : "Your Spotlight is live. The chatbot stays hidden until you buy credits and upload a document."
+          );
+        }
+      }
+    } finally {
+      setIsTogglingPublish(false);
     }
-  }, [project, id, buyersData, closeProject, lockProject]);
+  };
 
-  useEffect(() => {
-    if (!project || !id) return;
-    if (isEffectivelyLocked && project.status?.toUpperCase() !== "LOCKED") {
-      lockProject(id);
-    } else if (isEffectivelyClosed && project.status?.toUpperCase() !== "CLOSED") {
-      closeProject(id);
-    }
-  }, [project?.status, id, isEffectivelyLocked, isEffectivelyClosed, lockProject, closeProject]);
-
-  const [activeTab, setActiveTab] = useState<"overview" | "blog" | "knowledge" | "inbox" | "elevator-pitch" | "chatbot" | "audience">(() => {
+  const [activeTab, setActiveTab] = useState<"overview" | "blog" | "knowledge" | "elevator-pitch" | "chatbot" | "audience">(() => {
     const tab = searchParams.get('tab');
-    if (tab && ['overview', 'blog', 'knowledge', 'inbox', 'elevator-pitch', 'chatbot', 'audience'].includes(tab)) {
+    if (tab === 'inbox' || tab === 'audience') return 'audience';
+    if (tab && ['overview', 'blog', 'knowledge', 'elevator-pitch', 'chatbot', 'audience'].includes(tab)) {
       return tab as any;
     }
     return 'overview';
   });
 
-  const handleTabChange = (tab: "overview" | "blog" | "knowledge" | "inbox" | "elevator-pitch" | "chatbot" | "audience") => {
+  useEffect(() => {
+    const tab = searchParams.get('tab');
+    if (tab === 'inbox') {
+      setActiveTab('audience');
+      return;
+    }
+    if (tab && ['overview', 'blog', 'knowledge', 'elevator-pitch', 'chatbot', 'audience'].includes(tab)) {
+      setActiveTab(tab as any);
+    }
+  }, [searchParams]);
+
+  const handleTabChange = (tab: "overview" | "blog" | "knowledge" | "elevator-pitch" | "chatbot" | "audience") => {
     setActiveTab(tab);
     const newParams = new URLSearchParams(searchParams);
     if (tab === "overview") {
@@ -105,8 +115,18 @@ const Project = () => {
     }
     navigate({ search: newParams.toString() ? `?${newParams.toString()}` : "" }, { replace: true });
   };
-  
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+
+  useEffect(() => {
+    if (!id || activeTab !== 'chatbot') return;
+    setChatbotCreditsLoading(true);
+    apiClient
+      .get<ChatbotCreditsStatus>(`/api/projects/${id}/chatbot-credits`)
+      .then((res) => setChatbotCredits(res))
+      .catch(() => setChatbotCredits(null))
+      .finally(() => setChatbotCreditsLoading(false));
+  }, [id, activeTab]);
+
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => window.innerWidth < 1280);
   const [isSaving, setIsSaving] = useState(false);
   const { coverImage, uploading, uploadCoverImage, removeCoverImage } = useCoverImage(id);
   const { badgeCount, fetchBadgeCount, clusters, fetchClusters } = useNotifications(id);
@@ -116,20 +136,15 @@ const Project = () => {
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
 
   // Pre-formatted Share Progress text & OG image URL
-  const origin = typeof window !== 'undefined' && window.location.origin ? window.location.origin : 'https://neesh-2-o.vercel.app';
   const publicSlug = (project as any)?.slug || (project?.title ? project.title.toLowerCase().replace(/[^\w\s-]/g, '').replace(/[\s_-]+/g, '-') : 'idea');
-  const publicUrl = `${origin}/p/${publicSlug}-${project?.id || id}`;
-  const healthScore = (project as any)?.score || 88;
-  const detectedGap = (project as any)?.keyGap || "Pricing model & technical specifications clarity";
-  const ogImageUrl = `${origin}/api/og-share?title=${encodeURIComponent(project?.title || "Startup Idea")}&score=${healthScore}&gap=${encodeURIComponent(detectedGap)}&industry=${encodeURIComponent(project?.industry || "SaaS")}`;
-
-  const sharePostText = `Validating my startup concept "${project?.title || "Startup Idea"}" on @NeeshAI! 🚀\n\n📊 Current Idea Health Score: ${healthScore}/100\n💡 Key Customer Gap Detected: ${detectedGap}\n\nCheck out the pitch reel & ask our AI chatbot questions here:\n${publicUrl}\n\n#buildinpublic #startups #NeeshAI`;
+  const publicUrl = `${shareOrigin()}/p/${publicSlug}-${project?.id || id}`;
+  const sharePostText = `I am building "${project?.title || "my startup idea"}". Have a look, ask the chatbot anything and tell me what you think.\n\n${publicUrl}\n\n#buildinpublic`;
   const [isWizardOpen, setIsWizardOpen] = useState(false);
   const [isTourOpen, setIsTourOpen] = useState(false);
 
-  // Auto-start guided product tour for newly created projects
+  // Auto-start guided product tour for newly created projects when landing on overview
   useEffect(() => {
-    if (id) {
+    if (id && !searchParams.get('tab')) {
       const tourKey = `guided_tour_seen_${id}`;
       const isNew = searchParams.get('new') === 'true' || searchParams.get('tour') === 'true';
       if (isNew || !localStorage.getItem(tourKey)) {
@@ -145,9 +160,9 @@ const Project = () => {
     }
   };
 
-  // Auto-open wizard if shareable resume link was used (?resume=true)
+  // Auto-open wizard if shareable resume link or Spark conversion redirected here
   useEffect(() => {
-    if (searchParams.get('resume') === 'true') {
+    if (searchParams.get('resume') === 'true' || searchParams.get('fromSpark') === 'true') {
       setIsWizardOpen(true);
     }
   }, [searchParams]);
@@ -185,6 +200,8 @@ const Project = () => {
     { id: "4", label: "Join Team", priority: 4, color: "#94A3B8" },
   ]);
   const [isSavingTags, setIsSavingTags] = useState(false);
+  const [autosaveStatus, setAutosaveStatus] = useState<"idle" | "saving" | "saved">("idle");
+  const blogHydratedRef = useRef(false);
 
   // Load project from database
   useEffect(() => {
@@ -192,12 +209,8 @@ const Project = () => {
       if (!id) return;
       setProjectLoading(true);
       const data = await getProject(id);
-      if (data) {
-        setProject(data);
-      } else {
-        toast.error("Project not found");
-        navigate("/dashboard");
-      }
+      // Not theirs, or gone: the page below opens the public Spotlight, or says so.
+      if (data) setProject(data);
       setProjectLoading(false);
     };
     loadProject();
@@ -228,9 +241,64 @@ const Project = () => {
       });
 
       setSections(loadedSections);
+      blogHydratedRef.current = true;
     };
     loadBlog();
   }, [id, project?.id, project?.validation_answers, project?.industry]);
+
+  // Debounced autosave for Spotlight editor changes (Item 18)
+  useEffect(() => {
+    if (!id || !blogHydratedRef.current || activeTab !== "blog") return;
+    const timer = setTimeout(async () => {
+      try {
+        setAutosaveStatus("saving");
+        const introSection = sections.find((s) => s.id === "1");
+        const contentSection = sections.find((s) => s.id === "2");
+        const customSections = sections.filter((s) => s.id !== "1" && s.id !== "2");
+        const customFields = customSections.map((s, index) => {
+          if (s.type === "feedback") {
+            return {
+              id: s.id,
+              type: "feedback",
+              title: s.feedbackTitle || s.title,
+              description: s.feedbackDescription || s.content,
+              fields: s.feedbackFields || [],
+              order: index,
+            };
+          }
+          if (s.type === "image") {
+            const val = s.imageUrl || s.content || "";
+            if (isBase64(val)) return { id: s.id, type: "image", value: "", order: index };
+            return { id: s.id, type: "image", value: val, order: index };
+          }
+          if (s.type === "video") {
+            const val = s.videoUrl || s.content || "";
+            if (isBase64(val)) return { id: s.id, type: "video", value: "", order: index };
+            return { id: s.id, type: "video", value: val, order: index };
+          }
+          return {
+            id: s.id,
+            type: s.type,
+            value: s.content,
+            order: index,
+            sectionTitle: s.sectionTitle || s.title,
+          };
+        });
+        await upsertBlog(id, {
+          heading: project?.title,
+          cover_image_url: coverImage && !isBase64(coverImage) ? coverImage : undefined,
+          introduction: introSection?.content || "",
+          content: contentSection?.content || "",
+          custom_fields: customFields,
+          interest_tags: interestTags,
+        });
+        setAutosaveStatus("saved");
+      } catch {
+        setAutosaveStatus("idle");
+      }
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [id, activeTab, sections, project?.title, coverImage, interestTags]);
 
   const handleSaveTags = async (updatedTags: Array<{ id: string; label: string; priority: number; color?: string }>) => {
     setInterestTags(updatedTags);
@@ -289,7 +357,7 @@ const Project = () => {
       await upsertBlog(id, blogData);
     } catch (err) {
       console.error("Failed to auto-save interest tags:", err);
-      toast.error("Failed to auto-save interest tags");
+      toast.error("We could not save it. Please try again.");
     } finally {
       setIsSavingTags(false);
     }
@@ -367,9 +435,9 @@ const Project = () => {
       if (project) {
         await updateProject(id, { title: project.title });
       }
-      toast.success("Blog saved successfully");
+      toast.success("Spotlight saved.");
     } catch (err) {
-      toast.error("Failed to save blog");
+      toast.error("We could not save it. Please try again.");
     } finally {
       setIsSaving(false);
     }
@@ -390,37 +458,38 @@ const Project = () => {
         navigate("/dashboard");
       }
     } catch (err) {
-      toast.error("Failed to delete project");
+      toast.error("We could not delete it. Please try again.");
     } finally {
       setIsDeleting(false);
     }
   };
 
   // Show loading state while project is being fetched
-  if (projectLoading) {
-    return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <div className="text-center">
-          <Loader2 className="w-8 h-8 animate-spin text-primary mx-auto mb-4" />
-          <p className="text-muted-foreground">Loading project...</p>
-        </div>
-      </div>
-    );
-  }
+  if (projectLoading) return <CardSkeletons label="Loading project" className="mx-auto max-w-3xl p-4 md:p-8" />;
 
   // Show error if project not found
   if (!project) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <div className="text-center">
-          <p className="text-destructive mb-4">Project not found</p>
-          <Link to="/dashboard">
-            <Button>Back to Dashboard</Button>
-          </Link>
-        </div>
-      </div>
+      <PublicSpotlightRedirect
+        projectId={id}
+        fallback={
+          <div className="mx-auto max-w-xl p-4 md:p-8">
+            <Notice title="We could not find this project" text="It may have been deleted, or it belongs to another account.">
+              <Button asChild>
+                <Link to="/dashboard">Go to your projects</Link>
+              </Button>
+            </Notice>
+          </div>
+        }
+      />
     );
   }
+
+  const inEditor = activeTab === "blog";
+  const openPreview = async () => {
+    await handleSaveBlog();
+    navigate(`/project/${id}/preview`);
+  };
 
   return (
     <div className="min-h-screen bg-background flex">
@@ -435,165 +504,71 @@ const Project = () => {
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Mobile Header - visible only on mobile */}
-        <header className="md:hidden h-14 bg-card border-b border-border/50 flex items-center justify-between px-4 shadow-sm sticky top-0 z-30">
-          <div className="flex items-center gap-2 min-w-0">
-            <Link to="/dashboard" className="flex items-center justify-center w-9 h-9 rounded-lg bg-muted hover:bg-muted/80 transition-colors flex-shrink-0">
-              <ChevronLeft className="w-5 h-5" />
-            </Link>
-            <span className="text-sm font-semibold truncate max-w-[120px]">{project.title}</span>
+        <header className="sticky top-0 z-30 flex min-h-16 items-center gap-2 bg-background/95 px-3 py-2 backdrop-blur md:px-8">
+          <Link
+            to="/dashboard"
+            aria-label="Back to your projects"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-secondary md:-ml-3"
+          >
+            <ChevronLeft className="h-6 w-6" aria-hidden="true" />
+          </Link>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-base font-bold leading-snug">{project.title}</p>
+            <p id="spotlight-publish-status" className="text-[13px] leading-snug text-muted-foreground">
+              {isPublished ? "Live" : "Draft, only you can see it"}
+              {inEditor && autosaveStatus !== "idle" && (autosaveStatus === "saving" ? ". Saving" : ". Saved")}
+            </p>
           </div>
 
-          <div className="flex items-center gap-1.5 flex-shrink-0">
-            {/* 48-Hour Validation Sprint Timer */}
-            <ProjectTimer
-              deadline={project.timer_deadline}
-              createdAt={project.created_at}
-              stage3Deadline={project.stage3_deadline}
-              status={isEffectivelyLocked ? "LOCKED" : isEffectivelyClosed ? "CLOSED" : project.status}
-              goldCount={buyersData?.goldCount || 0}
-              silverCount={buyersData?.silverCount || 0}
-              bronzeCount={buyersData?.bronzeCount || 0}
-              onTimerExpired={handleTimerExpired}
-              variant="compact"
-            />
-            <button
-              onClick={() => setIsShareModalOpen(true)}
-              className="p-1.5 rounded-lg bg-[#09daed]/10 text-[#09daed] hover:bg-[#09daed]/20 flex items-center justify-center transition-colors font-medium text-xs gap-1"
-              title="Share Progress"
-            >
-              <Share2 className="w-4 h-4" />
-            </button>
-            <button
-              onClick={() => setIsTourOpen(true)}
-              className="p-1.5 rounded-lg bg-indigo-50 text-indigo-600 hover:bg-indigo-100 flex items-center justify-center transition-colors"
-              title="Start Guided Tour"
-            >
-              <Compass className="w-4 h-4" />
-            </button>
-            {activeTab === "blog" && (
-              <>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="gap-1 h-8 px-2 text-xs"
-                  onClick={async () => {
-                    await handleSaveBlog();
-                    navigate(`/project/${id}/preview`);
-                  }}
-                >
-                  <Eye className="w-3.5 h-3.5" />
-                  <span className="hidden xs:inline">Preview</span>
-                </Button>
-                <Button
-                  size="sm"
-                  className="h-8 px-3 text-xs"
-                  onClick={handleSaveBlog}
-                  disabled={isSaving}
-                >
-                  {isSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : "Save"}
-                </Button>
-              </>
-            )}
-          </div>
-        </header>
-
-        {/* Desktop Top Header - hidden on mobile */}
-        <header className="hidden md:flex h-16 bg-card border-b border-border/50 items-center justify-between px-6 shadow-sm">
-          <div className="flex items-center gap-3">
-            {/* 48-Hour Validation Sprint / Stage 3 Timer Pill */}
-            <ProjectTimer
-              deadline={project.timer_deadline}
-              createdAt={project.created_at}
-              stage3Deadline={project.stage3_deadline}
-              status={isEffectivelyLocked ? "LOCKED" : isEffectivelyClosed ? "CLOSED" : project.status}
-              goldCount={buyersData?.goldCount || 0}
-              silverCount={buyersData?.silverCount || 0}
-              bronzeCount={buyersData?.bronzeCount || 0}
-              onTimerExpired={handleTimerExpired}
-              variant="header"
-            />
+          {inEditor && (
+            <>
+              <Button variant="secondary" className="hidden lg:inline-flex" onClick={openPreview}>
+                Preview
+              </Button>
+              <Button variant={isPublished ? "default" : "secondary"} onClick={handleSaveBlog} disabled={isSaving}>
+                {isSaving && <Loader2 className="animate-spin" aria-hidden="true" />}
+                Save
+              </Button>
+            </>
+          )}
+          {!isPublished ? (
             <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setIsShareModalOpen(true)}
-              className="rounded-xl gap-1.5 border-[#09daed]/50 text-[#09daed] hover:bg-[#09daed]/10 font-semibold"
+              id="publish-spotlight-btn"
+              disabled={isTogglingPublish}
+              onClick={handleTogglePublish}
+              className={inEditor ? "hidden sm:inline-flex" : undefined}
             >
-              <Share2 className="w-4 h-4 text-[#09daed]" />
-              Share Progress
+              {isTogglingPublish && <Loader2 className="animate-spin" aria-hidden="true" />}
+              Publish
             </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setIsTourOpen(true)}
-              className="rounded-xl gap-1.5 border-indigo-200 text-indigo-700 hover:bg-indigo-50 font-semibold"
-            >
-              <Compass className="w-4 h-4 text-indigo-600" />
-              Guided Tour
-            </Button>
-            {activeTab === "blog" && (
-              <>
-                <Link to={`/project/${id}/preview`}>
-                  <Button variant="outline" size="sm" className="rounded-xl gap-2">
-                    <ExternalLink className="w-4 h-4" />
-                    View Blog
-                  </Button>
-                </Link>
-                <Link to={`/project/${id}/feedback`}>
-                  <Button variant="outline" size="sm" className="rounded-xl">
-                    <Sparkles className="w-4 h-4" />
-                    Feedback
-                  </Button>
-                </Link>
-              </>
-            )}
-          </div>
+          ) : (
+            !inEditor && <Button onClick={() => setIsShareModalOpen(true)}>Share</Button>
+          )}
 
-          <div className="flex items-center gap-3">
-            {activeTab === "blog" && (
-              <>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="gap-2"
-                  onClick={async () => {
-                    await handleSaveBlog();
-                    navigate(`/project/${id}/preview`);
-                  }}
-                >
-                  <Eye className="w-4 h-4" />
-                  Preview
-                </Button>
-                <Button
-                  size="sm"
-                  onClick={handleSaveBlog}
-                  disabled={isSaving}
-                >
-                  {isSaving ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
-                  {isSaving ? "Saving..." : "Save"}
-                </Button>
-              </>
-            )}
-            <div className="w-10 h-10 rounded-full bg-muted overflow-hidden ring-2 ring-border/50">
-              {profile?.profileImageUrl ? (
-                <img
-                  src={profile.profileImageUrl}
-                  alt="User"
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <div className="w-full h-full flex items-center justify-center">
-                  <span className="text-sm font-semibold text-muted-foreground">
-                    {user?.email?.charAt(0).toUpperCase() || "U"}
-                  </span>
-                </div>
-              )}
-            </div>
-          </div>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                aria-label="More actions"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-secondary"
+              >
+                <MoreHorizontal className="h-6 w-6" aria-hidden="true" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-60 rounded-2xl p-2 [&>*]:min-h-11 [&>*]:cursor-pointer [&>*]:rounded-xl [&>*]:px-3 [&>*]:text-base">
+              {inEditor && <DropdownMenuItem onSelect={() => void openPreview()}>Preview</DropdownMenuItem>}
+              {inEditor && <DropdownMenuItem onSelect={() => navigate(`/project/${id}/feedback`)}>Feedback</DropdownMenuItem>}
+              <DropdownMenuItem onSelect={() => setIsShareModalOpen(true)}>Share</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setIsTourOpen(true)}>Show me around</DropdownMenuItem>
+              <DropdownMenuItem disabled={isTogglingPublish} onSelect={() => void handleTogglePublish()}>
+                {isPublished ? "Unpublish" : "Publish"}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </header>
 
         {/* Content Area */}
-        <main className="flex-1 overflow-auto p-4 md:p-8 bg-background has-bottom-nav md:pb-8">
+        <main className="has-bottom-nav flex-1 bg-background p-4 md:p-8 md:pt-4">
 
           {activeTab === "overview" && project && (
             <>
@@ -607,17 +582,13 @@ const Project = () => {
                   onboardingCompleted: project.onboarding_completed,
                   elevatorPitchUrl: project.elevator_pitch_url || null,
                   earlyAccessPrice: project.early_access_price,
-                  timerDeadline: project.timer_deadline,
-                  stage3Deadline: project.stage3_deadline,
                   createdAt: project.created_at,
                 }}
                 validationAnswers={project.validation_answers || null}
-                validationReport={project.validation_report || null}
-                onResumeOnboarding={() => setIsWizardOpen(true)}
                 questionsData={clusters.slice(0, 5).map((q) => ({
                   question: q.canonicalQuestion,
                   count: q.totalAskCount,
-                  answeredCount: q.status === "answered" ? q.totalAskCount : 0,
+                  answeredCount: isAnswered(q.status) ? q.totalAskCount : 0,
                 }))}
                 onDeleteProject={handleDeleteProject}
                 isDeleting={isDeleting}
@@ -626,17 +597,22 @@ const Project = () => {
                   if (updated) setProject(updated);
                   return updated;
                 }}
+                onOpenAudienceTab={() => handleTabChange("audience")}
               />
               {isWizardOpen && (
                 <CreateProjectWizard
                   project={project}
+                  fromSpark={searchParams.get('fromSpark') === 'true'}
                   onClose={() => setIsWizardOpen(false)}
                   createProject={async () => null}
                   updateProject={updateProject}
                   upsertBlog={upsertBlog}
-                  onProjectCreated={(updatedProject) => {
+                  onProjectCreated={(updatedProject, opts) => {
                     setProject(updatedProject);
                     setIsWizardOpen(false);
+                    if (opts?.openEditor) {
+                      handleTabChange("blog");
+                    }
                   }}
                   canCreateProject={true}
                 />
@@ -681,9 +657,9 @@ const Project = () => {
                         : s
                     )
                   );
-                  toast.success("Image uploaded successfully");
+                  toast.success("Picture added.");
                 } catch (err) {
-                  toast.error("Failed to upload image. Save to retry.");
+                  toast.error("The picture did not upload. Save to try again.");
                 }
               }}
               onSectionVideoUpload={async (sectionId, file) => {
@@ -706,9 +682,9 @@ const Project = () => {
                         : s
                     )
                   );
-                  toast.success("Video uploaded successfully");
+                  toast.success("Video added.");
                 } catch (err) {
-                  toast.error("Failed to upload video. Save to retry.");
+                  toast.error("The video did not upload. Save to try again.");
                 }
               }}
               interestTags={interestTags}
@@ -718,15 +694,14 @@ const Project = () => {
             />
           )}
 
-          {activeTab === "inbox" && project && (
-            <AudienceInboxTab
-              projectId={id!}
-              earlyAccessPrice={project.early_access_price}
-            />
+          {activeTab === "audience" && project && (
+            <div className="max-w-6xl mx-auto">
+              <AudienceHub projectId={id!} />
+            </div>
           )}
 
           {activeTab === "elevator-pitch" && project && (
-            <div className="h-full overflow-y-auto p-6">
+            <div>
               <ElevatorPitchTab
                 project={project}
                 projectId={id!}
@@ -741,33 +716,64 @@ const Project = () => {
 
           {activeTab === "knowledge" && (
             <div className="max-w-5xl mx-auto">
-              <KnowledgeTab projectId={id || "1"} />
+              <KnowledgeTab
+                projectId={id || "1"}
+                kbSearchableInSearch={Boolean(project?.kb_searchable_in_search)}
+                onToggleKbSearchable={async (enabled) => {
+                  if (!id) return;
+                  const updated = await updateProject(id, { kb_searchable_in_search: enabled });
+                  if (updated) setProject(updated);
+                }}
+              />
             </div>
           )}
 
           {activeTab === "chatbot" && (
-            <div className="max-w-4xl mx-auto">
-              <div className="bg-card rounded-2xl border border-border/30 p-8 shadow-card text-center">
-                <div className="w-32 h-32 flex items-center justify-center mx-auto mb-6">
-                  <img src={defaultChatbotAvatar} alt="Chatbot" className="w-full h-full object-contain drop-shadow-md" />
-                </div>
-                <h2 className="font-display font-semibold text-2xl mb-3">Test Your Chatbot</h2>
-                <p className="text-muted-foreground mb-6 max-w-md mx-auto">
-                  Open the full chatbot testing interface to test responses, manage FAQs, and customize settings.
-                </p>
-                <Link to="/spotlight-info">
-                  <Button size="lg" className="rounded-xl gap-2">
-                    <ExternalLink className="w-5 h-5" />
-                    Spotlight Preview
+            <div className="mx-auto max-w-2xl">
+              {chatbotCreditsLoading ? (
+                <CardSkeletons count={1} label="Loading your chatbot" />
+              ) : !chatbotCredits?.unlocked ? (
+                <div className="hero-card rounded-3xl border border-border p-6 text-center sm:p-10">
+                  <img src={defaultChatbotAvatar} alt="" className="mx-auto h-28 w-28 object-contain" />
+                  <h1 className="mt-4 text-2xl font-extrabold tracking-tight">Your chatbot needs credits</h1>
+                  <p className="mx-auto mt-2 max-w-md text-base text-muted-foreground">
+                    Visitors won&apos;t see the Ask the Chatbot option until you buy credits and upload a Knowledge Base document.
+                  </p>
+                  <Button className="mt-6 w-full sm:w-auto" onClick={() => handleTabChange("knowledge")}>
+                    Get credits
                   </Button>
-                </Link>
-              </div>
-            </div>
-          )}
-
-          {activeTab === "audience" && (
-            <div className="max-w-6xl mx-auto">
-              <AudienceInsights projectId={id || "1"} />
+                </div>
+              ) : !chatbotCredits?.hasKnowledgeBase ? (
+                <div className="hero-card rounded-3xl border border-border p-6 text-center sm:p-10">
+                  <img src={defaultChatbotAvatar} alt="" className="mx-auto h-28 w-28 object-contain" />
+                  <h1 className="mt-4 text-2xl font-extrabold tracking-tight">Upload your Knowledge Base to turn it on</h1>
+                  <p className="mx-auto mt-2 max-w-md text-base text-muted-foreground">
+                    You have <strong>{chatbotCredits.questionsRemaining.toLocaleString()}</strong> credits ready, but the Chatbot stays hidden on your Spotlight until you upload at least one Knowledge Base document.
+                  </p>
+                  <Button className="mt-6 w-full sm:w-auto" onClick={() => handleTabChange("knowledge")}>
+                    Upload documents
+                  </Button>
+                </div>
+              ) : (
+                <div className="hero-card rounded-3xl border border-border p-6 text-center sm:p-10">
+                  <img src={defaultChatbotAvatar} alt="" className="mx-auto h-28 w-28 object-contain" />
+                  <h1 className="mt-4 text-2xl font-extrabold tracking-tight">Test your chatbot</h1>
+                  <p className="mx-auto mt-2 max-w-md text-base text-muted-foreground">
+                    Active and visible to everyone on your Spotlight ({chatbotCredits.documentCount || 1} Knowledge Base {(chatbotCredits.documentCount || 1) === 1 ? 'document' : 'documents'}).
+                  </p>
+                  <dl className="mx-auto mt-5 max-w-xs">
+                    <Stat value={chatbotCredits.questionsRemaining.toLocaleString()} label="Questions it can still answer" className="items-center" />
+                  </dl>
+                  <div className="mt-6 grid gap-2 sm:flex sm:justify-center">
+                    <Button asChild>
+                      <Link to={`/p/${publicSlug}-${project?.id || id}`}>Open your Spotlight</Link>
+                    </Button>
+                    <Button variant="secondary" onClick={() => handleTabChange("knowledge")}>
+                      Manage credits &amp; KB
+                    </Button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </main>
@@ -787,7 +793,6 @@ const Project = () => {
         onClose={() => setIsShareModalOpen(false)}
         projectTitle={project?.title || "Startup Idea"}
         sharePostText={sharePostText}
-        ogImageUrl={ogImageUrl}
         coverImageUrl={coverImage}
         publicUrl={publicUrl}
       />
@@ -798,25 +803,6 @@ const Project = () => {
         currentTab={activeTab}
         onSelectTab={(tab) => handleTabChange(tab as any)}
       />
-
-      {/* Fullscreen blocking modal — portals to document.body, covers entire viewport */}
-      {isAccessBlocked && project && (
-        <ProjectLockedOverlay
-          projectId={id || ""}
-          projectTitle={project.title}
-          isClosed={isEffectivelyClosed}
-          goldCount={buyersData?.goldCount || 0}
-          silverCount={buyersData?.silverCount || 0}
-          bronzeCount={buyersData?.bronzeCount || 0}
-          onUnlock={async (days?: number) => {
-            const unlocked = await unlockProject(id || "", days);
-            if (unlocked) {
-              setProject(unlocked);
-              refetchBuyers();
-            }
-          }}
-        />
-      )}
     </div>
   );
 };
